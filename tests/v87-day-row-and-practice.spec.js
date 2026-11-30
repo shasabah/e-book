@@ -113,8 +113,10 @@ const root = path.resolve(__dirname, '..');
   // decision deliberately. The test that stopped it is doing its job; this one holds the same line.
   const gs = fs.readFileSync(path.join(root, 'server', 'core.gs'), 'utf8');
   const code = gs.split('\n').filter(l => !/^\s*(\/\/|\*)/.test(l)).join('\n');
-  check('practice still gets made-up workers, as decided 21 Oct — not changed quietly',
-    /if \(isPractice_\(user\)\) return \{ ok: true, people: \[\], practice: true \};/.test(code) && /function isPractice_\(user\) \{ return PRACTICE_ \|\| isPracticeCode_\(user && user\.user_code\); \}/.test(code), 'people_');   // 1.90: Latihan (one login) counts as practice too
+  // 1.114: YC Lee reversed the 21 Oct decision on 30 Nov 2026 5:58 pm ("Yes", asked first with the decision named):
+  // practice now reads the real worker list from the live book. Only the list; the records below still stay apart.
+  check('practice reads the real worker list from the live book (reversed by YC Lee 30 Nov, not quietly)',
+    /if \(!isPractice_\(user\)\) return peopleOf_\(user\.estates\);/.test(code) && /PRACTICE_ = false; BOOK_ = null; ROWS_MEMO_ = \{\}; var o = peopleOf_\(user\.estates\); o\.practice = true; return o;/.test(code) && /finally \{ PRACTICE_ = was; BOOK_ = wb; ROWS_MEMO_ = wm; \}/.test(code), 'people_');
   check('practice records still go to their own book, not the real one',
     /if \(user && \(isPracticeCode_\(user\.user_code\) \|\| \(Number\(req\.latihan\) === 1 && req\.action !== 'login'\)\)\) \{ PRACTICE_ = true; BOOK_ = null; \}/.test(code), 'PRACTICE_');   // 1.90: or Latihan with one login
   const sync = fs.readFileSync(path.join(root, 'core', 'sync.js'), 'utf8');

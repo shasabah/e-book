@@ -10,7 +10,11 @@ EA.lists = EA.lists || {};
 (function () {
   var KEY = 'ea.people.', AT = 'ea.people.at';
   function prac() { return !!(EA.practice && EA.practice()); }
-  function real(estate) { if (prac()) return null; var p = EA.local ? EA.local.get(KEY + estate, null) : null; return p && p.length ? p : null; }
+  // v1.114 (YC Lee, 30 Nov 2026 5:58 pm "Yes", reversing the 21 Oct decision "made-up workers only"): Latihan shows the real
+  // worker list. In Latihan the office sends it again (kept under the practice key); until it comes, the live list already
+  // on this phone is used. Only the names are shared: practice records still go to the practice book.
+  function liveCopy(estate) { try { var v = JSON.parse(localStorage.getItem(KEY + estate) || 'null'); return v && v.length ? v : null; } catch (e) { return null; } }
+  function real(estate) { var p = EA.local ? EA.local.get(KEY + estate, null) : null; return p && p.length ? p : prac() ? liveCopy(estate) : null; }
   EA.lists.realPeople = function (estate) { return !!real(estate); };
   // The made-up workers are only for the made-up test people (codes T-…). A real person with no
   // list yet gets none, and the muster asks for signal once (v1.9), so no made-up worker is ever sent.
@@ -41,7 +45,7 @@ EA.lists = EA.lists || {};
   // Ask the office for the list (at most every 6 hours, or when forced).
   var asking = false, failedAt = 0;
   EA.lists.refreshPeople = async function (force) {
-    if (!EA.sendLink || !EA.sendLink() || !EA.ask || prac()) return false;
+    if (!EA.sendLink || !EA.sendLink() || !EA.ask) return false;
     var last = EA.local.get(AT, 0);
     if (!force && Date.now() - last < 6 * 3600e3) return false;
     // v1.19: never two at once, and after a failure wait 10 minutes (not on every screen change).

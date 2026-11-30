@@ -73,7 +73,10 @@ const hR = post({ key: f.pin, action: 'history', phone: f.phone, estate: 'SSGT',
 const chitsIn = h => JSON.stringify(h);
 check('practice reads the practice book; the real person reads the real book (no shared remembered answer)', /MC-PR/.test(chitsIn(hP)) && !/MC-REAL/.test(chitsIn(hP)) && /MC-REAL/.test(chitsIn(hR)) && !/MC-PR/.test(chitsIn(hR)));
 const pp = post({ key: pr.pin, action: 'people', phone: f.phone });
-check('practice gets no real worker names (made-up workers on the phone)', pp.ok && pp.people.length === 0 && pp.practice);
+// 1.114 (YC Lee, 30 Nov 2026 5:58 pm "Yes", reversing 21 Oct): Latihan gets the real worker list, read from the live book.
+const rp = post({ key: f.pin, action: 'people', phone: f.phone });
+check('practice gets the same real worker list as the real person (read from the live book), marked practice', pp.ok && pp.practice && rp.ok && pp.people.length === rp.people.length && JSON.stringify(pp.people.map(x => x.id)) === JSON.stringify(rp.people.map(x => x.id)), pp.people.length + ' / ' + rp.people.length);
+check('… and reading it did not move practice to the live book (records still to the practice book)', post({ key: pr.pin, action: 'saveBatch', phone: f.phone, items: [row('FH_CHIT', 'PR9', { chit: 'MC-PR9' })] }).ok && T.getSheetByName('FH_CHIT').rows.some(r => r[0] === 'PR9') && !L.getSheetByName('FH_CHIT').rows.some(r => r[0] === 'PR9'));
 const ph = post({ key: OWN, action: 'adminPhones', phone: 'P01' });
 const fl = ph.phones.find(x => x.phone === f.phone);
 check('Telefon: the real phone line still shows the real person (practice did not change it)', fl && fl.seen && !fl.seen.other, JSON.stringify(fl));
@@ -110,7 +113,9 @@ const { chromium } = require('playwright');
   check('phone: Field & Harvest (not open at Paitan) can be tried in practice — its screens are on Hari ini', await p.locator('#work-screens [data-scr], #today [data-step]').count() > 0);
   await p.screenshot({ path: (process.argv[2] || '/tmp') + '/v34-practice.png' });
   const w = await p.evaluate(() => ({ n: EA.lists.workersFor('PTAN').length, first: EA.lists.workersFor('PTAN')[0], one: EA.lists.worker('W-PTAN-001') }));
-  check('phone: made-up workers for Paitan (Pekerja Contoh), never real names', w.n === 20 && /Contoh/.test(w.first.name) && w.first.id === 'W-PTAN-001' && w.one && w.one.estate === 'PTAN', JSON.stringify(w.first));
+  check('phone: Paitan has no list from the office, so its made-up workers (Pekerja Contoh) stand in', w.n === 20 && /Contoh/.test(w.first.name) && w.first.id === 'W-PTAN-001' && w.one && w.one.estate === 'PTAN', JSON.stringify(w.first));
+  await p.waitForFunction(() => EA.lists.workersFor('SSGT').some(x => x.name === 'Pekerja Sebenar'), null, { timeout: 5000 }).catch(() => {});
+  check('phone: 1.114 — at Sugut the practice login gets the real list from the office (Pekerja Sebenar)', await p.evaluate(() => EA.lists.workersFor('SSGT').map(x => x.name).join(',')) === 'Pekerja Sebenar', await p.evaluate(() => EA.lists.workersFor('SSGT').map(x => x.name).slice(0, 3).join(',')));
   const st = await p.evaluate(() => { EA.local.set('fh.draft', { PTAN: { date: '2026-10-21', practice: 1 } }); return { mine: EA.local.get('fh.draft'), real: JSON.parse(localStorage.getItem('fh.draft')) }; });
   check('phone: practice drafts are kept apart from the real person\'s on the same phone', st.mine.PTAN && st.real.SSGT && !st.real.PTAN);
   await p.evaluate(() => { location.hash = 'field-harvest'; }); await p.waitForTimeout(1200);

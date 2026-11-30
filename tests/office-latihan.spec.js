@@ -25,7 +25,7 @@ const post = body => JSON.parse(ctx.doPost_({ postData: { contents: JSON.stringi
 let j = post({ action: 'people' });
 check('a real login without the flag is real: its people list is not the practice one', seen && seen.practice === false && !(j.out && j.out.practice), JSON.stringify(j).slice(0, 120));
 j = post({ action: 'people', latihan: 1 });
-check('with practice:1 the same login reads the practice book and gets the made-up workers', seen.practice === true && j.out.practice === true && j.out.people.length === 0, JSON.stringify(j).slice(0, 120));
+check('with practice:1 the same login is in practice and gets the real worker list, marked practice (1.114)', seen.practice === true && j.out.practice === true && Array.isArray(j.out.people) && ctx.PRACTICE_ === true, JSON.stringify(j).slice(0, 120));
 j = post({ action: 'saveBatch', latihan: 1, items: [{ tab: 'FH_MUSTER', row: { id: 'r1', date: '2026-11-24' } }, { tab: 'FH_MUSTER', row: { id: 'r2', date: '2026-11-24' } }] });
 check('a practice send is saved in practice mode', j.ok && j.practice === true);
 j = post({ action: 'saveBatch', items: [{ tab: 'FH_MUSTER', row: { id: 'r3', date: '2026-11-24' } }] });

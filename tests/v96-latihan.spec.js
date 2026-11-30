@@ -18,7 +18,7 @@ const { chromium } = require('playwright');
     let o = { ok: true, sw };
     if (!online) o = { ok: false, error: 'busy' };
     else if (bd.action === 'login') o = { ok: true, user: { code: 'OWN-ALL-01', name: 'Pemilik', role: 'Owner', estates: ['SSGT', 'MELU', 'PTAN'] }, sw };
-    else if (bd.action === 'people') o = bd.latihan ? { ok: true, people: [], practice: true } : { ok: true, people: [{ id: 'H1', name: 'Ahmad Bin Contoh', estate: 'SSGT', gang: 'Tuai · Harvest', sex: 'M' }] };
+    else if (bd.action === 'people') o = Object.assign({ ok: true, people: [{ id: 'H1', name: 'Ahmad Bin Contoh', estate: 'SSGT', gang: 'Tuai · Harvest', sex: 'M' }] }, bd.latihan ? { practice: true } : {});   // 1.114: Latihan gets the real list too
     else if (bd.action === 'saveBatch') o = { ok: true, results: bd.items.map(it => ({ id: it.row.id, ok: true })), sw };
     else o = { ok: false, error: 'busy' };
     rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
@@ -46,7 +46,7 @@ const { chromium } = require('playwright');
   await p.click('[data-lr=""]'); await p.waitForSelector('#home:not([hidden])'); await p.waitForTimeout(300);
   s = await st();
   check('in Latihan: orange stripes, the band and KELUAR LATIHAN', s.pr && s.own && /practice/.test(s.top) && s.band && s.out, JSON.stringify(s).slice(0, 200));
-  check('in Latihan: made-up workers, at Sugut and at Meliau too', /Pekerja Contoh/.test(s.w) && !/Ahmad/.test(s.w) && s.m > 0, s.w.slice(0, 80));
+  check('in Latihan (1.114, YC Lee 30 Nov "Yes"): the real worker names at Sugut; Meliau, with no list on this phone, keeps the made-up ones', s.w === 'Ahmad Bin Contoh' && s.m > 0, s.w.slice(0, 80));
   check('in Latihan: no Pengguna or Pentadbir tiles', !/Pengguna|Telefon|Suis/.test(s.tiles), s.tiles.slice(0, 120));
   await p.click('#who-name');
   check('in Latihan the name menu has KELUAR LATIHAN and no TUKAR PIN', /KELUAR LATIHAN/.test(await p.innerText('#nm-lat')) && await p.locator('#nm-pin').count() === 0);

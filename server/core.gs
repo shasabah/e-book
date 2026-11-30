@@ -838,11 +838,18 @@ function dmsRain_(estate, now) {
 }
 
 // The people list for the user's estates (active only), for the phones' muster and day's work.
+// v1.114 (YC Lee, 30 Nov 2026 5:58 pm "Yes", reversing the 21 Oct decision "made-up workers only"): Latihan gets the real
+// worker list too, read from the live book. Only the list is shared; practice records still go to the practice book.
 function people_(user) {
+  if (!isPractice_(user)) return peopleOf_(user.estates);
+  var was = PRACTICE_, wb = BOOK_, wm = ROWS_MEMO_;
+  try { PRACTICE_ = false; BOOK_ = null; ROWS_MEMO_ = {}; var o = peopleOf_(user.estates); o.practice = true; return o; }
+  finally { PRACTICE_ = was; BOOK_ = wb; ROWS_MEMO_ = wm; }
+}
+function peopleOf_(estates) {
   var out = [];
-  if (isPractice_(user)) return { ok: true, people: [], practice: true };   // made-up workers on the phone
   var today = todayKL_();
-  user.estates.forEach(function (est) {
+  estates.forEach(function (est) {
     var st = workerStates_(est);
     standingRows_('LIST_PEOPLE', est).forEach(function (r) {
       if (String(r.active).toUpperCase() === 'N') return;

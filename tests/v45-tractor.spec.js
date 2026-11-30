@@ -56,7 +56,9 @@ const { chromium } = require('playwright');
   const sh = await p.innerText('body');
   await p.waitForTimeout(300); const shx = await p.evaluate(() => (document.querySelector('#sheet') || document.querySelector('#sheet-back') || document.body).innerText); check('tractor with no loader: "semak dulu" asks (absent / little crop / add a replacement as LFF)', /Traktor tanpa pemuat: Pemandu Contoh \(ITF\)/.test(shx) && /LFF/.test(shx), shx.slice(0, 300));
   // a non-collection job is unchanged: no auto lots
-  if (await p.isVisible('#ck-back')) await p.click('#ck-back');
+  // 1.115: ‹ FIX goes to the thing itself, so here it opens the tractor's own job; close it to go on
+  if (await p.isVisible('#ck-back')) { await p.click('#ck-back'); await p.waitForTimeout(400); }
+  if (await p.isVisible('#jb-cancel')) { await p.click('#jb-cancel'); await p.waitForTimeout(200); }
   await p.waitForTimeout(200); await p.click('#fh-addjob'); await p.waitForSelector('#jb-task');
   await p.evaluate(() => { const d = document.querySelector('#jb-more'); if (d) d.open = true; }); await p.click('.jb-quick [data-quick="MAN"]'); await p.waitForTimeout(200);
   check('other jobs (MAN) do not fill lots by themselves', (await p.$$eval('#jb-lots .pick[aria-pressed="true"]', a => a.length)) === 0 && await p.isHidden('#jb-pair'));

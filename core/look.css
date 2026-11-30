@@ -1320,3 +1320,7 @@ body:has(#home-bar.botbar) .sheet-back:not([hidden]) ~ .toast { bottom: auto; to
 .jt-calc { font-weight: 800; color: var(--ok); min-height: 22px; margin: 6px 0; text-align: right; }
 .jt-calc .err, .jt-err { color: var(--bad); font-weight: 800; }
 .jt-next { width: 100%; min-height: 50px; margin-top: 4px; }
+
+/* 1.115: BETULKAN in "Semak dulu" goes to the thing itself, lit up for a moment */
+.ck-warn .ck-fix { margin: 8px 0 0; width: auto; }
+.ck-here { outline: 3px solid var(--wait); outline-offset: 2px; border-radius: 10px; background: var(--wait-soft); }

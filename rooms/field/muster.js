@@ -2707,14 +2707,24 @@
       var w = byId[id], j = draft.marks[id] === 'H' ? jobFor(id) : null;
       if (!w || !j) return;
       if (/durian/i.test(String(w.gang || '')) && EA.lists.palmOnly.indexOf(j.task) >= 0) {
-        out.push({ key: 'C:gang:' + id, ref: id, bm: w.name + ' · ' + EA.t('Ladang durian', 'Durian farm') + ' → ' + jobName(j.task) + (j.block ? ' ' + placeName(j.block) : '') + '?',
+        out.push({ key: 'C:gang:' + id, ref: id, go: { k: 'row', id: id }, bm: w.name + ' · ' + EA.t('Ladang durian', 'Durian farm') + ' → ' + jobName(j.task) + (j.block ? ' ' + placeName(j.block) : '') + '?',
           en: EA.t('Biasanya dia di ladang durian. Betul dia buat kerja ini hari ini?', 'Usually at the durian farm. Is this really his job today?') });
       }
     });
     // v1.34: the farm tractor (ITF) normally has a loader (LFF) with it.
     var jobPeople = function (task) { return Object.keys(draft.marks).filter(function (id) { var j = draft.marks[id] === 'H' ? jobFor(id) : null; return j && j.task === task; }); };
     var itf = jobPeople('ITF');
-    if (itf.length && !jobPeople('LFF').length) out.push({ key: 'C:pair:' + itf.join(','), ref: itf.join(' '), bm: EA.t('Traktor tanpa pemuat: ', 'Tractor with no loader: ') + itf.map(function (id) { return (byId[id] || {}).name || id; }).join(', ') + ' (ITF)',
+    // 1.115 Jentera: each tractor carrying fruit answers for itself; "Tiada · muat sendiri" chosen is an answer, not a doubt
+    if (jtOn()) {
+      draft.jobs.filter(function (j) { return j.mach && j.task === 'ITF'; }).forEach(function (j) {
+        var d = jtMen(j)[0]; if (!d || jtLds(j.mach).length || jtM(j.mach).ld === 'N') return;
+        out.push({ key: 'C:pair:' + d, ref: d, go: { k: 'mach', reg: j.mach }, bm: EA.t('Traktor tanpa pemuat: ', 'Tractor with no loader: ') + ((byId[d] || {}).name || d) + ' (' + j.mach + ')',
+          en: EA.t('Pemuat tak hadir atau buah sedikit? Pilih pemuat, atau "Tiada · muat sendiri".', 'Loader absent or little crop? Pick the loader, or "None · loads himself".') });
+      });
+      itf = itf.filter(function (id) { var j = jobFor(id); return !(j && j.mach); });
+    }
+    var itfJob = itf.length ? jobFor(itf[0]) : null;
+    if (itf.length && !jobPeople('LFF').length) out.push({ key: 'C:pair:' + itf.join(','), ref: itf.join(' '), go: itfJob ? { k: 'job', key: itfJob.key } : null, bm: EA.t('Traktor tanpa pemuat: ', 'Tractor with no loader: ') + itf.map(function (id) { return (byId[id] || {}).name || id; }).join(', ') + ' (ITF)',
       en: EA.t('Pemuat tak hadir atau buah sedikit? Jika pekerja lain ganti, BETULKAN dan tambah dia sebagai LFF.', 'Loader absent or little crop? If another worker replaces him, FIX and add him as LFF.') });
     var on = people.filter(function (w) { return draft.marks[w.id] === 'H'; }), off = people.filter(function (w) { return draft.marks[w.id] && draft.marks[w.id] !== 'H'; });
     // A name part many people share (a family name, "Contoh") is not a sign of a wrong tap.
@@ -2728,20 +2738,37 @@
       off.forEach(function (b) {
         if (okPairs[a.id + ':' + b.id] && okPairs[a.id + ':' + b.id] >= since) return;
         var pb = nameParts(b.name), hit = pa.find(function (x) { return pb.some(function (y) { return alike(x, y); }); });
-        if (hit) out.push({ key: 'C:name:' + a.id + ':' + b.id, ref: a.id + ' ' + b.id, bm: EA.t('Nama hampir sama: ', 'Names nearly the same: ') + a.name + ' (H) · ' + b.name + ' (' + draft.marks[b.id] + ')',
+        if (hit) out.push({ key: 'C:name:' + a.id + ':' + b.id, ref: a.id + ' ' + b.id, go: { k: 'row', id: b.id }, bm: EA.t('Nama hampir sama: ', 'Names nearly the same: ') + a.name + ' (H) · ' + b.name + ' (' + draft.marks[b.id] + ')',
           en: EA.t('Tidak tersalah tekan?', 'Not a wrong tap?') });
       });
     });
     return out;
   }
+  // 1.115 (YC Lee, 30 Nov 2026 7:18 pm: "The fix should press and go to the error"): BETULKAN takes you to the thing itself —
+  // the tractor's sheet, the job, or the person's row in Kehadiran, lit up — instead of only closing the list.
+  function ckGo(g) {
+    ui().closeSheet();
+    if (!g) return;
+    if (g.k === 'mach') { jtSheet(g.reg); return; }
+    if (g.k === 'job' && job(g.key)) { editJob(g.key); return; }
+    if (g.k === 'row') {
+      if (rbOn()) rbRowOpen[g.id] = true;
+      drawRows();
+      var b = el.querySelector('#fh-rows [data-w="' + g.id + '"]'), row = b && (b.closest('.wrow') || b);
+      if (!row) row = el.querySelector('#fh-rows [data-rbrow="' + g.id + '"]');
+      if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('ck-here'); setTimeout(function () { row.classList.remove('ck-here'); }, 4000); }
+    }
+  }
   function checkSheet(list, go) {
     ui().openSheet('<h2 id="sheet-title"><span class="bm">Semak dulu · ' + list.length + ' perkara</span><span class="en">Check first · ' + list.length + (list.length === 1 ? ' thing' : ' things') + '</span></h2>' +
-      list.map(function (c) { return '<div class="ck-warn"><b>' + esc(c.bm) + '</b>' + esc(c.en) + '</div>'; }).join('') +
+      list.map(function (c, i) { return '<div class="ck-warn"><b>' + esc(c.bm) + '</b>' + esc(c.en) + (c.go ? '<button type="button" class="rb-mini ck-fix" data-ckgo="' + i + '">' + EA.t('BETULKAN INI ›', 'FIX THIS ›') + '</button>' : '') + '</div>'; }).join('') +
       '<div class="actions"><button class="btn btn-ghost btn-back" type="button" id="ck-back">‹ FIX<small>‹ Betulkan</small></button>' +
       '<button class="btn btn-ok" type="button" id="ck-go">YES, RIGHT<small>Ya, betul · teruskan</small></button></div>' +
       '<p class="hint">' + EA.t('Jika teruskan, tanda ini pergi ke kerani untuk semakan.', 'If you go on, these go to the clerk to check.') + '</p>',
       function (s) {
-        s.querySelector('#ck-back').onclick = ui().closeSheet;
+        var first = list.find(function (c) { return c.go; });
+        s.querySelector('#ck-back').onclick = function () { ckGo(first ? first.go : null); };
+        s.querySelectorAll('[data-ckgo]').forEach(function (b) { b.onclick = function () { ckGo(list[Number(b.dataset.ckgo)].go); }; });
         s.querySelector('#ck-go').onclick = function () { ui().closeSheet(); go(); };
       });
   }

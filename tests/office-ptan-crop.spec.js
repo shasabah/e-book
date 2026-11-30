@@ -18,7 +18,9 @@ Sheet.prototype.getRange = function (r, c, nr, nc) {
   return {
     getValues: () => s.rows.slice(r - 1, r - 1 + (nr || 1)).map(x => { const y = x.slice(c - 1, c - 1 + (nc || 1)); while (y.length < (nc || 1)) y.push(''); return y; }),
     // the office writes every tab in one go; the sheet keeps a leading ' as "this is text"
-    setValues: vals => { vals.forEach((row, i) => { s.rows[r - 1 + i] = row.map(cell); }); }
+    setValues: vals => { vals.forEach((row, i) => { s.rows[r - 1 + i] = row.map(cell); }); },
+    // 1.113: the office grows a missing column by itself (FH_WORK, FH_MUSTER, FH_JOBDAY got new ones), as the live sheet does
+    setValue: v => { s.rows.forEach((x, i) => { if (i === r - 1) x[c - 1] = cell(v); else if (x.length < c) while (x.length < c) x.push(''); }); }
   };
 };
 const TABS = {

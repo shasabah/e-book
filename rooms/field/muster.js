@@ -1442,6 +1442,11 @@
     }
     return Math.max(off, loc);
   }
+  // 1.115 (YC Lee, 30 Nov 2026 7:14 pm: "For farm tractor need to choose more than one work. Cause morning send worker to
+  // field then collect fruit or do other task"): a tractor's day may hold several kinds of work, in the order tapped.
+  // The main one (wk) is fruit when fruit is among them, so the job stays ITF with its loader; Kerja opens a line for each.
+  function jtWks(j) { return j && j.wks && j.wks.length ? j.wks.slice() : j && j.wk ? [j.wk] : []; }
+  function jtSetWks(j, list) { j.wks = list.slice(); j.wk = list.indexOf('ffb') >= 0 ? 'ffb' : list[0]; }
   function jtHarvBlock() { var h = draft.jobs.find(function (j) { return j.task === EA.lists.HARVEST && j.block; }); return h ? h.block : ''; }
   // A tractor carrying fruit follows today's harvest lots in its block, and the fruit still lying in the block.
   function jtLots(j) {
@@ -1488,7 +1493,7 @@
   // present until the staff says what he does today.
   function jtStop(u) {
     var j = jtJob(u.reg), l = jtLdJob(u.reg), drv = jtDrv(u.reg), m = jtM(u.reg, u.kind);
-    if (j) { m.wk = j.wk; m.block = j.block; }
+    if (j) { m.wk = j.wk; m.wks = jtWks(j); m.block = j.block; }
     jtMen(l).forEach(function (id) { delete draft.jobOf[id]; delete draft.marks[id]; });
     draft.jobs = draft.jobs.filter(function (y) { return y !== j && y !== l; });
     if (drv) delete draft.jobOf[drv];
@@ -1501,7 +1506,7 @@
       var back = m.sdrv, last = u.last || {};
       m.st = 'W'; m.why = ''; m.sdrv = ''; m.sdo = '';
       var wk = EA.jt.work(u.kind, m.wk) ? m.wk : EA.jt.work(u.kind, last.work) ? last.work : EA.jt.firstWork(u.kind);
-      if (!jtJob(u.reg)) jtNewJob(u, wk, m.block || last.block || (wk === 'ffb' ? jtHarvBlock() : ''));
+      if (!jtJob(u.reg)) { var nj = jtNewJob(u, wk, m.block || last.block || (wk === 'ffb' ? jtHarvBlock() : '')); if (u.kind === 'tractor' && m.wks && m.wks.length > 1) { jtSetWks(nj, m.wks); jtFix(u); } }
       if (back && !jtMachOf(back)) jtSetDrv(u, back);
       return;
     }
@@ -1530,15 +1535,19 @@
     us.forEach(function (u) {
       var m = jtM(u.reg, u.kind); if (m.st) return;
       var off = u.last && (!last || u.last.date > last.date) ? u.last : null, src = lm && lm[u.reg], s = null;
-      if (off) s = { st: off.st === 'N' ? 'W' : off.st, why: off.why, drv: off.st === 'W' ? off.drv : '', wk: off.work, block: off.block, lds: [], ld: off.loader };
-      else if (src && src.st) s = { st: src.st, why: src.why, drv: src.drv || '', wk: src.wk, block: src.block, lds: src.lds || [], ld: (src.lds || []).length ? 'Y' : 'N' };
+      if (off) s = { st: off.st === 'N' ? 'W' : off.st, why: off.why, drv: off.st === 'W' ? off.drv : '', wks: String(off.work || '').split(',').filter(String), block: off.block, lds: [], ld: off.loader };
+      else if (src && src.st) s = { st: src.st, why: src.why, drv: src.drv || '', wks: src.wks && src.wks.length ? src.wks : src.wk ? [src.wk] : [], block: src.block, lds: src.lds || [], ld: (src.lds || []).length ? 'Y' : 'N' };
       var bk = broke[u.reg] || (u.broke && (!last || u.broke.date >= last.date) && !(u.last && u.last.date > u.broke.date) ? u.broke.why : '');
       if (bk) s = Object.assign(s || {}, { st: 'B', why: bk, drv: '' });
       if (!s || !s.st) return;
-      if (s.st !== 'W') { m.st = s.st; m.why = s.st === 'B' ? s.why || '' : ''; m.wk = s.wk || ''; m.block = s.block || ''; return; }
+      var wks = (s.wks || []).filter(function (k) { return !!EA.jt.work(u.kind, k); });
+      if (u.kind !== 'tractor') wks = wks.slice(0, 1);
+      if (s.st !== 'W') { m.st = s.st; m.why = s.st === 'B' ? s.why || '' : ''; m.wk = wks[0] || ''; m.wks = wks; m.block = s.block || ''; return; }
       m.st = 'W'; m.ld = s.ld === 'N' ? 'N' : s.ld === 'Y' ? 'Y' : '';
-      var wk = EA.jt.work(u.kind, s.wk) ? s.wk : EA.jt.firstWork(u.kind);
-      jtNewJob(u, wk, s.block || (wk === 'ffb' ? jtHarvBlock() : ''));
+      if (!wks.length) wks = [EA.jt.firstWork(u.kind)];
+      var wk = wks.indexOf('ffb') >= 0 ? 'ffb' : wks[0];
+      var nj = jtNewJob(u, wk, s.block || (wk === 'ffb' ? jtHarvBlock() : ''));
+      if (wks.length > 1) jtSetWks(nj, wks);
       var free = function (id) { return !!id && !!EA.lists.worker(id) && !taken[id] && !draft.jobOf[id]; };
       if (free(s.drv)) jtSetDrv(u, s.drv);
       var lds = (s.lds || []).filter(free);
@@ -1551,14 +1560,14 @@
     jtUnits().forEach(function (u) {
       var m = jtM(u.reg, u.kind), j = jtJob(u.reg);
       out[u.reg] = { kind: u.kind, st: m.st, why: m.why || '', sdrv: m.sdrv || '', sdo: m.sdo || '', drv: m.st === 'W' ? jtDrv(u.reg) : '',
-        wk: j ? j.wk : m.wk || '', task: j ? j.task : '', block: j ? j.block : m.block || '', lds: m.st === 'W' ? jtLds(u.reg) : [] };
+        wk: j ? j.wk : m.wk || '', wks: j ? jtWks(j) : m.wks || [], task: j ? j.task : '', block: j ? j.block : m.block || '', lds: m.st === 'W' ? jtLds(u.reg) : [] };
     });
     return out;
   }
   function jtRow(c, g, m) {
     var st = m.st === 'W' && !m.drv ? 'N' : m.st, on = st === 'W' || st === 'N', off = st === 'S' || st === 'B';
     return { date: c.date, chit: c.chit, reg_no: g, kind: m.kind || '', state: st, worker_id: st === 'W' ? m.drv : off ? m.sdrv : '',
-      work: on ? m.wk : '', task_code: on ? m.task : '', block: on ? m.block : '', loader: st === 'W' && m.wk === 'ffb' ? (m.lds.length ? 'Y' : 'N') : '',
+      work: on ? (m.wks && m.wks.length ? m.wks.join(',') : m.wk) : '', task_code: on ? m.task : '', block: on ? m.block : '', loader: st === 'W' && m.wk === 'ffb' ? (m.lds.length ? 'Y' : 'N') : '',
       why: st === 'B' ? m.why : '', driver_do: off ? m.sdo : '', note: st === 'W' && m.lds.length ? 'pemuat: ' + m.lds.join(' ') : '' };
   }
   function jtSave(c, old, stamp) {
@@ -1602,7 +1611,7 @@
     if (s === 'B') return (m.why ? EA.jt.whyName(m.why) + ' · ' + EA.t('hari ', 'day ') + jtDay(u, 'B') + ' · ' + EA.t('Liew dimaklumkan', 'Liew is told') : EA.t('Apa yang rosak?', 'What is broken?')) + (m.sdrv ? ' · ' + dd(m.sdrv) : '');
     if (s === 'N') return EA.t('Jentera elok, tiada pemandu', 'Machine fit, no driver') + ' · ' + EA.t('hari ', 'day ') + jtDay(u, 'N');
     var lds = jtLds(u.reg);
-    return person(jtDrv(u.reg)) + ' · ' + EA.jt.workName(u.kind, j.wk) + (j.block ? ' · ' + placeName(j.block) : '') +
+    return person(jtDrv(u.reg)) + ' · ' + jtWks(j).map(function (k) { return EA.jt.workName(u.kind, k); }).join(' + ') + (j.block ? ' · ' + placeName(j.block) : '') +
       (j.wk === 'ffb' ? (lds.length ? ' + ' + lds.map(person).join(', ') : m.ld === 'N' ? EA.t(' · muat sendiri', ' · loads himself') : '') : '');
   }
   function jtDraw() {
@@ -1688,8 +1697,10 @@
         h += '<button type="button" class="rb-who" data-jtdrv="" aria-pressed="' + !drv + '"><i>' + (!drv ? '✓' : '') + '</i><span><b>' + EA.t('Tiada pemandu', 'No driver') + '</b><small>' + EA.t('jentera elok, tiada orang · hari ke-3 naik kepada Pengurus', 'machine fit, nobody · on day 3 it goes to the Pengurus') + '</small></span></button>' +
           who('data-jtdrv', jtDriverIds(), function (id) { return id === drv; }, whereNow, 'drv');
         if (drv) {
-          h += '<p class="rb-st">' + (n++) + ' · ' + EA.t('Kerja utama', 'Main work') + '</p><div class="jt-opts two">' +
-            EA.jt.WORK[u.kind].map(function (w) { return btn('data-jtwk', w[0], j.wk === w[0], esc(EA.t(w[2], w[3])), w[1]); }).join('') + '</div>';
+          var many = u.kind === 'tractor', wl = jtWks(j);
+          h += '<p class="rb-st">' + (n++) + ' · ' + (many ? EA.t('Kerja hari ini · boleh pilih lebih satu', 'Work today · more than one allowed') : EA.t('Kerja utama', 'Main work')) + '</p><div class="jt-opts two">' +
+            EA.jt.WORK[u.kind].map(function (w) { var at = wl.indexOf(w[0]); return btn('data-jtwk', w[0], at >= 0, (many && at >= 0 && wl.length > 1 ? (at + 1) + '. ' : '') + esc(EA.t(w[2], w[3])), w[1]); }).join('') + '</div>' +
+            (many ? '<p class="hint">' + EA.t('Ikut turutan: contoh pagi hantar pekerja, kemudian buah ladang. Jam setiap kerja diisi petang dalam Kerja.', 'In order: e.g. sending workers in the morning, then field fruit. The hours of each are keyed in Kerja.') + '</p>' : '');
           if (EA.jt.needsBlock(u)) {
             h += '<p class="rb-st">' + (n++) + ' · ' + EA.t('Di mana', 'Where') + '</p><div class="jt-opts">' +
               EA.lists.blocksFor(ctx.estate).map(function (b) { return btn('data-jtblk', b.block, j.block === b.block, esc(b.piece ? (b.name || b.block) : 'Blk ' + b.block)); }).join('') + '</div>' +
@@ -1727,7 +1738,10 @@
       var mv = sh.querySelector('#jt-move'); if (mv) mv.onclick = function () { var id = jtPend; jtPend = null; jtSetDrv(u, id); more.drv = false; find.drv = ''; redo(); };
       var nm = sh.querySelector('#jt-nomove'); if (nm) nm.onclick = function () { jtPend = null; redo(); };
       sh.querySelectorAll('[data-jtwk]').forEach(function (b) { b.onclick = function () {
-        var j = jtJob(reg); j.wk = b.dataset.jtwk; if (j.wk === 'ffb' && !j.block) j.block = jtHarvBlock(); jtFix(u); redo(); }; });
+        var j = jtJob(reg), k = b.dataset.jtwk;
+        if (u.kind === 'tractor') { var wl = jtWks(j), at = wl.indexOf(k); if (at >= 0) { if (wl.length > 1) wl.splice(at, 1); } else wl.push(k); jtSetWks(j, wl); }
+        else { j.wk = k; delete j.wks; }
+        if (j.wk === 'ffb' && !j.block) j.block = jtHarvBlock(); jtFix(u); redo(); }; });
       sh.querySelectorAll('[data-jtblk]').forEach(function (b) { b.onclick = function () { var j = jtJob(reg); j.block = b.dataset.jtblk; jtFix(u); redo(); }; });
       sh.querySelectorAll('[data-jtld]').forEach(function (b) { b.onclick = function () {
         var id = b.dataset.jtld, m = jtM(reg), now = jtLds(reg);

@@ -57,10 +57,15 @@ const { chromium } = require('playwright');
   await tap('#jt-sh [data-jtmore="ld"]');
   const ldOffer = await p.evaluate(() => [...document.querySelectorAll('#jt-sh [data-jtld]')].map(x => x.dataset.jtld).filter(String));
   check('loader list: the harvesters and the driver himself are not offered', !ids.hv.some(h => ldOffer.indexOf(h) >= 0) && ldOffer.indexOf(ids.d1) < 0 && ldOffer.indexOf(ids.ld) >= 0, ldOffer.length + ' offered');
-  await tap('#jt-sh [data-jtld="' + ids.ld + '"]'); await tap('#jt-ok');
+  await tap('#jt-sh [data-jtld="' + ids.ld + '"]');
+  // 1.115 (YC Lee 30 Nov 7:14 pm): a tractor may take more than one work — morning send workers, then the fruit
+  await tap('#jt-sh [data-jtwk="workers"]');
+  check('tractor: a second work can be ticked (Hantar pekerja ke ladang), the fruit stays ticked', await p.getAttribute('#jt-sh [data-jtwk="workers"]', 'aria-pressed') === 'true' && await p.getAttribute('#jt-sh [data-jtwk="ffb"]', 'aria-pressed') === 'true' && /lebih satu/.test(await p.innerText('#jt-sh')));
+  await tap('#jt-ok');
   let d = await draft();
   let itf = d.jobs.find(j => j.mach === 'SMQ6237' && j.task === 'ITF'), lff = d.jobs.find(j => j.mach === 'SMQ6237' && j.task === 'LFF');
   check('saved: an ITF job on SMQ6237 for the driver, the harvest\'s lots, and its own LFF job for the loader', !!itf && d.jobOf[ids.d1] === itf.key && itf.lots.join(' ') === '1-7 1-8' && !!lff && d.jobOf[ids.ld] === lff.key && lff.lots.join(' ') === '1-7 1-8', JSON.stringify(d.jobs));
+  check('the tractor\'s line names both works', /Buah ladang → ramp \+ Hantar pekerja ke ladang/.test(await line('SMQ6237')), await line('SMQ6237'));
   check('the tractor is not drawn twice (no "Traktor & pemuat" line among the jobs)', !/Traktor & pemuat/.test(await p.innerText('#fh-jobs')), await p.innerText('#fh-jobs'));
 
   await tap('#fh-mach [data-jt="SD4867U"]'); await tap('#jt-sh [data-jst="S"]'); await tap('#jt-ok');
@@ -120,7 +125,7 @@ const { chromium } = require('playwright');
   });
   const md = r => out.md.find(x => x.reg_no === r) || {};
   check('five FH_MACHDAY rows, one per machine', out.md.length === 5, out.md.map(x => x.reg_no + ':' + x.state).join(' '));
-  check('… tractor W, its driver, ffb, ITF, Blk 01, loader Y', md('SMQ6237').state === 'W' && md('SMQ6237').worker_id === ids.d1 && md('SMQ6237').work === 'ffb' && md('SMQ6237').task_code === 'ITF' && md('SMQ6237').block === '01' && md('SMQ6237').loader === 'Y', JSON.stringify(md('SMQ6237')));
+  check('… tractor W, its driver, ffb, ITF, Blk 01, loader Y', md('SMQ6237').state === 'W' && md('SMQ6237').worker_id === ids.d1 && md('SMQ6237').work === 'ffb,workers' && md('SMQ6237').task_code === 'ITF' && md('SMQ6237').block === '01' && md('SMQ6237').loader === 'Y', JSON.stringify(md('SMQ6237')));
   check('… stand by S, broken B with why Hidraulik, backhoe road OPR Blk 02, lorry mill ETF', md('SD4867U').state === 'S' && md('SAA9052R').state === 'B' && md('SAA9052R').why === 'Hidraulik' &&
     md('SD3894R').work === 'road' && md('SD3894R').task_code === 'OPR' && md('SD3894R').block === '02' && md('SJQ6259').work === 'mill' && md('SJQ6259').task_code === 'ETF');
   const mr = id => out.mu.find(x => x.worker_id === id) || {};

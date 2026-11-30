@@ -110,7 +110,7 @@
   };
   // The jobs on a chit, each with the people present on it.
   function jobsOf(c) {
-    var jobs = (c.jobs || []).map(function (j) { return { key: j.key, task: j.task, block: j.block, lots: j.lots || [], mandor: j.mandor, ask: j.ask || '', people: [], mandors: [], mach: j.mach || '', wk: j.wk || '' }; });
+    var jobs = (c.jobs || []).map(function (j) { return { key: j.key, task: j.task, block: j.block, lots: j.lots || [], mandor: j.mandor, ask: j.ask || '', people: [], mandors: [], mach: j.mach || '', wk: j.wk || '', wks: j.wks || null }; });
     c.rows.forEach(function (r) {
       if (r.status === 'removed' || r.muster !== 'H') return;
       // v1.113 Jentera: two tractors on one block are two jobs, told apart by the machine
@@ -1059,7 +1059,10 @@
   function jtD(j) {
     draft.jm = draft.jm || {};
     var m = draft.jm[j.mach];
-    if (!m) m = draft.jm[j.mach] = { lines: jtUnit(j).kind === 'lorry' ? [] : [{ wk: j.wk || '', block: j.block || '', hrs: '' }], end: '', start: '', dead: false, swap: false, oldEnd: '', newStart: '', brk: false, bwhy: '', trips: '', done: false };
+    // 1.115: a tractor given several kinds of work on the chit opens a line for each (fruit first: its line is the harvest card's)
+    var wl = (j.wks && j.wks.length ? j.wks : [j.wk || '']).slice(0, EA.jt.MAX_LINES);
+    if (wl.indexOf('ffb') > 0) wl = ['ffb'].concat(wl.filter(function (k) { return k !== 'ffb'; }));
+    if (!m) m = draft.jm[j.mach] = { lines: jtUnit(j).kind === 'lorry' ? [] : wl.map(function (k) { return { wk: k, block: j.block || '', hrs: '' }; }), end: '', start: '', dead: false, swap: false, oldEnd: '', newStart: '', brk: false, bwhy: '', trips: '', done: false };
     return m;
   }
   function jtFruit(u, l) { return u.kind === 'tractor' && l.wk === 'ffb'; }

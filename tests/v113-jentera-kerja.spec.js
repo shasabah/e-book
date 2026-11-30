@@ -22,7 +22,7 @@ const { chromium } = require('playwright');
     const rows = [R(hv[0], 'HA', '01', '1-7', '', 1), R(hv[1], 'HA', '01', '1-7', '', 2), R(d1, 'ITF', '01', '1-7', 'SMQ6237', 3), R(ld, 'LFF', '01', '1-7', 'SMQ6237', 4),
       R(d2, 'OPR', '02', '', 'SD3894R', 5), R(d3, 'ETF', '', '', 'SJQ6259', 6)];
     localStorage.setItem('fh.chits2', JSON.stringify([{ chit: 'MC-T1', date: t, estate: est, rev: 1, confirmedAt: '06:10', chitRowId: 'rc', alerts: [], rain_mm: '0', rain_time: '', checker: 'Ujian',
-      jobs: [{ key: 'j1', task: 'HA', block: '01', lots: ['1-7'], mandor: '' }, { key: 'j2', task: 'ITF', block: '01', lots: ['1-7'], mandor: '', mach: 'SMQ6237', wk: 'ffb' },
+      jobs: [{ key: 'j1', task: 'HA', block: '01', lots: ['1-7'], mandor: '' }, { key: 'j2', task: 'ITF', block: '01', lots: ['1-7'], mandor: '', mach: 'SMQ6237', wk: 'ffb', wks: ['workers', 'ffb'] },
         { key: 'j3', task: 'LFF', block: '01', lots: ['1-7'], mandor: '', mach: 'SMQ6237', wk: 'ffb' }, { key: 'j4', task: 'OPR', block: '02', lots: [], mandor: '', mach: 'SD3894R', wk: 'road' },
         { key: 'j5', task: 'ETF', block: '', lots: [], mandor: '', mach: 'SJQ6259', wk: 'mill' }],
       mach: { SMQ6237: { kind: 'tractor', st: 'W', drv: d1, wk: 'ffb', task: 'ITF', block: '01', lds: [ld] }, SD4867U: { kind: 'tractor', st: 'S', why: '', sdrv: '', sdo: '' },
@@ -55,9 +55,13 @@ const { chromium } = require('playwright');
   if (process.env.SHOT) { const c = await p.$('[data-jtcard="SMQ6237"]'); await c.screenshot({ path: process.env.SHOT + '/tractor.png' }); }
   check('the old Traktor & pemuat lot question is inside the tractor\'s card', !!(await p.$('[data-jtcard="SMQ6237"] [data-rball="c|j2"]')) && /PEMUAT · IKUT TIKET/.test(await p.innerText('[data-jtcard="SMQ6237"]')));
   await p.click('[data-rball="c|j2"]'); await p.waitForTimeout(400);
+  // 1.115: the chit gave the tractor two works (send workers in the morning, then fruit): Kerja opens a line for each, fruit first
+  const wk0 = await p.$eval('[data-jtcard="SMQ6237"] select[data-jtl="wk"][data-n="0"]', x => x.value), wk1 = await p.$eval('[data-jtcard="SMQ6237"] select[data-jtl="wk"][data-n="1"]', x => x.value);
+  check('the chit\'s two tractor works open as two lines: fruit (no hours) and "Hantar pekerja ke ladang"', wk0 === 'ffb' && wk1 === 'workers', wk0 + ' / ' + wk1);
   await p.click('[data-jtadd="SMQ6237"]'); await p.waitForTimeout(300);
-  const wk1 = await p.$eval('[data-jtcard="SMQ6237"] select[data-jtl="wk"][data-n="1"]', x => x.value);
-  check('+ KERJA LAIN HARI INI adds a second line (Angkut baja), not fruit again', wk1 === 'fert', wk1);
+  const wk2 = await p.$eval('[data-jtcard="SMQ6237"] select[data-jtl="wk"][data-n="2"]', x => x.value);
+  check('+ KERJA LAIN HARI INI adds a third line (Angkut baja), not fruit again', wk2 === 'fert', wk2);
+  await p.click('[data-jtdel="SMQ6237"]'); await p.waitForTimeout(300);
   check('SETERUSNYA shut: block and hours of the second line missing', await p.$eval('[data-jtnext="SMQ6237"]', x => x.disabled));
   await p.selectOption('[data-jtcard="SMQ6237"] select[data-jtl="block"][data-n="1"]', '03'); await p.waitForTimeout(300);
   await p.fill('[data-jtcard="SMQ6237"] input[data-jtl="hrs"][data-n="1"]', '2.5'); await p.waitForTimeout(200);
@@ -110,7 +114,7 @@ const { chromium } = require('playwright');
   const W = q.filter(x => x.tab === 'FH_WORK').map(x => x.row), J = q.filter(x => x.tab === 'FH_JOBDAY').map(x => x.row);
   const of = (w, t) => W.filter(r => r.worker_id === w && (!t || r.task_code === t));
   check('one ITF line for the tractor driver, not two (machine SMQ6237, work ffb, the lot)', of(ids.d1, 'ITF').length === 1 && of(ids.d1, 'ITF')[0].machine === 'SMQ6237' && of(ids.d1, 'ITF')[0].work === 'ffb' && of(ids.d1, 'ITF')[0].lot === '1-7', JSON.stringify(of(ids.d1)));
-  check('… and his fertiliser line: OPF · Blk 03 · 2.5 h · qty 0 (the day stays on the fruit line)', of(ids.d1, 'OPF').length === 1 && of(ids.d1, 'OPF')[0].block === '03' && of(ids.d1, 'OPF')[0].hours === '2.5' && of(ids.d1, 'OPF')[0].qty === '0' && of(ids.d1, 'OPF')[0].work === 'fert');
+  check('… and his sending-workers line: OPF · Blk 03 · 2.5 h · qty 0 (the day stays on the fruit line)', of(ids.d1, 'OPF').length === 1 && of(ids.d1, 'OPF')[0].block === '03' && of(ids.d1, 'OPF')[0].hours === '2.5' && of(ids.d1, 'OPF')[0].qty === '0' && of(ids.d1, 'OPF')[0].work === 'workers');
   check('the loader keeps his LFF line, no machine', of(ids.ld, 'LFF').length === 1 && !of(ids.ld, 'LFF')[0].machine);
   const e = of(ids.d3, 'ETF');
   check('lorry: ETF mill qty 1 with 2 trips, and road stone qty 0 with 3 trips', e.length === 2 && e.some(r => r.work === 'mill' && r.qty === '1' && r.trips === '2') && e.some(r => r.work === 'stone' && r.qty === '0' && r.trips === '3'), JSON.stringify(e));

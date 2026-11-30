@@ -529,7 +529,7 @@
     if ((t === 'harv' || t === 'num') && left) return (j.people.length - left) + '/' + j.people.length + EA.t(' diisi', ' keyed');
     var st = draft.status[j.key] || {};
     if (!left && !st.done) return EA.t(kind(j.task, j.block) === 'bunches' ? 'petak habis?' : 'SIAP / BELUM?', kind(j.task, j.block) === 'bunches' ? 'lots done?' : 'DONE / NOT YET?');
-    return EA.t('belum lengkap', 'not complete');
+    return EA.t('belum siap', 'not done');   // 1.117 (item 6): a job is SIAP or not; "lengkap" is no longer used
   }
   // 1.116 (YC Lee, 30 Nov 2026 8:57 pm, "i agree with the 6"; sample "Sampel 6 Pembaikan" items 4 and 6): the bar above SIAP
   // says what to press next, in the staff's words, instead of "Belum lengkap: belum lengkap". rbLeft stays the short chip.
@@ -550,7 +550,7 @@
     }
     if (auto(j)) {
       var pg = draft.prog[j.key] || {}, un2 = progLots(j).filter(function (l) { return String(pg[l] == null ? '' : pg[l]) === ''; }).length;
-      if (un2) return L('jawab ' + un2 + ' petak: SIAP atau BELUM SIAP', 'answer ' + un2 + ' lots: DONE or NOT DONE');
+      if (un2) return L('jawab ' + un2 + ' petak: HABIS atau BELUM', 'answer ' + un2 + ' lots: DONE or NOT YET');
       var d = chosenLots(j), wh = who(j), none = j.people.filter(function (w) { return !d.some(function (l) { return (wh[w] || []).indexOf(l) >= 0; }); }).length;
       if (none) return L('tekan SAMA SEMUA PETAK, atau petak setiap orang (' + none + ' orang lagi)', 'tap SAME FOR ALL, or each person\'s lots (' + none + ' more)');
     }
@@ -615,7 +615,7 @@
     var top = jobs.map(function (x, i) { return x.key !== openK && rbTicked(x) ? rbStepRow(x, i, '', true) : ''; }).join('');
     return (top ? '<div class="card rb-steps rb-donetop">' + top + '</div>' : '') +
       '<div class="card rb-job on" data-rbjob="' + esc(j.key) + '"><div class="rb-jh"><span class="t"><b>' + (n + 1) + '. ' + esc(rbJobName(j)) + '</b><span class="rb-s">' + esc(rbJobSub(j)) + ' · ' + EA.t('kerja ', 'job ') + (n + 1) + '/' + jobs.length + '</span></span>' +
-      '<span class="rb-chip' + (d ? '' : ' w') + '">' + (d ? EA.t('LENGKAP ✓', 'COMPLETE ✓') : esc(rbLeft(j))) + '</span></div><div class="rb-jb">' + rbBody(j) + '</div></div>';
+      '<span class="rb-chip' + (d ? '' : ' w') + '">' + (d ? EA.t('SIAP ✓', 'DONE ✓') : esc(rbLeft(j))) + '</span></div><div class="rb-jb">' + rbBody(j) + '</div></div>';
   }
   // ---------- v1.94 Membaja in the new look (Brief_Membaja_Rupa_Baru, signed by Yu Chen 24 Nov 2026) ----------
   // ① each lot HABIS / BELUM with the bags used (HABIS fills what the lot needed; more than 10% off asks why);
@@ -683,7 +683,7 @@
       var list = x.v === 'N' ? RB_MWHY_N : off === 'kurang' ? RB_MWHY_K : off === 'lebih' ? RB_MWHY_L : null;
       return '<div class="rb-lst"><div class="rb-top"><span><b>' + esc(l) + '</b> · ' + EA.t('perlu ', 'needs ') + m.need[l] + EA.t(' beg', ' bags') + '<small>' + (lo && lo.palms ? lo.palms + EA.t(' pokok × ', ' palms × ') + m.dose + ' kg' : '') + '</small></span><span class="seg">' +
         '<button type="button" data-ml="' + j.key + '|' + esc(l) + '|Y" aria-pressed="' + (x.v === 'Y') + '">' + EA.t('HABIS', 'DONE') + '</button><button type="button" data-ml="' + j.key + '|' + esc(l) + '|N" aria-pressed="' + (x.v === 'N') + '">' + EA.t('BELUM', 'NOT YET') + '</button></span></div>' +
-        (x.v ? '<div class="rb-used">' + EA.t('Beg diguna ', 'Bags used ') + '<input inputmode="numeric" data-mused="' + j.key + '|' + esc(l) + '" value="' + esc(x.used == null ? '' : x.used) + '">' +
+        (x.v ? '<div class="rb-used">' + EA.t('Beg diguna ', 'Bags used ') + ui().stepper('<input inputmode="numeric" data-mused="' + j.key + '|' + esc(l) + '" value="' + esc(x.used == null ? '' : x.used) + '">', 1) +
           (x.v === 'N' ? '<span class="rb-chip w">' + EA.t('baki ', 'left ') + Math.max(0, m.need[l] - num(x.used)) + EA.t(' beg · sambung esok', ' bags · tomorrow') + '</span>' : off ? '<span class="rb-chip w">' + (off === 'kurang' ? EA.t('dos kurang?', 'dose short?') : EA.t('dos lebih?', 'dose over?')) + '</span>' : String(x.used) !== '' ? '<span class="rb-chip">✓ ' + EA.t('dos betul', 'dose right') + '</span>' : '') + '</div>' : '') +
         (list ? '<div class="rb-why">' + list.map(function (y) { return '<button type="button" data-mwhy="' + j.key + '|' + esc(l) + '|' + y[0] + '" aria-pressed="' + (x.why === y[0]) + '">' + esc(EA.t(y[1], y[2])) + '</button>'; }).join('') + '</div>' : '') + '</div>';
     }).join('');
@@ -709,7 +709,7 @@
     h += j.people.map(function (w) {
       var v = pbags(j)[w] || '';
       if (w !== open) return '<button type="button" class="rb-row" data-rbman="' + esc(j.key) + '|' + esc(w) + '"><b>' + esc(person(w)) + '</b>' + (num(v) > 0 ? '<span><b>' + esc(v) + '</b> ' + EA.t('beg', 'bags') + ' <i class="rb-ok">✓</i></span>' : '<span class="rb-chip w">' + EA.t('BELUM DIISI ›', 'NOT KEYED ›') + '</span>') + '</button>';
-      return '<div class="rb-open" data-rbopen="' + esc(j.key) + '"><b class="rb-name">' + esc(person(w)) + '</b><div class="rb-box"><input inputmode="numeric" data-mbag="' + esc(j.key) + '|' + esc(w) + '" data-rbin="' + esc(j.key) + '" data-w="' + esc(w) + '" value="' + esc(v) + '"> ' + EA.t('beg', 'bags') +
+      return '<div class="rb-open" data-rbopen="' + esc(j.key) + '"><b class="rb-name">' + esc(person(w)) + '</b><div class="rb-box">' + ui().stepper('<input inputmode="numeric" data-mbag="' + esc(j.key) + '|' + esc(w) + '" data-rbin="' + esc(j.key) + '" data-w="' + esc(w) + '" value="' + esc(v) + '">', 1) + ' ' + EA.t('beg', 'bags') +
         '<button type="button" class="rb-next" data-mnext="' + esc(j.key) + '|' + esc(w) + '">' + EA.t('SETERUSNYA ›', 'NEXT ›') + '</button></div>' +
         (rest + num(v) > 0 && num(v) !== rest + num(v) ? '<button type="button" class="rb-even" data-mrest="' + esc(j.key) + '|' + esc(w) + '">' + EA.t('ISI BAKI · ', 'FILL WHAT IS LEFT · ') + (rest + num(v)) + EA.t(' beg untuk ', ' bags for ') + esc(person(w)) + '</button>' : '') +
         ('<div class="rb-b2"><button type="button" data-awayw="' + esc(w) + '" data-awayj="' + esc(j.key) + '">' + EA.t('TIDAK HADIR / TIADA KERJA', 'ABSENT / NO WORK') + '</button></div>') + '</div>';
@@ -745,9 +745,9 @@
     });
     el.querySelectorAll('[data-mallh]').forEach(function (b) {
       b.onclick = function () {
-        var j = byKey[b.dataset.mallh], ml = rbMl(j), m = rbManInfo(j);
-        progLots(j).forEach(function (l) { if (!(ml[l] || {}).v) ml[l] = { v: 'Y', used: String(m.need[l]), why: '' }; });
-        rbManSync(j); keepDraft(); rbRedraw();
+        var j = byKey[b.dataset.mallh], ml = rbMl(j), m = rbManInfo(j), snap = rbSnap(), n = 0;
+        progLots(j).forEach(function (l) { if (!(ml[l] || {}).v) { ml[l] = { v: 'Y', used: String(m.need[l]), why: '' }; n++; } });
+        rbManSync(j); keepDraft(); rbRedraw(); rbUndo(snap, n + EA.t(' petak HABIS', ' lots DONE'));
       };
     });
     el.querySelectorAll('[data-mused]').forEach(function (inp) {
@@ -765,10 +765,10 @@
     });
     el.querySelectorAll('[data-meven]').forEach(function (b) {
       b.onclick = function () {
-        var j = byKey[b.dataset.meven], m = rbManInfo(j), n = j.people.length, per = Math.floor(m.used / n), rem = m.used - per * n;
+        var j = byKey[b.dataset.meven], m = rbManInfo(j), n = j.people.length, per = Math.floor(m.used / n), rem = m.used - per * n, snap = rbSnap();
         j.people.forEach(function (w, i) { pbags(j)[w] = String(per + (i < rem ? 1 : 0)); });
         rbMan[j.key] = ''; keepDraft(); rbRedraw();
-        ui().toast(rem ? EA.t('Dibahagi: ', 'Split: ') + j.people.map(function (w) { return pbags(j)[w]; }).join(' + ') + EA.t(' beg. Ubah jika lain.', ' bags. Change if different.') : EA.t('Dibahagi sama: ' + per + ' beg seorang. Ubah jika lain.', 'Split evenly: ' + per + ' bags each. Change if different.'));
+        rbUndo(snap, rem ? EA.t('Dibahagi: ', 'Split: ') + j.people.map(function (w) { return pbags(j)[w]; }).join(' + ') + EA.t(' beg', ' bags') : EA.t('Dibahagi sama: ' + per + ' beg seorang', 'Split evenly: ' + per + ' bags each'));
       };
     });
     el.querySelectorAll('[data-mrest]').forEach(function (b) {
@@ -872,10 +872,10 @@
   function rbTileWire(byKey) {
     el.querySelectorAll('[data-rball]').forEach(function (b) {
       b.onclick = function () {
-        var x = b.dataset.rball.split('|'), j = byKey[x[1]], col = x[0] === 'c', st = col ? rbCl(j) : rbHl(j);
-        (col ? j.lots : rbLotsOf(j)).forEach(function (l) { st[l] = { v: 'Y' }; });
+        var x = b.dataset.rball.split('|'), j = byKey[x[1]], col = x[0] === 'c', st = col ? rbCl(j) : rbHl(j), snap = rbSnap(), ls = col ? j.lots : rbLotsOf(j);
+        ls.forEach(function (l) { st[l] = { v: 'Y' }; });
         if (col) { rbColLines(j); rbColSync(j); } else rbSync(j);
-        keepDraft(); rbRedraw();
+        keepDraft(); rbRedraw(); rbUndo(snap, ls.length + EA.t(' petak HABIS', ' lots DONE'));
       };
     });
     el.querySelectorAll('[data-rbtile]').forEach(function (b) {
@@ -1023,6 +1023,18 @@
       rbTiles('c', j, j.lots, rbCl(j), function (l) { return rbLotBunches(l) + EA.t(' tandan · ', ' bunches · ') + (rbTodayLot(l) ? EA.t('hari ini', 'today') : EA.t('buah lama', 'older fruit')); }) + '</div>';
   }
   function rbRedraw() { render(el, ctx); }
+  // 1.117 (YC Lee, 1 Dec 2026 6:53 am, "both ok"; sample "Road to 9 out of 10" item 5): after a big button, BATAL for 5
+  // seconds at the top. What was keyed before is kept as it was and put back whole.
+  function rbSnap() { return JSON.stringify(draft); }
+  function rbUndo(snap, text) {
+    if (!rbOn() || !ui().undo) return;
+    ui().undo(text, function () {
+      var o = JSON.parse(snap);
+      Object.keys(draft).forEach(function (k) { delete draft[k]; });
+      Object.keys(o).forEach(function (k) { draft[k] = o[k]; });
+      keepDraft(); render(el, ctx);
+    });
+  }
   function rbWire(jobs) {
     rbManWire(jobs);
     var byKey = {}; jobs.forEach(function (j) { byKey[j.key] = j; });
@@ -1080,7 +1092,7 @@
     jobs.forEach(function (j) {
       var c = el.querySelector('[data-rbjob="' + j.key + '"]'); if (!c) return;
       var chip = c.querySelector('.rb-jh .rb-chip'), d = rbFilled(j);
-      if (chip) { chip.className = 'rb-chip' + (d ? '' : ' w'); chip.textContent = d ? EA.t('LENGKAP ✓', 'COMPLETE ✓') : rbLeft(j); }
+      if (chip) { chip.className = 'rb-chip' + (d ? '' : ' w'); chip.textContent = d ? EA.t('SIAP ✓', 'DONE ✓') : rbLeft(j); }
       var pg = c.querySelector('.rb-prog b');
       if (pg && (rbType(j) === 'harv')) {
         var tot = j.people.reduce(function (a, w) { return a + (draft.lines[w] || []).reduce(function (b, l) { return b + num(rbVal(j, l)); }, 0); }, 0);
@@ -1180,7 +1192,7 @@
     if (!tot && m.lines.some(function (l) { return jtFruit(u, l); })) return esc(EA.t('Angkut buah: borong, ikut tuaian. Tiada jam.', 'Carrying fruit: piece rate, follows the harvest. No hours.'));
     if (!tot) return m.brk ? esc(EA.t('Tiada jam sebelum rosak', 'No hours before it broke')) : '';
     var h = EA.t('Jumlah ', 'Total ') + r2(tot) + EA.t(' jam', ' hours');
-    if (EA.jt.hasMeter(u) && !m.dead) { var used = jtUsed(j); if (used > 0) { var d = r2(tot - used); h += ' · meter ' + used + (Math.abs(d) >= 0.05 ? ' · <span class="err">' + EA.t('beza ', 'difference ') + (d > 0 ? '+' : '') + d + '</span>' : ' ✓'); } }
+    if (EA.jt.hasMeter(u) && !m.dead) { var used = jtUsed(j); if (used > 0) { var d = r2(tot - used); h += ' · meter ' + used + (Math.abs(d) >= 0.05 ? ' · <span class="warn">' + EA.t('beza ', 'difference ') + (d > 0 ? '+' : '') + d + '</span>' : ' ✓'); } }
     return h;
   }
   function jtOk(j) { var m = jtD(j); return m.done && !jtCheck(j); }
@@ -1196,7 +1208,7 @@
     if (u.kind === 'lorry') {
       h += '<div class="jt-mrow"><span>' + EA.t('Buah ke kilang · dari nota hantar', 'Fruit to the mill · from the delivery notes') + '</span><b>' + jtTrips(j) + ' trip ' + EA.t('setakat ini', 'so far') + '</b></div>' +
         '<div class="jt-mrow"><span>' + EA.t('Trip batu jalan', 'Road stone trips') + '</span><input inputmode="numeric" data-jtf="trips" data-jtm="' + esc(j.mach) + '" value="' + esc(m.trips) + '" placeholder="0" aria-label="' + EA.t('Trip batu jalan', 'Road stone trips') + '"></div>' +
-        '<p class="hint">' + EA.t('Trip buah dikira sendiri daripada nota hantar hari ini; nota yang dikunci lewat membetulkannya sendiri. Odometer dikunci bila lori ambil diesel.', 'Fruit trips are counted from today\'s delivery notes; a note keyed late corrects the count by itself. The odometer is keyed when the lorry takes diesel.') + '</p>';
+        ui().help(EA.t('Trip buah dikira dari nota hantar.', 'Fruit trips come from the delivery notes.'), EA.t('Trip buah dikira sendiri daripada nota hantar hari ini; nota yang dikunci lewat membetulkannya sendiri. Odometer dikunci bila lori ambil diesel.', 'Fruit trips are counted from today\'s delivery notes; a note keyed late corrects the count by itself. The odometer is keyed when the lorry takes diesel.'));   // 1.117 item 2
     } else {
       var works = EA.jt.WORK[u.kind], blocks = EA.lists.blocksFor(ctx.estate);
       // 1.116 (YC Lee, 30 Nov 2026 8:57 pm; sample "Sampel 6 Pembaikan" item 5): the work on a line of its own, in full
@@ -1207,7 +1219,9 @@
           works.filter(function (x) { return x[0] !== 'ffb' || n === 0 || l.wk === 'ffb'; }).map(function (x) { return '<option value="' + x[0] + '"' + (l.wk === x[0] ? ' selected' : '') + '>' + esc(EA.t(x[2], x[3])) + '</option>'; }).join('') + '</select>' +
           '<label class="jt-lb"><span>' + EA.t('Blok', 'Block') + '</span><select data-jtl="block" data-jtm="' + esc(j.mach) + '" data-n="' + n + '" aria-label="' + EA.t('Blok', 'Block') + '"' + (fr ? ' disabled' : '') + '><option value="">—</option>' +
           blocks.map(function (b) { return '<option value="' + esc(b.block) + '"' + (l.block === b.block ? ' selected' : '') + '>' + esc(b.piece ? (b.name || b.block) : 'Blk ' + b.block) + '</option>'; }).join('') + '</select></label>' +
-          '<label class="jt-lb"><span>' + EA.t('Jam', 'Hours') + '</span><input data-jtl="hrs" data-jtm="' + esc(j.mach) + '" data-n="' + n + '" ' + (fr ? 'disabled placeholder="' + EA.t('ikut tiket', 'by ticket') + '" value=""' : 'inputmode="decimal" value="' + esc(l.hrs) + '"') + ' aria-label="' + EA.t('Jam', 'Hours') + '"></label></div>';
+          // 1.117 (sample item 4): − / + by half an hour; a div, not a label, so tapping the word does not press −
+          '<div class="jt-lb"><span>' + EA.t('Jam', 'Hours') + '</span>' + (fr ? '<input data-jtl="hrs" data-jtm="' + esc(j.mach) + '" data-n="' + n + '" disabled placeholder="' + EA.t('ikut tiket', 'by ticket') + '" value="" aria-label="' + EA.t('Jam', 'Hours') + '">' :
+            ui().stepper('<input data-jtl="hrs" data-jtm="' + esc(j.mach) + '" data-n="' + n + '" inputmode="decimal" value="' + esc(l.hrs) + '" aria-label="' + EA.t('Jam', 'Hours') + '">', 0.5)) + '</div></div>';
       });
       if (m.lines.length < EA.jt.MAX_LINES) h += '<button type="button" class="jt-add" data-jtadd="' + esc(j.mach) + '">+ ' + EA.t('KERJA LAIN HARI INI', 'ANOTHER JOB TODAY') + '</button>';
       if (m.lines.length > 1) h += '<button type="button" class="jt-add del" data-jtdel="' + esc(j.mach) + '">× ' + EA.t('BUANG BARIS AKHIR', 'REMOVE THE LAST LINE') + '</button>';
@@ -1236,7 +1250,7 @@
   function jtBody(all) {
     var js = jtJobs(all), open = js.find(function (j) { return j.mach === jtCur; }) || js.find(function (j) { return !jtOk(j); }) || null;
     jtCur = open ? open.mach : '';
-    var h = '<p class="hint">' + EA.t('Satu jentera satu masa. Salin daripada buku log pemandu: jam bagi setiap kerja, dengan bloknya.', 'One machine at a time. Copy from the driver\'s log book: the hours for each kind of work, with its block.') + '</p>';
+    var h = ui().help(EA.t('Salin dari buku log pemandu.', 'Copy from the driver\'s log book.'), EA.t('Satu jentera satu masa. Salin daripada buku log pemandu: jam bagi setiap kerja, dengan bloknya.', 'One machine at a time. Copy from the driver\'s log book: the hours for each kind of work, with its block.'));   // 1.117 item 2
     js.forEach(function (j) {
       if (open && j === open) { h += jtCard(j); return; }
       var u = jtUnit(j), ok = jtOk(j);
@@ -1430,13 +1444,17 @@
   function progBlock(j) {
     var p = draft.prog[j.key] || {}, lw = lotWhy(j), min = chit ? chit.date : '';
     var others = EA.lists.lotsFor(ctx.estate, j.block).filter(function (l) { return progLots(j).indexOf(l.lot) < 0; });
-    return '<div class="field"><span class="inline"><span class="bm">Petak siap?</span> · <span class="en">Is each lot finished?</span></span>' +
-      '<p class="hint">' + EA.t('Kerja dikira ikut petak yang siap. Petak belum siap: pilih sebab dan bila disambung.', 'Work counts by finished lot. A lot not finished: choose why and when it continues.') + '</p>' +
+    // 1.117 (YC Lee, 1 Dec 2026 6:53 am, "both ok"; sample "Road to 9 out of 10" items 2 and 6): in the new look a lot is
+    // HABIS or BELUM, as in Tuai and Membaja, and the help is one line with the rest behind "?". The old look keeps its words.
+    var nl = rbOn();
+    return '<div class="field"><span class="inline">' + (nl ? '<span class="bm">Petak habis?</span> · <span class="en">Is each lot finished?</span>' : '<span class="bm">Petak siap?</span> · <span class="en">Is each lot finished?</span>') + '</span>' +
+      (nl ? ui().help(EA.t('Tekan HABIS atau BELUM untuk setiap petak.', 'Tap DONE or NOT YET for each lot.'), EA.t('Kerja dikira ikut petak yang habis. Petak belum habis: pilih sebab dan bila disambung.', 'Work counts by finished lot. A lot not finished: choose why and when it continues.')) :
+      '<p class="hint">' + EA.t('Kerja dikira ikut petak yang siap. Petak belum siap: pilih sebab dan bila disambung.', 'Work counts by finished lot. A lot not finished: choose why and when it continues.') + '</p>') +
       progLots(j).map(function (lot) {
         var v = String(p[lot] == null ? '' : p[lot]), w = lw[lot] || {};
         var row = '<div class="wline"><b class="mono">' + esc(lot) + '</b><span class="hint">' + lotHa(lot).toFixed(2) + ' Ha</span>' +
-          '<div class="seg"><button type="button" data-lj="' + j.key + '" data-ll="' + esc(lot) + '" data-lv="Y" aria-pressed="' + (v === '100') + '" style="min-width:84px">' + EA.t('SIAP', 'DONE') + '</button>' +
-          '<button type="button" data-lj="' + j.key + '" data-ll="' + esc(lot) + '" data-lv="N" aria-pressed="' + (v === '0') + '" style="min-width:110px">' + EA.t('BELUM SIAP', 'NOT DONE') + '</button></div></div>';
+          '<div class="seg"><button type="button" data-lj="' + j.key + '" data-ll="' + esc(lot) + '" data-lv="Y" aria-pressed="' + (v === '100') + '" style="min-width:84px">' + (nl ? EA.t('HABIS', 'DONE') : EA.t('SIAP', 'DONE')) + '</button>' +
+          '<button type="button" data-lj="' + j.key + '" data-ll="' + esc(lot) + '" data-lv="N" aria-pressed="' + (v === '0') + '" style="min-width:' + (nl ? 84 : 110) + 'px">' + (nl ? EA.t('BELUM', 'NOT YET') : EA.t('BELUM SIAP', 'NOT DONE')) + '</button></div></div>';
         var ed = v === '100' && !draft.manual[j.key] ? earlierDays(j.task, lot) : [];
         if (ed.length) {
           var days = ed.map(function (x) { return niceShort(x.s.date); }).filter(function (x, i, a) { return a.indexOf(x) === i; });
@@ -1566,7 +1584,7 @@
       '<div data-flags="' + j.key + '"></div>' +
       (isHa(j) ? '<p class="hint" data-hastat="' + j.key + '"></p>' : '<div class="field"><span class="inline"><span class="bm">Kerja ini</span> · <span class="en">This job</span></span>' +
         '<div class="seg"><button type="button" data-st="' + j.key + '" data-v="Y" aria-pressed="' + (st.done === 'Y') + '" style="min-width:110px">' + EA.t('SIAP', 'DONE') + '</button>' +
-        '<button type="button" data-st="' + j.key + '" data-v="N" aria-pressed="' + (st.done === 'N') + '" style="min-width:140px">' + EA.t('BELUM SIAP', 'NOT DONE') + '</button></div></div>' +
+        '<button type="button" data-st="' + j.key + '" data-v="N" aria-pressed="' + (st.done === 'N') + '" style="min-width:' + (rbOn() ? 110 : 140) + 'px">' + (rbOn() ? EA.t('BELUM', 'NOT YET') : EA.t('BELUM SIAP', 'NOT DONE')) + '</button></div></div>' +
       '<div class="field" data-reasonbox="' + j.key + '"' + (st.done === 'N' ? '' : ' hidden') + '><label><span class="bm">Sebab & tindakan</span><span class="en">Why, and what will be done (counter-measure)</span></label>' +
         '<textarea class="text-input" rows="2" data-reason="' + j.key + '" placeholder="' + EA.t('cth: hujan 2 petang; sambung esok dengan 2 orang lagi', 'e.g. rain at 2pm; continue tomorrow with 2 more people') + '">' + esc(st.reason) + '</textarea></div>') +
       '</section>';
@@ -1696,10 +1714,11 @@
     });
     el.querySelectorAll('[data-allwho]').forEach(function (b) {
       b.onclick = function () {
-        var j = jobByKey(b.dataset.allwho), wh = who(j), d = chosenLots(j);
+        var j = jobByKey(b.dataset.allwho), wh = who(j), d = chosenLots(j), snap = rbSnap();
         var full = j.people.every(function (w) { return d.every(function (l) { return (wh[w] || []).indexOf(l) >= 0; }); });
         j.people.forEach(function (w) { wh[w] = full ? [] : d.slice(); });
         shareOut(j); keepDraft(); render(el, ctx);
+        if (!full) rbUndo(snap, EA.t('Sama semua petak · ', 'Same lots · ') + j.people.length + EA.t(' orang', ' people'));
       };
     });
     el.querySelectorAll('[data-pbag]').forEach(function (i) {
@@ -1730,7 +1749,7 @@
     jobs.forEach(function (j) {
       syncHaStatus(j);
       var hs = el.querySelector('[data-hastat="' + j.key + '"]'), st0 = draft.status[j.key] || {};
-      if (hs) hs.innerHTML = '<b>' + (st0.done === 'Y' ? EA.t('Kerja ini SIAP (semua petak siap)', 'Job DONE (every lot finished)') : st0.done === 'N' ? EA.t('Kerja ini BELUM SIAP', 'Job NOT DONE') + '</b> · ' + esc(st0.reason) + '<b>' : EA.t('Pilih SIAP / BELUM SIAP bagi setiap petak', 'Mark each lot')) + '</b>';
+      if (hs) hs.innerHTML = '<b>' + (st0.done === 'Y' ? EA.t(rbOn() ? 'Kerja ini SIAP (semua petak habis)' : 'Kerja ini SIAP (semua petak siap)', 'Job DONE (every lot finished)') : st0.done === 'N' ? EA.t(rbOn() ? 'Kerja ini BELUM (ada petak belum habis)' : 'Kerja ini BELUM SIAP', 'Job NOT DONE') + '</b> · ' + esc(st0.reason) + '<b>' : EA.t('Pilih SIAP / BELUM SIAP bagi setiap petak', 'Mark each lot')) + '</b>';
       var t = jobTotals(j), k = kind(j.task, j.block);
       var orang = EA.t(' orang · ', ' people · ');
       var line = k === 'bunches' ? j.people.length + orang + t.bunches + EA.t(' tandan · purata ', ' bunches · average ') + (j.people.length ? Math.round(t.bunches / j.people.length) : 0) + EA.t(' seorang', ' each')
@@ -1759,7 +1778,7 @@
       if (auto(j)) {
         var pg = draft.prog[j.key] || {}, lw = lotWhy(j);
         var unset = progLots(j).filter(function (l) { return String(pg[l] == null ? '' : pg[l]) === ''; });
-        if (!progLots(j).length || unset.length) p.push([shortName(j.task) + (j.block ? ' Blk ' + j.block : '') + ': pilih SIAP atau BELUM SIAP untuk petak ' + unset.join(', '), 'Mark each lot done or not done']);
+        if (!progLots(j).length || unset.length) p.push([shortName(j.task) + (j.block ? ' Blk ' + j.block : '') + ': ' + (rbOn() ? 'pilih HABIS atau BELUM untuk petak ' : 'pilih SIAP atau BELUM SIAP untuk petak ') + unset.join(', '), 'Mark each lot done or not done']);
         progLots(j).filter(function (l) { return String(pg[l]) === '0'; }).forEach(function (l) {
           var w = lw[l] || {};
           if (!w.why) p.push([shortName(j.task) + ' petak ' + l + ': pilih sebab belum siap (Hujan / Sebab lain)', 'Why is the lot not finished']);
@@ -1800,8 +1819,8 @@
         var nom = j.people.filter(function (w) { return (draft.lines[w] || []).some(function (l) { return !(hoursOf(l) > 0); }); });
         if (nom.length) p.push([shortName(j.task) + ': isi meter jam mula dan tamat (tamat lebih besar) untuk ' + nom.map(person).join(', '), 'Fill the hour meter at start and end']);
       }
-      if (isHa(j) && !auto(j) && !st.done) p.push([shortName(j.task) + (j.block ? ' Blk ' + j.block : '') + ': pilih SIAP atau BELUM SIAP bagi setiap petak, dengan sebab', 'Mark each lot done or not done, with the reason']);
-      if (!st.done && !isHa(j)) p.push([shortName(j.task) + (j.block ? ' Blk ' + j.block : '') + ': pilih SIAP atau BELUM SIAP', 'Mark the job done or not done']);
+      if (isHa(j) && !auto(j) && !st.done) p.push([shortName(j.task) + (j.block ? ' Blk ' + j.block : '') + ': ' + (rbOn() ? 'pilih HABIS atau BELUM bagi setiap petak, dengan sebab' : 'pilih SIAP atau BELUM SIAP bagi setiap petak, dengan sebab'), 'Mark each lot done or not done, with the reason']);
+      if (!st.done && !isHa(j)) p.push([shortName(j.task) + (j.block ? ' Blk ' + j.block : '') + (rbOn() ? ': pilih SIAP atau BELUM' : ': pilih SIAP atau BELUM SIAP'), 'Mark the job done or not done']);
       if (st.done === 'N' && !isHa(j) && String(st.reason || '').trim().length < 5) p.push([shortName(j.task) + ': tulis sebab dan tindakan', 'Write why and what will be done']);
       if (rbOn() && rbType(j) === 'man') rbManProblems(j).forEach(function (x) { p.push(x); });   // v1.94 Membaja
       if (rbOn() && j.task === 'ITF') rbColProblems(j).forEach(function (x) { p.push(x); });     // v1.95 Traktor & pemuat

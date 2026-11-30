@@ -84,6 +84,11 @@ const { chromium } = require('playwright');
     /^Langkah: tekan BAHAGI SAMA, atau isi beg setiap orang \(2 orang lagi\)/.test(await p.innerText('#rb-done-hint')), await p.innerText('#rb-done-hint'));
   t = await body();
   check('HABIS fills the bags the lot needed, dose right', (await p.inputValue('[data-mused="j1|1-13"]')) === '8' && /dos betul/.test(t));
+  // 1.117 (sample item 4): − / + beside the bags; one tap changes it by 1, the number can still be typed
+  await p.click('.stp:has([data-mused="j1|1-13"]) [data-stp="1"]'); await p.waitForTimeout(300);
+  const up = await p.inputValue('[data-mused="j1|1-13"]');
+  await p.click('.stp:has([data-mused="j1|1-13"]) [data-stp="-1"]'); await p.waitForTimeout(300);
+  check('1.117: + makes 8 bags 9, − brings it back to 8', up === '9' && (await p.inputValue('[data-mused="j1|1-13"]')) === '8', up);
   await p.fill('[data-mused="j1|1-15"]', '5'); await p.press('[data-mused="j1|1-15"]', 'Tab'); await p.waitForTimeout(250);
   t = await body();
   check('5 bags on a lot that needs 7: "dos kurang?" and the reasons', /dos kurang\?/.test(t) && /Pokok mati \/ kosong/.test(t), t.replace(/\s+/g, ' ').slice(0, 400));
@@ -105,7 +110,7 @@ const { chromium } = require('playwright');
   const bags = await p.evaluate(m => { const d = Object.values(JSON.parse(localStorage.getItem('fh.workdraft')))[0]; return m.map(w => d.pbags.j1[w]); }, s.men);
   check('BAHAGI SAMA: 29 ÷ 2 = 15 + 14 (the extra to the first man)', bags.join('+') === '15+14', bags.join('+'));
   await p.click('[data-mpul="j1|N"]'); await p.waitForTimeout(150); await p.click('[data-mpulw="j1|ladang"]'); await p.waitForTimeout(200);
-  check('the job reads LENGKAP ✓', /LENGKAP ✓/.test(await p.innerText('[data-rbjob="j1"] .rb-jh')), await p.innerText('[data-rbjob="j1"] .rb-jh'));
+  check('the job reads SIAP ✓ (1.117: one word, SIAP)', /SIAP ✓/.test(await p.innerText('[data-rbjob="j1"] .rb-jh')), await p.innerText('[data-rbjob="j1"] .rb-jh'));
   const st = await p.evaluate(() => { const d = Object.values(JSON.parse(localStorage.getItem('fh.workdraft')))[0]; return { st: d.status.j1, dose: d.dose.j1, prog: d.prog.j1, why: d.lotwhy.j1 }; });
   check('the old screen\'s fields are filled: job BELUM SIAP, 1-17 not done with its reason, the dose from the programme', st.st.done === 'N' && st.prog['1-17'] === '0' && st.prog['1-13'] === '100' && /hujan · baki 4 beg/.test(st.why['1-17'].note) && st.dose === '2.5', JSON.stringify(st).slice(0, 300));
   // SIMPAN

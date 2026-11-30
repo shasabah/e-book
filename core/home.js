@@ -48,7 +48,44 @@
     }
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
   }
-  EA.ui = { toast: toast, openSheet: openSheet, closeSheet: closeSheet, esc: esc, copy: copy,
+  // 1.117 (YC Lee, 1 Dec 2026 6:53 am, "both ok"; sample "Road to 9 out of 10"). Three shared pieces, built once here
+  // (Rule 5); the rooms use them, never their own copy.
+  // (2) help: one short line; the full help behind "?". A new mandor reads it once.
+  function help(short, full) {
+    return '<p class="hint q-line">' + short + (full ? ' <button type="button" class="q-btn" data-qhelp aria-expanded="false" aria-label="' + EA.t('Bantuan', 'Help') + '">?</button>' : '') + '</p>' +
+      (full ? '<p class="hint q-more" hidden>' + full + '</p>' : '');
+  }
+  // (4) − / + beside a number box: one tap changes it by `step`; tapping the number still opens the keyboard to type it
+  // (YC Lee 6:51 am: "can we still type cause if over 100"). The box's own input handler does the rest.
+  function stepper(inputHtml, step) {
+    var s = String(step || 1);
+    return '<span class="stp"><button type="button" class="stp-b" data-stp="-' + s + '" aria-label="' + EA.t('Kurang ', 'Less ') + s + '">−</button>' + inputHtml +
+      '<button type="button" class="stp-b" data-stp="' + s + '" aria-label="' + EA.t('Tambah ', 'More ') + s + '">+</button></span>';
+  }
+  // (5) undo: after a big button, "BATAL · 5" at the top for 5 seconds; BATAL puts back what was there before.
+  var undoTimer;
+  function undo(text, putBack) {
+    var u = document.getElementById('undo-bar');
+    if (!u) { u = document.createElement('div'); u.id = 'undo-bar'; u.className = 'undo-bar'; u.setAttribute('role', 'status'); document.body.appendChild(u); }
+    var left = 5;
+    function draw() { u.innerHTML = '<span>' + esc(text) + '</span><button type="button" id="undo-btn">' + EA.t('BATAL', 'UNDO') + ' · ' + left + '</button>'; u.querySelector('#undo-btn').onclick = function () { clearInterval(undoTimer); u.hidden = true; putBack(); }; }
+    clearInterval(undoTimer); u.hidden = false; draw();
+    undoTimer = setInterval(function () { left--; if (left <= 0) { clearInterval(undoTimer); u.hidden = true; } else draw(); }, 1000);
+  }
+  document.addEventListener('click', function (e) {
+    var q = e.target.closest && e.target.closest('[data-qhelp]');
+    if (q) { var m = q.parentNode.nextElementSibling; if (m && m.classList.contains('q-more')) { m.hidden = !m.hidden; q.setAttribute('aria-expanded', String(!m.hidden)); } return; }
+    var b = e.target.closest && e.target.closest('[data-stp]');
+    if (!b) return;
+    var inp = b.parentNode.querySelector('input');
+    if (!inp || inp.disabled) return;
+    var v = Number(String(inp.value).replace(',', '.')) || 0, n = Math.max(0, Math.round((v + Number(b.dataset.stp)) * 10) / 10);
+    inp.value = String(n);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  EA.ui = { toast: toast, openSheet: openSheet, closeSheet: closeSheet, esc: esc, copy: copy, help: help, stepper: stepper, undo: undo,
             dayBm: DAY_BM, dayEn: DAY_EN, monBm: MON_BM, monEn: MON_EN, hhmm: hhmm };
   $('sheet-back').addEventListener('click', function (e) { if (e.target === $('sheet-back')) closeSheet(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('sheet-back').hidden) closeSheet(); });

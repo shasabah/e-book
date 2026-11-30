@@ -329,7 +329,7 @@
         (taken[l.lot] ? EA.t('kerja lain', 'other job') : st ? st.n + EA.t(' hari', st.n === 1 ? ' day' : ' days') : l.durian ? EA.t('durian', 'durian') : mp ? EA.fh.manBags(ctx.estate, l.lot, mp.dose, mp.bagKg) + EA.t(' beg', ' bags') : l.ha.toFixed(2) + ' Ha') + '</small></button>';
     }).join('');
     var top = '';
-    if (crop) top = Object.keys(crop).length ? '<p class="hint">' + EA.t('Ditanda sendiri: petak tuai hari ini dan petak belum dikutip. Buang tanda jika traktor tidak pergi.', 'Ticked for you: today\'s harvest lots and lots not yet collected. Untick a lot the tractor will not go to.') + '</p>'
+    if (crop) top = Object.keys(crop).length ? EA.ui.help(EA.t('Petak ditanda sendiri.', 'Lots ticked for you.'), EA.t('Petak tuai hari ini dan petak belum dikutip. Buang tanda jika traktor tidak pergi.', 'Today\'s harvest lots and lots not yet collected. Untick a lot the tractor will not go to.'))
       : '<p class="hint">' + EA.t('Tiada tuaian atau baki dalam blok ini. Tambah kerja tuai dahulu, atau pilih petak sendiri.', 'No harvest or crop left in this block. Add the harvest job first, or pick lots yourself.') + '</p>';
     if (EA.lists.lotRound[code]) {
       var r = EA.lists.lotRound[code];
@@ -1633,7 +1633,7 @@
           '<span class="rb-jt"><b>' + esc(EA.jt.title(u)) + '</b><small>' + esc(jtSub(u)) + '</small></span>' +
           (x ? '<span class="rb-chip rb-r">' + esc(EA.t(x[0], x[1])) + '</span>' : '<span class="rb-chip jt-c' + s + '">' + esc(jtStText(s)) + '</span>') + '</button>';
       }).join('') +
-      '<p class="hint">' + EA.t('Chit hanya rancang kerja UTAMA setiap jentera. Kerja lain hari itu ditambah dalam Kerja.', 'The chit plans only each machine\'s MAIN work. Other jobs that day are added in Kerja.') + '</p>';
+      EA.ui.help(EA.t('Kerja utama sahaja.', 'Main work only.'), EA.t('Chit hanya rancang kerja UTAMA setiap jentera. Kerja lain hari itu ditambah dalam Kerja.', 'The chit plans only each machine\'s MAIN work. Other jobs that day are added in Kerja.'));   // 1.117 item 2: one line, the rest behind ?
     box.querySelectorAll('[data-jt]').forEach(function (b) { b.onclick = function () { jtSheet(b.dataset.jt); }; });
   }
   // The drivers to pick from: whoever drove a machine on recent chits or in the office's last day, the people on machines
@@ -1704,7 +1704,7 @@
           var many = u.kind === 'tractor', wl = jtWks(j);
           h += '<p class="rb-st">' + (n++) + ' · ' + (many ? EA.t('Kerja hari ini · boleh pilih lebih satu', 'Work today · more than one allowed') : EA.t('Kerja utama', 'Main work')) + '</p><div class="jt-opts two">' +
             EA.jt.WORK[u.kind].map(function (w) { var at = wl.indexOf(w[0]); return btn('data-jtwk', w[0], at >= 0, (many && at >= 0 && wl.length > 1 ? (at + 1) + '. ' : '') + esc(EA.t(w[2], w[3])), w[1]); }).join('') + '</div>' +
-            (many ? '<p class="hint">' + EA.t('Ikut turutan: contoh pagi hantar pekerja, kemudian buah ladang. Jam setiap kerja diisi petang dalam Kerja.', 'In order: e.g. sending workers in the morning, then field fruit. The hours of each are keyed in Kerja.') + '</p>' : '');
+            (many ? EA.ui.help(EA.t('Ikut turutan kerja hari ini.', 'In the order of the day.'), EA.t('Contoh pagi hantar pekerja, kemudian buah ladang. Jam setiap kerja diisi petang dalam Kerja.', 'E.g. sending workers in the morning, then field fruit. The hours of each are keyed in Kerja.')) : '');
           if (EA.jt.needsBlock(u)) {
             h += '<p class="rb-st">' + (n++) + ' · ' + EA.t('Di mana', 'Where') + '</p><div class="jt-opts">' +
               EA.lists.blocksFor(ctx.estate).map(function (b) { return btn('data-jtblk', b.block, j.block === b.block, esc(b.piece ? (b.name || b.block) : 'Blk ' + b.block)); }).join('') + '</div>' +
@@ -1726,7 +1726,7 @@
       }
       if ((m.st === 'S' || m.st === 'B') && m.sdrv) h += '<p class="rb-st">' + (n++) + ' · ' + esc(person(m.sdrv)) + EA.t(' buat apa hari ini', ' does what today') + '</p><div class="jt-opts two">' +
         btn('data-jtsdo', 'other', m.sdo === 'other', EA.t('Kerja lain', 'Other work'), EA.t('pilih kerjanya dalam chit', 'pick his job on the chit')) + btn('data-jtsdo', 'absent', m.sdo === 'absent', EA.t('Tidak hadir', 'Absent'), '', 'jt-gy') + '</div>';
-      if (m.st === 'S') h += '<p class="hint">' + EA.t('Stand by bukan masalah: tiada amaran. Hari stand by dikira dalam buku jentera.', 'Stand by is not a problem: no alert. Stand-by days are counted in the machine\'s book.') + '</p>';
+      if (m.st === 'S') h += EA.ui.help(EA.t('Stand by: tiada amaran.', 'Stand by: no alert.'), EA.t('Stand by bukan masalah. Hari stand by dikira dalam buku jentera.', 'Stand by is not a problem. Stand-by days are counted in the machine\'s book.'));
       h += '<div class="actions"><button class="btn btn-ok' + (x ? ' rb-notyet' : '') + '" type="button" id="jt-ok"' + (x ? ' disabled' : '') + '>' + (x ? rbLbl(x[0], x[1]) : rbLbl('SIMPAN', 'SAVE')) + '</button></div>';
       return h;
     }

@@ -87,7 +87,7 @@ const { chromium } = require('playwright');
   check('end below start: says so, shut', /Meter tamat mesti lebih/.test(await p.innerText(bh + ' [data-jtcalc]')) && await p.$eval(bh + ' [data-jtnext]', x => x.disabled));
   await p.fill(bh + ' input[data-jtf="end"]', '7841'); await p.waitForTimeout(200);
   const calc = await p.innerText(bh + ' [data-jtcalc]');
-  check('hours 6 against meter 5: "beza +1" in red, SETERUSNYA still open (no lock)', /Jumlah 6 jam · meter 5 · beza \+1/.test(calc) && !!(await p.$(bh + ' [data-jtcalc] .err')) && !(await p.$eval(bh + ' [data-jtnext]', x => x.disabled)), calc);
+  check('hours 6 against meter 5: "beza +1" in amber (1.117: blocks nothing, so not red), SETERUSNYA still open (no lock)', /Jumlah 6 jam · meter 5 · beza \+1/.test(calc) && !!(await p.$(bh + ' [data-jtcalc] .warn')) && !(await p.$eval(bh + ' [data-jtnext]', x => x.disabled)), calc);
   await p.fill(bh + ' input[data-jtl="hrs"][data-n="0"]', '17'); await p.waitForTimeout(200);
   check('more than 16 hours: shut', /Lebih 16 jam/.test(await p.innerText(bh + ' [data-jtcalc]')) && await p.$eval(bh + ' [data-jtnext]', x => x.disabled));
   await p.fill(bh + ' input[data-jtl="hrs"][data-n="0"]', '6'); await p.waitForTimeout(200);

@@ -312,6 +312,9 @@
       if (j.key === lotPicks.editKey || j.task !== code || j.block !== block) return;
       (j.lots || []).forEach(function (x) { taken[x] = 1; });
     });
+    // 1.115 (YC Lee, 30 Nov 2026 7:38 pm: "at beginning of chit only show how many lot was choose. What about bag?"):
+    // in the new look a Membaja lot shows the bags it needs (palms × the programme's dose), not its Ha.
+    var mp = code === 'MAN' && rbOn() && EA.fh.manPlan ? EA.fh.manPlan(ctx.estate, block, draft.date || EA.today()) : null;
     var html = EA.lists.lotsFor(ctx.estate, block).map(function (l) {
       if (done[l.lot]) {
         nDone++;
@@ -323,7 +326,7 @@
       var st = lotState(code, l.lot, last);
       if (st && st.cls !== 'lot-done') ready.push(l.lot);
       return '<button type="button" class="pick' + (st ? ' ' + st.cls : '') + (taken[l.lot] ? ' lot-taken' : '') + '" data-lot="' + l.lot + '" aria-pressed="' + (chosen.indexOf(l.lot) >= 0) + '"><b>' + esc(l.label || l.lot) + '</b><small>' +
-        (taken[l.lot] ? EA.t('kerja lain', 'other job') : st ? st.n + EA.t(' hari', st.n === 1 ? ' day' : ' days') : l.durian ? EA.t('durian', 'durian') : l.ha.toFixed(2) + ' Ha') + '</small></button>';
+        (taken[l.lot] ? EA.t('kerja lain', 'other job') : st ? st.n + EA.t(' hari', st.n === 1 ? ' day' : ' days') : l.durian ? EA.t('durian', 'durian') : mp ? EA.fh.manBags(ctx.estate, l.lot, mp.dose, mp.bagKg) + EA.t(' beg', ' bags') : l.ha.toFixed(2) + ' Ha') + '</small></button>';
     }).join('');
     var top = '';
     if (crop) top = Object.keys(crop).length ? '<p class="hint">' + EA.t('Ditanda sendiri: petak tuai hari ini dan petak belum dikutip. Buang tanda jika traktor tidak pergi.', 'Ticked for you: today\'s harvest lots and lots not yet collected. Untick a lot the tractor will not go to.') + '</p>'
@@ -1387,6 +1390,7 @@
       var li = lotsInfo(j.lots), tg = targetLine(j, nw, li), miss = rbJobMiss(j, n, nw, tg);
       var sub = (j.block ? placeName(j.block) : EA.t('Tiada blok', 'No block')) +
         (isMachJob(j.task) ? ' · ' + machPlace('', j.lots) : j.lots.length ? ' · ' + j.lots.length + EA.t(' petak', ' lots') + (li.ha ? ' · ' + li.ha.toFixed(2) + ' Ha' : '') : '') +
+        (j.task === 'MAN' && j.lots.length && manInfo(j, nw, draft.replacing || '') ? ' · ' + manInfo(j, nw, draft.replacing || '').total + EA.t(' beg', ' bags') : '') +   // 1.115: the bags on the line
         ' · ' + n + EA.t(' orang', ' people') + (j.mandor ? ' · Mandor ' + person(j.mandor) : '');
       return '<button type="button" class="rb-jrow" data-rbchj="' + esc(j.key) + '"><b class="rb-jc">' + esc(j.task) + '</b><span class="rb-jt"><b>' + esc(jobName(j.task)) + '</b><small>' + esc(sub) + '</small>' + carryNote(j) + '</span>' +
         (miss ? '<span class="rb-chip ' + (miss[0] === 'r' ? 'rb-r' : 'rb-a') + '">' + esc(miss[1]) + '</span>' : '<i class="rb-ok">✓</i>') + '</button>';
@@ -2137,10 +2141,17 @@
           var bar = s.querySelector('#jb-tot'), mb = s.querySelector('#jb-man'); if (!bar) return;
           var t = pick.task, on = !!t && !!pick.block && EA.lists.needsBlock(t) && !isMachJob(t) && !pick.blkOpen;
           var li = lotsInfo(pick.lots), nw = rbMen().filter(function (id) { return id !== pick.mandor; }).length;
-          bar.hidden = !on;
+          bar.hidden = !on; bar.className = 'rb-tot';
           if (on && (t === 'ITF' || t === 'LFF')) {
             var hv = (rbHarvLots()[pick.block] || []).filter(function (l) { return pick.lots.indexOf(l) >= 0; }).length, bk = rbBaki(pick.block, pick.lots);
             bar.innerHTML = '<b>' + pick.lots.length + EA.t(' petak', ' lots') + (bk ? EA.t(' · baki ', ' · left ') + bk + EA.t(' tandan', ' bunches') : '') + (hv ? EA.t(' + tuai hari ini ', ' + harvest today ') + hv + EA.t(' petak', ' lots') : '') + '</b>';
+          } else if (on && t === 'MAN' && manInfo({ task: 'MAN', block: pick.block, lots: pick.lots }, nw, '')) {
+            // 1.115: Membaja's bar carries the bags against the men's target, on every tap (the panel above scrolls away)
+            var mi = manInfo({ task: 'MAN', block: pick.block, lots: pick.lots }, nw, ''), gap = mi.total - mi.target;
+            var cls = !nw || !pick.lots.length ? '' : gap < -mi.target * 0.1 ? 'rb-tot-r' : gap > mi.target * 0.1 ? 'rb-tot-a' : 'rb-tot-g';
+            bar.className = 'rb-tot ' + cls;
+            bar.innerHTML = '<b>' + pick.lots.length + EA.t(' petak · ', ' lots · ') + li.ha.toFixed(2) + ' Ha · ' + mi.total + EA.t(' beg', ' bags') + '</b>' +
+              '<small>' + (nw ? EA.t('Sasaran ', 'Target ') + nw + ' × ' + mi.per + ' = ' + mi.target + (gap < 0 ? EA.t(' · KURANG ', ' · SHORT ') + (-gap) : gap > 0 ? EA.t(' · LEBIH ', ' · OVER ') + gap : ' ✓') : EA.t('Pilih orang untuk sasaran', 'Pick the men for the target')) + '</small>';
           } else if (on) {
             var tg = t === 'MAN' ? null : targetLine({ task: t, block: pick.block, lots: pick.lots }, nw, li);
             bar.innerHTML = '<b>' + pick.lots.length + EA.t(' petak · ', ' lots · ') + li.ha.toFixed(2) + ' Ha</b>' + (tg ? '<small>' + tg.text + '</small>' : '');

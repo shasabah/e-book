@@ -28,6 +28,7 @@ const { chromium } = require('playwright');
   await p.evaluate(() => { location.hash = 'field-harvest'; }); await p.waitForTimeout(900);
   // 1.104: on the chit each job is one line; Membaja's programme and bags are in its sheet
   check('chit: Membaja is one line, red "KURANG BEG" (35 bags planned for 2 × 20)', /KURANG BEG/.test(await p.innerText('[data-rbchj="j1"]')), await p.innerText('[data-rbchj="j1"]'));
+  check('1.115: the chit line shows the bags too ("35 beg")', /· 35 beg · 2 orang/.test((await p.innerText('[data-rbchj="j1"]')).replace(/\s+/g, ' ')), await p.innerText('[data-rbchj="j1"]'));
   await p.click('[data-rbchj="j1"]'); await p.waitForTimeout(400);
   const pan = () => p.evaluate(() => (document.querySelector('.man-panel') || {}).innerText || '');
   let t = await pan();
@@ -35,6 +36,15 @@ const { chromium } = require('playwright');
   check('chit: bags per lot = palms × dose ÷ 50, rounded up (1-13 158 palms → 8)', /1-13 · 8/.test(t) && /=\s*35 beg/.test(t), t.replace(/\s+/g, ' ').slice(0, 260));
   check('chit: 2 men × 20 = 40, 35 planned → KURANG 5 beg', /2 × 20 = 40 beg/.test(t) && /KURANG 5 beg/.test(t), t.replace(/\s+/g, ' ').slice(0, 300));
   check('chit: BAWA DARI STOR 35 beg', /BAWA DARI STOR[\s\S]*35 beg/.test(t));
+  // 1.115 (YC Lee 30 Nov 7:38 pm: "at beginning of chit only show how many lot was choose. What about bag?")
+  const bar = await p.evaluate(() => { const x = document.querySelector('#jb-tot'); return x ? x.className + '|' + x.innerText.replace(/\s+/g, ' ') : ''; });
+  check('1.115: the bar while tapping lots carries the bags against the target, red when short', /rb-tot-r/.test(bar) && /5 petak · [\d.]+ Ha · 35 beg/.test(bar) && /Sasaran 2 × 20 = 40 · KURANG 5/.test(bar), bar);
+  const lot13 = await p.evaluate(() => { const x = document.querySelector('#jb-lots [data-lot="1-13"]'); return x ? x.innerText.replace(/\s+/g, ' ') : ''; });
+  check('1.115: each Membaja lot button shows the bags it needs (1-13 · 8 beg)', /1-13 8 beg/.test(lot13), lot13);
+  await p.click('#jb-lots [data-lot="1-18"]'); await p.waitForTimeout(200);
+  const bar2 = await p.evaluate(() => document.querySelector('#jb-tot').innerText.replace(/\s+/g, ' '));
+  check('1.115: a lot tapped changes the bags on the bar at once', /6 petak · [\d.]+ Ha · \d+ beg/.test(bar2) && !/· 35 beg/.test(bar2), bar2);
+  await p.click('#jb-lots [data-lot="1-18"]'); await p.waitForTimeout(200);
   check('chit: the dose has no box to type — only a request to the Owner', await p.locator('.man-panel input').count() === 0 && await p.locator('[data-mreq]').count() === 1);
   // ask for a change
   await p.click('[data-mreq="j1"]'); await p.waitForSelector('#mr-ok');
@@ -77,6 +87,13 @@ const { chromium } = require('playwright');
   t = await body();
   check('BELUM: baki 4 beg · sambung esok', /baki 4 beg · sambung esok/.test(t));
   check('bawa 35 · guna 29 · pulang 6', /35\s*bawa[\s\S]*29\s*guna[\s\S]*6\s*pulang/.test(t), t.replace(/\s+/g, ' ').match(/\d+ bawa.*pulang/));
+  // 1.115 (YC Lee 30 Nov 7:40 pm: "If I split even or certain workers can do more?"): one man did more — key him, then ISI BAKI
+  await p.fill('[data-mbag="j1|' + s.men[0] + '"]', '20'); await p.press('[data-mbag="j1|' + s.men[0] + '"]', 'Enter'); await p.waitForTimeout(300);
+  const restTxt = await p.evaluate(() => [...document.querySelectorAll('[data-rbjob].on .rb-prog')].map(x => x.innerText).join(' | '));
+  check('1.115: ② says how many bags are left to give out (20 / 29 · baki 9)', /20 \/ 29 beg · baki 9/.test(restTxt), restTxt);
+  await p.click('[data-mrest="j1|' + s.men[1] + '"]'); await p.waitForTimeout(250);
+  const b2 = await p.evaluate(m => { const d = Object.values(JSON.parse(localStorage.getItem('fh.workdraft')))[0]; return m.map(w => d.pbags.j1[w]); }, s.men);
+  check('1.115: ISI BAKI gives the second man what is left (20 + 9)', b2.join('+') === '20+9', b2.join('+'));
   await p.click('[data-meven="j1"]'); await p.waitForTimeout(250);
   const bags = await p.evaluate(m => { const d = Object.values(JSON.parse(localStorage.getItem('fh.workdraft')))[0]; return m.map(w => d.pbags.j1[w]); }, s.men);
   check('BAHAGI SAMA: 29 ÷ 2 = 15 + 14 (the extra to the first man)', bags.join('+') === '15+14', bags.join('+'));

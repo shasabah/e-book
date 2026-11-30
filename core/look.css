@@ -1324,3 +1324,4 @@ body:has(#home-bar.botbar) .sheet-back:not([hidden]) ~ .toast { bottom: auto; to
 /* 1.115: BETULKAN in "Semak dulu" goes to the thing itself, lit up for a moment */
 .ck-warn .ck-fix { margin: 8px 0 0; width: auto; }
 .ck-here { outline: 3px solid var(--wait); outline-offset: 2px; border-radius: 10px; background: var(--wait-soft); }
+.rb-tot.rb-tot-r { background: var(--bad); } .rb-tot.rb-tot-a { background: var(--wait); color: #2a1e00; }   /* 1.115 Membaja bags short / over */

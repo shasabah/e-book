@@ -658,13 +658,19 @@
     // ② the men
     var open = rbMan[j.key];
     if (open === undefined || j.people.indexOf(open) < 0) open = rbMan[j.key] = j.people.find(function (w) { return !(num(pbags(j)[w]) > 0); }) || '';
-    h += '<p class="rb-prog" style="margin-top:12px"><b>' + EA.t('② Beg setiap orang', '② Bags of each man') + '</b> · ' + j.people.filter(function (w) { return num(pbags(j)[w]) > 0; }).length + EA.t(' daripada ', ' of ') + j.people.length + EA.t(' orang diisi · ', ' keyed · ') + mt + EA.t(' beg', ' bags') + '</p>' +
+    // 1.115 (YC Lee, 30 Nov 2026 7:40 pm: "If I split even or certain workers can do more?"): both — BAHAGI SAMA, or each
+    // man his own number. The line says how many of the lots' bags are still to give out, and the man open gets ISI BAKI.
+    var rest = m.used - mt;
+    h += '<p class="rb-prog" style="margin-top:12px"><b>' + EA.t('② Beg setiap orang', '② Bags of each man') + '</b> · ' + j.people.filter(function (w) { return num(pbags(j)[w]) > 0; }).length + EA.t(' daripada ', ' of ') + j.people.length + EA.t(' orang diisi · ', ' keyed · ') + mt + ' / ' + m.used + EA.t(' beg', ' bags') +
+      (m.used ? (rest > 0 ? ' · <b class="warn-t">' + EA.t('baki ', 'left ') + rest + '</b>' : rest < 0 ? ' · <b class="bad-text">' + EA.t('lebih ', 'over ') + (-rest) + '</b>' : ' ✓') : '') + '</p>' +
+      '<p class="hint">' + EA.t('Sama rata: tekan BAHAGI SAMA. Ada yang buat lebih: isi beg setiap orang sendiri.', 'Even: tap SPLIT EVENLY. Some did more: key each man\'s own bags.') + '</p>' +
       (m.used ? '<button type="button" class="rb-even" data-meven="' + j.key + '">' + EA.t('BAHAGI SAMA · ', 'SPLIT EVENLY · ') + m.used + EA.t(' beg ÷ ', ' bags ÷ ') + j.people.length + EA.t(' orang', ' men') + '</button>' : '<p class="hint">' + EA.t('Jawab petak dahulu, kemudian BAHAGI SAMA atau isi seorang-seorang.', 'Answer the lots first, then SPLIT EVENLY or key each man.') + '</p>');
     h += j.people.map(function (w) {
       var v = pbags(j)[w] || '';
       if (w !== open) return '<button type="button" class="rb-row" data-rbman="' + esc(j.key) + '|' + esc(w) + '"><b>' + esc(person(w)) + '</b>' + (num(v) > 0 ? '<span><b>' + esc(v) + '</b> ' + EA.t('beg', 'bags') + ' <i class="rb-ok">✓</i></span>' : '<span class="rb-chip w">' + EA.t('BELUM DIISI ›', 'NOT KEYED ›') + '</span>') + '</button>';
       return '<div class="rb-open" data-rbopen="' + esc(j.key) + '"><b class="rb-name">' + esc(person(w)) + '</b><div class="rb-box"><input inputmode="numeric" data-mbag="' + esc(j.key) + '|' + esc(w) + '" data-rbin="' + esc(j.key) + '" data-w="' + esc(w) + '" value="' + esc(v) + '"> ' + EA.t('beg', 'bags') +
         '<button type="button" class="rb-next" data-mnext="' + esc(j.key) + '|' + esc(w) + '">' + EA.t('SETERUSNYA ›', 'NEXT ›') + '</button></div>' +
+        (rest + num(v) > 0 && num(v) !== rest + num(v) ? '<button type="button" class="rb-even" data-mrest="' + esc(j.key) + '|' + esc(w) + '">' + EA.t('ISI BAKI · ', 'FILL WHAT IS LEFT · ') + (rest + num(v)) + EA.t(' beg untuk ', ' bags for ') + esc(person(w)) + '</button>' : '') +
         ('<div class="rb-b2"><button type="button" data-awayw="' + esc(w) + '" data-awayj="' + esc(j.key) + '">' + EA.t('TIDAK HADIR / TIADA KERJA', 'ABSENT / NO WORK') + '</button></div>') + '</div>';
     }).join('');
     return h;
@@ -715,6 +721,13 @@
         j.people.forEach(function (w, i) { pbags(j)[w] = String(per + (i < rem ? 1 : 0)); });
         rbMan[j.key] = ''; keepDraft(); rbRedraw();
         ui().toast(rem ? EA.t('Dibahagi: ', 'Split: ') + j.people.map(function (w) { return pbags(j)[w]; }).join(' + ') + EA.t(' beg. Ubah jika lain.', ' bags. Change if different.') : EA.t('Dibahagi sama: ' + per + ' beg seorang. Ubah jika lain.', 'Split evenly: ' + per + ' bags each. Change if different.'));
+      };
+    });
+    el.querySelectorAll('[data-mrest]').forEach(function (b) {
+      b.onclick = function () {
+        var x = b.dataset.mrest.split('|'), j = byKey[x[0]], m = rbManInfo(j);
+        var others = j.people.reduce(function (a, w) { return a + (w === x[1] ? 0 : num(pbags(j)[w])); }, 0);
+        pbags(j)[x[1]] = String(Math.max(0, m.used - others)); keepDraft(); rbRedraw();
       };
     });
     el.querySelectorAll('[data-mbag]').forEach(function (inp) {

@@ -17,7 +17,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path');
   Sheet.prototype.getLastColumn = function () { return this.rows[0].length; };
   Sheet.prototype.getRange = function (r, c, nr, nc) { const s = this; return { getValues: () => s.rows.slice(r - 1, r - 1 + nr).map(x => x.slice(c - 1, c - 1 + nc)) }; };
   const std = ['id', 'date', 'company', 'estate', 'keyed_by', 'keyed_at', 'phone', 'status', 'replaces'];
-  const mus = ['chit', 'block', 'lots', 'mandor', 'worker_id', 'task_code', 'muster', 'confirmed_by', 'confirmed_at', 'note'];
+  const mus = ['chit', 'block', 'lots', 'mandor', 'worker_id', 'task_code', 'muster', 'confirmed_by', 'confirmed_at', 'note', 'machine'];   // 1.113: the driver's machine
   const D = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
   const SUN = D(-1), TUE = D(1), NOW = D(0) + ' 06:05';
   const row = (id, date, chit, w, task, m, by) => [id, date, 'SPLT', 'SSGT', by || 'STF-SSGT-01', D(-3) + ' 10:05', 'P13', 'active', '', chit, task ? '02' : '', '', '', w, task, m, '', '', ''];

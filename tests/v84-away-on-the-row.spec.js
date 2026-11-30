@@ -28,7 +28,7 @@ check('every keyable worker row has its own away button',
   /class="link-btn wk-away" data-awayw="/.test(wk) && /askable\(j\) \? '<button type="button" class="link-btn wk-away"/.test(wk),
   'wk-away');
 check('it is not drawn where the question makes no sense (ticket, machine hours, auto-shared)',
-  /function askable\(j\) \{ var k = kind\(j\.task, j\.block\); return !\(auto\(j\) \|\| k === 'ticket' \|\| isOp\(j\)\); \}/.test(wk),
+  /function askable\(j\) \{ var k = kind\(j\.task, j\.block\); return !\(auto\(j\) \|\| k === 'ticket' \|\| isOp\(j\) \|\| jtMach\(j\)\); \}/.test(wk),   // 1.113: nor a Jentera machine
   'askable');
 check('it says both what it is for: not present, or present with nothing done',
   /EA\.t\('tidak hadir \/ tiada kerja', 'absent \/ no work'\)/.test(wk), 'label');

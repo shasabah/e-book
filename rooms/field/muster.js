@@ -1648,9 +1648,20 @@
     function btn(attr, val, on, label, small, cls) {
       return '<button type="button" class="' + (cls || '') + '" ' + attr + '="' + esc(val) + '" aria-pressed="' + !!on + '">' + label + (small ? '<span class="jt-s">' + esc(small) + '</span>' : '') + '</button>';
     }
+    // 1.115 (YC Lee, 30 Nov 2026 7:11 pm: "Selection of driver show all the workers even who already selected for task"):
+    // a man already on another job is not offered. A driver: free men, and the drivers of other machines (moved after
+    // "Pindah?"). A loader: free men, and this tractor's own loaders.
+    function free(id, kind) {
+      if (on0[kind](id)) return true;
+      var j = draft.marks[id] === 'H' ? job(draft.jobOf[id]) : null;
+      if (!j) return true;
+      if (kind === 'drv') return !!j.mach && j.task !== 'LFF';
+      return false;
+    }
+    var on0 = { drv: function (id) { return id === jtDrv(reg); }, ld: function (id) { return jtLds(reg).indexOf(id) >= 0; } };
     function who(attr, ids, on, note, kind) {
       var all = EA.lists.workersFor(ctx.estate).filter(function (w) { return !taken[w.id]; });
-      var list = more[kind] ? ids.concat(all.map(function (w) { return w.id; }).filter(function (id) { return ids.indexOf(id) < 0; })) : ids;
+      var list = (more[kind] ? ids.concat(all.map(function (w) { return w.id; }).filter(function (id) { return ids.indexOf(id) < 0; })) : ids).filter(function (id) { return free(id, kind); });
       var q = String(find[kind] || '').trim().toLowerCase();
       return (more[kind] && list.length > 12 ? '<input class="text-input rb-find" data-jtfind="' + kind + '" placeholder="' + EA.t('Cari nama', 'Search a name') + '" autocomplete="off" value="' + esc(find[kind]) + '">' : '') +
         list.filter(function (id) { return !q || on(id) || person(id).toLowerCase().indexOf(q) >= 0; }).map(function (id) {

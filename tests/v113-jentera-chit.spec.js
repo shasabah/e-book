@@ -54,7 +54,10 @@ const { chromium } = require('playwright');
   await tap('#jt-sh [data-jtmore="drv"]'); await tap('#jt-sh [data-jtdrv="' + ids.d1 + '"]');
   check('the main work starts on "Buah ladang → ramp" (ITF) and the block on the harvest\'s (Blk 01)', await p.getAttribute('#jt-sh [data-jtwk="ffb"]', 'aria-pressed') === 'true' && await p.getAttribute('#jt-sh [data-jtblk="01"]', 'aria-pressed') === 'true');
   check('step 5 Pemuat shows (tractor carrying fruit)', /5 · Pemuat/.test(await p.innerText('#jt-sh')));
-  await tap('#jt-sh [data-jtmore="ld"]'); await tap('#jt-sh [data-jtld="' + ids.ld + '"]'); await tap('#jt-ok');
+  await tap('#jt-sh [data-jtmore="ld"]');
+  const ldOffer = await p.evaluate(() => [...document.querySelectorAll('#jt-sh [data-jtld]')].map(x => x.dataset.jtld).filter(String));
+  check('loader list: the harvesters and the driver himself are not offered', !ids.hv.some(h => ldOffer.indexOf(h) >= 0) && ldOffer.indexOf(ids.d1) < 0 && ldOffer.indexOf(ids.ld) >= 0, ldOffer.length + ' offered');
+  await tap('#jt-sh [data-jtld="' + ids.ld + '"]'); await tap('#jt-ok');
   let d = await draft();
   let itf = d.jobs.find(j => j.mach === 'SMQ6237' && j.task === 'ITF'), lff = d.jobs.find(j => j.mach === 'SMQ6237' && j.task === 'LFF');
   check('saved: an ITF job on SMQ6237 for the driver, the harvest\'s lots, and its own LFF job for the loader', !!itf && d.jobOf[ids.d1] === itf.key && itf.lots.join(' ') === '1-7 1-8' && !!lff && d.jobOf[ids.ld] === lff.key && lff.lots.join(' ') === '1-7 1-8', JSON.stringify(d.jobs));
@@ -62,7 +65,12 @@ const { chromium } = require('playwright');
 
   await tap('#fh-mach [data-jt="SD4867U"]'); await tap('#jt-sh [data-jst="S"]'); await tap('#jt-ok');
   check('stand by with no driver: SIMPANAN, nothing to answer', /SIMPANAN/.test(await line('SD4867U')), await line('SD4867U'));
-  await tap('#fh-mach [data-jt="SD3894R"]'); await tap('#jt-sh [data-jst="W"]'); await tap('#jt-sh [data-jtmore="drv"]'); await tap('#jt-sh [data-jtdrv="' + ids.d2 + '"]');
+  await tap('#fh-mach [data-jt="SD3894R"]'); await tap('#jt-sh [data-jst="W"]'); await tap('#jt-sh [data-jtmore="drv"]');
+  // 1.115 (YC Lee 30 Nov 7:11 pm): a man already on another job is not offered as a driver; another machine's driver is
+  const offered = await p.evaluate(() => [...document.querySelectorAll('#jt-sh [data-jtdrv]')].map(x => x.dataset.jtdrv));
+  check('driver list: the harvesters and the loader (already on a job) are not offered; the tractor\'s driver is (asks Pindah?); free men are',
+    !ids.hv.some(h => offered.indexOf(h) >= 0) && offered.indexOf(ids.ld) < 0 && offered.indexOf(ids.d1) >= 0 && offered.indexOf(ids.d2) >= 0, offered.length + ' offered');
+  await tap('#jt-sh [data-jtdrv="' + ids.d2 + '"]');
   await tap('#jt-sh [data-jtwk="road"]');
   check('backhoe working with no block: SIMPAN reads PILIH BLOK', /PILIH BLOK/.test(await p.innerText('#jt-ok')), await p.innerText('#jt-ok'));
   await tap('#jt-sh [data-jtblk="02"]'); await tap('#jt-ok');

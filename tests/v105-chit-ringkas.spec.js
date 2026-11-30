@@ -8,6 +8,7 @@ const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript(() => { window.EA_TEST_NOJT = 1; });   // 1.113: this test checks the new look with Jentera off (as the estates have it)
   await p.goto('http://localhost:8765/index.html');
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P13')); localStorage.setItem('ea.rupaBaru', '1'); });
   await p.evaluate(() => EA.setLang('bm'));

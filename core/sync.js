@@ -122,7 +122,7 @@ window.EA = window.EA || {};
   // Live where the Owner switched the estate on (Suis → Jentera); otherwise only the Owner sees them, on his own login and
   // in Latihan (LATIH SEBAGAI keeps his real role).
   EA.jentera = function (est) {
-    if (!EA.rupaBaru()) return false;
+    if (!EA.rupaBaru() || window.EA_TEST_NOJT) return false;   // EA_TEST_NOJT: set only by the older tests, which check the new look with Jentera off
     var e = est || get('ea.estate', '');
     if (e && ((EA.switches().jentera) || []).indexOf(e) >= 0) return true;
     return EA.realRole() === 'Owner';

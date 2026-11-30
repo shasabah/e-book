@@ -1795,7 +1795,7 @@
     var per = EA.lists.manTarget ? EA.lists.manTarget(ctx.estate, dose) : 20, target = nw * per;
     return { fert: fert, dose: dose, bagKg: mp.bagKg, bags: bags, total: total, per: per, target: target, approved: !!ap, prog: mp };
   }
-  function manPanel(j, nw) {
+  function manPanel(j, nw, inBar) {   // inBar (1.116, new look): the bar above carries the target, so the panel does not say it again
     var m = manInfo(j, nw, draft.replacing || '');
     if (!m) return '<span class="en warn-t"><b>' + EA.t('Tiada program membaja untuk blok ini.', 'No manuring programme for this block.') + '</b> ' + EA.t('Beg tidak boleh dikira. Beritahu Pemilik.', 'Bags cannot be worked out. Tell the Owner.') + '</span>';
     var st = !j.lots.length ? ['r', EA.t('Pilih petak.', 'Choose the lots.')] : !nw ? ['r', EA.t('Pilih orang.', 'Choose the people.')]
@@ -1806,7 +1806,7 @@
     return '<div class="man-panel"><div class="man-prog' + (m.approved ? ' ok' : '') + '"><b>🔒 ' + EA.t('Ikut program', 'From the programme') + ' · ' + esc(m.fert) + ' · ' + m.dose + EA.t(' kg sepokok', ' kg per palm') + '</b>' +
       '<span>' + (m.approved ? EA.t('Diluluskan Pemilik.', 'Approved by the Owner.') : EA.t('Beg ' + m.bagKg + ' kg. Jenis dan dos hanya berubah dengan kelulusan Pemilik.', m.bagKg + ' kg bags. The fertiliser and dose change only with the Owner\'s approval.')) + '</span></div>' +
       (j.lots.length ? '<p class="man-lots">' + j.lots.map(function (l) { return esc(l) + ' · <b>' + m.bags[l] + '</b>'; }).join(' &nbsp; ') + ' &nbsp;=&nbsp; <b>' + m.total + EA.t(' beg', ' bags') + '</b></p>' : '') +
-      '<p class="man-line ' + st[0] + '">' + EA.t('Sasaran: ', 'Target: ') + nw + ' × ' + m.per + ' = ' + m.target + EA.t(' beg · ', ' bags · ') + esc(st[1]) + '</p>' +
+      (inBar ? '' : '<p class="man-line ' + st[0] + '">' + EA.t('Sasaran: ', 'Target: ') + nw + ' × ' + m.per + ' = ' + m.target + EA.t(' beg · ', ' bags · ') + esc(st[1]) + '</p>') +
       (j.lots.length ? '<div class="man-bawa"><span>' + EA.t('BAWA DARI STOR', 'TAKE FROM THE STORE') + '<small>' + esc(m.fert) + '</small></span><b>' + m.total + EA.t(' beg', ' bags') + '</b></div>' : '') +
       (rq ? '<p class="man-line a"><b>' + EA.t('Minta tukar · menunggu lulus Pemilik: ', 'Change asked · waiting for the Owner: ') + '</b>' + esc(rq.fert + ' · ' + rq.dose + ' kg') + ' · "' + esc(rq.why) + '". ' + EA.t('Sementara itu ikut program.', 'Until then the programme stands.') + '</p>'
         : '<button type="button" class="link-btn rb-mreq" data-mreq="' + esc(j.key) + '">' + EA.t('Minta tukar jenis / dos · perlu lulus Pemilik', 'Ask to change the fertiliser / dose · needs the Owner') + '</button>') + '</div>';
@@ -2148,16 +2148,17 @@
           } else if (on && t === 'MAN' && manInfo({ task: 'MAN', block: pick.block, lots: pick.lots }, nw, '')) {
             // 1.115: Membaja's bar carries the bags against the men's target, on every tap (the panel above scrolls away)
             var mi = manInfo({ task: 'MAN', block: pick.block, lots: pick.lots }, nw, ''), gap = mi.total - mi.target;
-            var cls = !nw || !pick.lots.length ? '' : gap < -mi.target * 0.1 ? 'rb-tot-r' : gap > mi.target * 0.1 ? 'rb-tot-a' : 'rb-tot-g';
+            // 1.116 (sample item 3): short or over the target is not a mistake, so amber, not red; said once, here
+            var cls = !nw || !pick.lots.length ? '' : gap < -mi.target * 0.1 || gap > mi.target * 0.1 ? 'rb-tot-a' : 'rb-tot-g';
             bar.className = 'rb-tot ' + cls;
             bar.innerHTML = '<b>' + pick.lots.length + EA.t(' petak · ', ' lots · ') + li.ha.toFixed(2) + ' Ha · ' + mi.total + EA.t(' beg', ' bags') + '</b>' +
-              '<small>' + (nw ? EA.t('Sasaran ', 'Target ') + nw + ' × ' + mi.per + ' = ' + mi.target + (gap < 0 ? EA.t(' · KURANG ', ' · SHORT ') + (-gap) : gap > 0 ? EA.t(' · LEBIH ', ' · OVER ') + gap : ' ✓') : EA.t('Pilih orang untuk sasaran', 'Pick the men for the target')) + '</small>';
+              '<small>' + (nw ? EA.t('Sasaran ', 'Target ') + nw + ' × ' + mi.per + ' = ' + mi.target + (gap < -mi.target * 0.1 ? EA.t(' · kurang ' + (-gap) + ' · tambah petak atau kurangkan orang', ' · short ' + (-gap) + ' · add lots or take a man off') : gap > mi.target * 0.1 ? EA.t(' · lebih ' + gap + ' · tambah orang atau kurangkan petak', ' · over ' + gap + ' · add a man or take lots off') : ' ✓') : EA.t('Pilih orang untuk sasaran', 'Pick the men for the target')) + '</small>';
           } else if (on) {
             var tg = t === 'MAN' ? null : targetLine({ task: t, block: pick.block, lots: pick.lots }, nw, li);
             bar.innerHTML = '<b>' + pick.lots.length + EA.t(' petak · ', ' lots · ') + li.ha.toFixed(2) + ' Ha</b>' + (tg ? '<small>' + tg.text + '</small>' : '');
           }
           if (mb) {
-            mb.innerHTML = on && t === 'MAN' ? manPanel({ key: key || '', task: 'MAN', block: pick.block, lots: pick.lots, mreq: j0 && j0.mreq }, nw) : '';
+            mb.innerHTML = on && t === 'MAN' ? manPanel({ key: key || '', task: 'MAN', block: pick.block, lots: pick.lots, mreq: j0 && j0.mreq }, nw, true) : '';
             var mq = mb.querySelector('[data-mreq]');
             if (mq) { if (key) mq.onclick = function () { manAsk(key); }; else mq.remove(); }
           }
@@ -2166,8 +2167,11 @@
         function rbSaveLabel() {
           var r = rbReady(), b = s.querySelector('#jb-save');
           var tl = pick.lots.length && pick.block && !isMachJob(pick.task) && pick.task !== 'ITF' && pick.task !== 'LFF' ? ' · ' + pick.lots.length + ' petak · ' + lotsInfo(pick.lots).ha.toFixed(2) + ' Ha' : '';
+          // 1.116 (sample item 3): Membaja's SIMPAN names the bags, the number the staff takes from the store
+          var mbi = tl && pick.task === 'MAN' ? manInfo({ task: 'MAN', block: pick.block, lots: pick.lots }, 1, '') : null;
+          if (mbi) tl = ' · ' + pick.lots.length + ' petak · ' + mbi.total + ' beg';
           b.dataset.l2 = '1';
-          b.innerHTML = r ? rbLbl(r[0], r[1]) : rbLbl('SIMPAN' + tl, 'SAVE' + tl.replace(' petak', ' lots'));
+          b.innerHTML = r ? rbLbl(r[0], r[1]) : rbLbl('SIMPAN' + tl, 'SAVE' + tl.replace(' petak', ' lots').replace(' beg', ' bags'));
           b.classList.toggle('rb-notyet', !!r);
         }
         function rbWho() {

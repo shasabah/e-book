@@ -34,11 +34,14 @@ const { chromium } = require('playwright');
   let t = await pan();
   check('chit: the fertiliser and dose come from the programme, locked', /🔒 Ikut program · Baja Contoh · 2.5 kg sepokok/.test(t), t.replace(/\s+/g, ' ').slice(0, 200));
   check('chit: bags per lot = palms × dose ÷ 50, rounded up (1-13 158 palms → 8)', /1-13 · 8/.test(t) && /=\s*35 beg/.test(t), t.replace(/\s+/g, ' ').slice(0, 260));
-  check('chit: 2 men × 20 = 40, 35 planned → KURANG 5 beg', /2 × 20 = 40 beg/.test(t) && /KURANG 5 beg/.test(t), t.replace(/\s+/g, ' ').slice(0, 300));
+  // 1.116: the target is said once, on the bar above (amber), not again in the panel
+  check('1.116: the panel does not repeat the target (said once, on the bar)', !/Sasaran/.test(t) && !/KURANG 5 beg/.test(t), t.replace(/\s+/g, ' ').slice(0, 300));
   check('chit: BAWA DARI STOR 35 beg', /BAWA DARI STOR[\s\S]*35 beg/.test(t));
   // 1.115 (YC Lee 30 Nov 7:38 pm: "at beginning of chit only show how many lot was choose. What about bag?")
   const bar = await p.evaluate(() => { const x = document.querySelector('#jb-tot'); return x ? x.className + '|' + x.innerText.replace(/\s+/g, ' ') : ''; });
-  check('1.115: the bar while tapping lots carries the bags against the target, red when short', /rb-tot-r/.test(bar) && /5 petak · [\d.]+ Ha · 35 beg/.test(bar) && /Sasaran 2 × 20 = 40 · KURANG 5/.test(bar), bar);
+  check('1.116: the bar carries the bags against the target, amber (not red) when short, and says what to do', /rb-tot-a/.test(bar) && !/rb-tot-r/.test(bar) && /5 petak · [\d.]+ Ha · 35 beg/.test(bar) && /Sasaran 2 × 20 = 40 · kurang 5 · tambah petak atau kurangkan orang/.test(bar), bar);
+  const sv = await p.evaluate(() => document.querySelector('#jb-save').innerText.replace(/\s+/g, ' '));
+  check('1.116: SIMPAN names the bags (SIMPAN · 5 petak · 35 beg)', /SIMPAN · 5 petak · 35 beg/i.test(sv), sv);
   const lot13 = await p.evaluate(() => { const x = document.querySelector('#jb-lots [data-lot="1-13"]'); return x ? x.innerText.replace(/\s+/g, ' ') : ''; });
   check('1.115: each Membaja lot button shows the bags it needs (1-13 · 8 beg)', /1-13 8 beg/.test(lot13), lot13);
   await p.click('#jb-lots [data-lot="1-18"]'); await p.waitForTimeout(200);
@@ -74,7 +77,11 @@ const { chromium } = require('playwright');
   t = await body();
   check('Kerja: 🔒 fertiliser and dose, bawa 35 beg', /🔒 Baja Contoh · 2.5 kg sepokok · bawa 35 beg/.test(t), t.slice(0, 160));
   check('Kerja: ① lots first, each with what it needs', /① Petak habis dibaja\?/.test(t) && /1-13 · perlu 8 beg/.test(t));
-  for (const l of s.lots) { await p.click(`[data-ml="j1|${l}|Y"]`); await p.waitForTimeout(120); }
+  check('1.116: SEMUA HABIS for the lots; the men\'s bags locked until the lots are answered', await p.locator('[data-mallh="j1"]').count() === 1 && await p.locator('.rb-lockd').count() === 1 && await p.locator('[data-mbag]').count() === 0 && await p.locator('[data-meven]').count() === 0);
+  check('1.116: the bar above SIAP says the next step', /^Langkah: jawab 5 petak lagi \(atau SEMUA HABIS\)/.test(await p.innerText('#rb-done-hint')), await p.innerText('#rb-done-hint'));
+  await p.click('[data-mallh="j1"]'); await p.waitForTimeout(300);   // 1.116: SEMUA HABIS answers every lot at once
+  check('1.116: SEMUA HABIS sets every lot HABIS with its bags; BAHAGI SAMA opens; the bar says the next step', (await p.locator('[data-ml$="|Y"][aria-pressed="true"]').count()) === s.lots.length && await p.locator('[data-meven="j1"]').count() === 1 && await p.locator('[data-mallh]').count() === 0 &&
+    /^Langkah: tekan BAHAGI SAMA, atau isi beg setiap orang \(2 orang lagi\)/.test(await p.innerText('#rb-done-hint')), await p.innerText('#rb-done-hint'));
   t = await body();
   check('HABIS fills the bags the lot needed, dose right', (await p.inputValue('[data-mused="j1|1-13"]')) === '8' && /dos betul/.test(t));
   await p.fill('[data-mused="j1|1-15"]', '5'); await p.press('[data-mused="j1|1-15"]', 'Tab'); await p.waitForTimeout(250);

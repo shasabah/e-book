@@ -531,6 +531,39 @@
     if (!left && !st.done) return EA.t(kind(j.task, j.block) === 'bunches' ? 'petak habis?' : 'SIAP / BELUM?', kind(j.task, j.block) === 'bunches' ? 'lots done?' : 'DONE / NOT YET?');
     return EA.t('belum lengkap', 'not complete');
   }
+  // 1.116 (YC Lee, 30 Nov 2026 8:57 pm, "i agree with the 6"; sample "Sampel 6 Pembaikan" items 4 and 6): the bar above SIAP
+  // says what to press next, in the staff's words, instead of "Belum lengkap: belum lengkap". rbLeft stays the short chip.
+  function rbNext(j) {
+    var t = rbType(j), L = function (bm, en) { return EA.t('Langkah: ' + bm, 'Next: ' + en); };
+    if (t === 'jt') { var js = jtJobs(), n = js.filter(function (x) { return !jtOk(x); }).length; return L('isi ' + n + ' jentera lagi, satu demi satu', 'key ' + n + ' more machines, one at a time'); }
+    if (t === 'op') return L('isi meter mula dan tamat', 'key the meter start and end');
+    if (t === 'col') return !rbAllKeyed(j) ? L('isi hari pemandu', 'key the driver\'s day') : !rbColReady(j) ? L('siapkan Menuai dahulu', 'finish Harvesting first') : L('buah habis ke ramp? Tekan SEMUA HABIS, atau jawab setiap petak', 'fruit all to the ramp? Tap ALL DONE, or answer each lot');
+    if (t === 'man') {
+      var ml = rbMl(j), un = progLots(j).filter(function (l) { return !(ml[l] || {}).v; }).length;
+      if (un) return L('jawab ' + un + ' petak lagi' + (un > 1 ? ' (atau SEMUA HABIS)' : ''), 'answer ' + un + ' more lots' + (un > 1 ? ' (or ALL DONE)' : ''));
+      var mp = rbManProblems(j).filter(function (x) { return !/tidak sama dengan beg petak/.test(x[0]); });
+      if (mp.length) return L(mp[0][0].replace(/^Membaja Blk [^:]+: /, ''), mp[0][1]);
+      var nk = j.people.filter(function (w) { return !(num(pbags(j)[w]) > 0); }).length;
+      if (nk) return L('tekan BAHAGI SAMA, atau isi beg setiap orang (' + nk + ' orang lagi)', 'tap SPLIT EVENLY, or key each man\'s bags (' + nk + ' more)');
+      var m = rbManInfo(j), mt = j.people.reduce(function (a, w) { return a + num(pbags(j)[w]); }, 0);
+      if (mt !== m.used) return L('beg orang ' + mt + ', beg petak ' + m.used + ' · ' + (mt < m.used ? 'baki ' + (m.used - mt) : 'lebih ' + (mt - m.used)), 'men\'s bags ' + mt + ', lots\' bags ' + m.used);
+    }
+    if (auto(j)) {
+      var pg = draft.prog[j.key] || {}, un2 = progLots(j).filter(function (l) { return String(pg[l] == null ? '' : pg[l]) === ''; }).length;
+      if (un2) return L('jawab ' + un2 + ' petak: SIAP atau BELUM SIAP', 'answer ' + un2 + ' lots: DONE or NOT DONE');
+      var d = chosenLots(j), wh = who(j), none = j.people.filter(function (w) { return !d.some(function (l) { return (wh[w] || []).indexOf(l) >= 0; }); }).length;
+      if (none) return L('tekan SAMA SEMUA PETAK, atau petak setiap orang (' + none + ' orang lagi)', 'tap SAME FOR ALL, or each person\'s lots (' + none + ' more)');
+    }
+    var left = j.people.filter(function (w) { return !rbManDone(j, w); }).length;
+    if ((t === 'harv' || t === 'num') && left) return L('isi ' + left + ' orang lagi', 'key ' + left + ' more people');
+    var st = draft.status[j.key] || {};
+    if (!st.done && kind(j.task, j.block) !== 'bunches' && !rbHarvest(j)) return L('kerja ini SIAP atau BELUM?', 'is this job DONE or NOT YET?');
+    var pr = problems([j]);
+    if (pr.length) return L(pr[0][0].replace(/^[^:]{1,40}: /, ''), pr[0][1]);
+    if (!st.done) return kind(j.task, j.block) === 'bunches' ? L('petak habis dituai? Tekan SEMUA HABIS, atau jawab setiap petak', 'lots finished? Tap ALL DONE, or answer each lot') : L('kerja ini SIAP atau BELUM?', 'is this job DONE or NOT YET?');
+    if (st.done === 'N' && !String(st.reason || '').trim()) return L('tulis sebab kerja belum siap', 'write why the job is not done');
+    return L('semak, kemudian tekan SIAP', 'check, then tap DONE');
+  }
   // ---------- v1.99 Satu kerja satu skrin (Brief_Rupa_Baru 1.1 §3a; Yu Chen, 24 Nov 2026: "any where to completed one
   // task by task ? or better option that is no confuse?"; sample "E-Book Kerja Satu Demi Satu" v2, "ok") ----------
   // Kerja opens on the list of the day's jobs. A job tapped fills the screen alone, the finished jobs as ticked lines on
@@ -640,7 +673,11 @@
     var m = rbManInfo(j), ml = rbMl(j), pv = rbMp(j), pul = m.bawa - m.used, allA = progLots(j).every(function (l) { return (ml[l] || {}).v; });
     var h = '<div class="man-prog' + (m.approved ? ' ok' : '') + '"><b>🔒 ' + esc(m.fert) + ' · ' + m.dose + EA.t(' kg sepokok', ' kg per palm') + ' · ' + EA.t('bawa ', 'taken ') + m.bawa + EA.t(' beg', ' bags') + '</b><span>' +
       (m.approved ? EA.t('Dos diluluskan Pemilik.', 'Dose approved by the Owner.') : EA.t('Ikut program. Berubah hanya dengan kelulusan Pemilik.', 'From the programme. Changes only with the Owner\'s approval.')) + '</span></div>';
-    h += '<p class="rb-prog"><b>' + EA.t('① Petak habis dibaja?', '① Is the lot manured out?') + '</b> ' + EA.t('HABIS: beg diisi ikut keperluan, ubah jika lain. Lari lebih 10%: app tanya kenapa.', 'DONE fills the bags the lot needed; change it if different. Off by more than 10%: the app asks why.') + '</p>';
+    h += '<p class="rb-prog"><b>' + EA.t('① Petak habis dibaja?', '① Is the lot manured out?') + '</b> ' + EA.t('HABIS: beg diisi ikut keperluan, ubah jika lain.', 'DONE fills the bags the lot needed; change it if different.') + '</p>';
+    // 1.116 (YC Lee, 30 Nov 2026 8:57 pm, "i agree with the 6"; sample "Sampel 6 Pembaikan" item 1): SEMUA HABIS, as Tuai and
+    // Traktor have. It answers only the lots not yet answered; one may still be turned to BELUM after.
+    var unA = progLots(j).filter(function (l) { return !(ml[l] || {}).v; });
+    if (unA.length > 1) h += '<button type="button" class="rb-all" data-mallh="' + j.key + '">' + EA.t('SEMUA HABIS · ', 'ALL DONE · ') + unA.length + EA.t(' petak', ' lots') + '</button>';
     h += progLots(j).map(function (l) {
       var x = ml[l] || {}, lo = EA.lists.lot(ctx.estate, l), off = x.v === 'Y' && String(x.used == null ? '' : x.used) !== '' ? rbOff(m.need[l], num(x.used)) : '';
       var list = x.v === 'N' ? RB_MWHY_N : off === 'kurang' ? RB_MWHY_K : off === 'lebih' ? RB_MWHY_L : null;
@@ -661,9 +698,13 @@
     // 1.115 (YC Lee, 30 Nov 2026 7:40 pm: "If I split even or certain workers can do more?"): both — BAHAGI SAMA, or each
     // man his own number. The line says how many of the lots' bags are still to give out, and the man open gets ISI BAKI.
     var rest = m.used - mt;
+    // 1.116 (sample item 2): the men's bags open only once every lot is answered; before that the box would be filled and
+    // then changed again by the lots.
+    if (!allA) return h + '<p class="rb-prog" style="margin-top:12px"><b>' + EA.t('② Beg setiap orang', '② Bags of each man') + '</b></p>' +
+      '<p class="rb-lockd">🔒 ' + EA.t('Jawab petak dahulu. Kemudian tekan BAHAGI SAMA, atau isi beg orang yang buat lebih.', 'Answer the lots first. Then SPLIT EVENLY, or key the bags of a man who did more.') + '</p>';
     h += '<p class="rb-prog" style="margin-top:12px"><b>' + EA.t('② Beg setiap orang', '② Bags of each man') + '</b> · ' + j.people.filter(function (w) { return num(pbags(j)[w]) > 0; }).length + EA.t(' daripada ', ' of ') + j.people.length + EA.t(' orang diisi · ', ' keyed · ') + mt + ' / ' + m.used + EA.t(' beg', ' bags') +
       (m.used ? (rest > 0 ? ' · <b class="warn-t">' + EA.t('baki ', 'left ') + rest + '</b>' : rest < 0 ? ' · <b class="bad-text">' + EA.t('lebih ', 'over ') + (-rest) + '</b>' : ' ✓') : '') + '</p>' +
-      '<p class="hint">' + EA.t('Sama rata: tekan BAHAGI SAMA. Ada yang buat lebih: isi beg setiap orang sendiri.', 'Even: tap SPLIT EVENLY. Some did more: key each man\'s own bags.') + '</p>' +
+      '<p class="hint">' + EA.t('Sama rata: BAHAGI SAMA. Ada yang buat lebih: isi beg orang itu.', 'Even: SPLIT EVENLY. Some did more: key that man\'s bags.') + '</p>' +
       (m.used ? '<button type="button" class="rb-even" data-meven="' + j.key + '">' + EA.t('BAHAGI SAMA · ', 'SPLIT EVENLY · ') + m.used + EA.t(' beg ÷ ', ' bags ÷ ') + j.people.length + EA.t(' orang', ' men') + '</button>' : '<p class="hint">' + EA.t('Jawab petak dahulu, kemudian BAHAGI SAMA atau isi seorang-seorang.', 'Answer the lots first, then SPLIT EVENLY or key each man.') + '</p>');
     h += j.people.map(function (w) {
       var v = pbags(j)[w] || '';
@@ -699,6 +740,13 @@
       b.onclick = function () {
         var x = b.dataset.ml.split('|'), j = byKey[x[0]], ml = rbMl(j), m = rbManInfo(j);
         ml[x[1]] = { v: x[2], used: x[2] === 'Y' ? String(m.need[x[1]]) : '', why: '' };
+        rbManSync(j); keepDraft(); rbRedraw();
+      };
+    });
+    el.querySelectorAll('[data-mallh]').forEach(function (b) {
+      b.onclick = function () {
+        var j = byKey[b.dataset.mallh], ml = rbMl(j), m = rbManInfo(j);
+        progLots(j).forEach(function (l) { if (!(ml[l] || {}).v) ml[l] = { v: 'Y', used: String(m.need[l]), why: '' }; });
         rbManSync(j); keepDraft(); rbRedraw();
       };
     });
@@ -1046,7 +1094,7 @@
     if (lead && lead.parentNode.parentNode === el.querySelector('#rb-list')) lead.textContent = vis.filter(rbTicked).length + EA.t(' daripada ', ' of ') + vis.length + EA.t(' kerja siap.', ' jobs done.');
     var rbd = el.querySelector('#rb-done');
     if (rbd) { var oj = vis.find(function (x) { return x.key === rbd.dataset.k; }), okj = !!oj && rbFilled(oj); rbd.disabled = !okj;
-      var dh = el.querySelector('#rb-done-hint'); if (dh) { dh.hidden = okj; dh.textContent = okj || !oj ? '' : EA.t('Belum lengkap: ', 'Not complete: ') + rbLeft(oj); } }
+      var dh = el.querySelector('#rb-done-hint'); if (dh) { dh.hidden = okj; dh.textContent = okj || !oj ? '' : rbNext(oj); } }
   }
 
   // ---------- v1.113 Jentera peringkat 1 (Handoff_Jentera_Peringkat_1 §2.3, YC Lee 30 Nov 2026; sample v6) ----------
@@ -1151,19 +1199,19 @@
         '<p class="hint">' + EA.t('Trip buah dikira sendiri daripada nota hantar hari ini; nota yang dikunci lewat membetulkannya sendiri. Odometer dikunci bila lori ambil diesel.', 'Fruit trips are counted from today\'s delivery notes; a note keyed late corrects the count by itself. The odometer is keyed when the lorry takes diesel.') + '</p>';
     } else {
       var works = EA.jt.WORK[u.kind], blocks = EA.lists.blocksFor(ctx.estate);
-      h += '<div class="jt-lnh"><span>' + EA.t('Kerja', 'Work') + '</span><span>' + EA.t('Blok', 'Block') + '</span><span>' + EA.t('Jam', 'Hours') + '</span></div>';
+      // 1.116 (YC Lee, 30 Nov 2026 8:57 pm; sample "Sampel 6 Pembaikan" item 5): the work on a line of its own, in full
+      // ("Buah ladan…" was cut off), with the block and the hours under it.
       m.lines.forEach(function (l, n) {
         var fr = jtFruit(u, l);
         h += '<div class="jt-ln"><select data-jtl="wk" data-jtm="' + esc(j.mach) + '" data-n="' + n + '" aria-label="' + EA.t('Kerja', 'Work') + '"' + (fr && n === 0 ? ' disabled' : '') + '>' +
           works.filter(function (x) { return x[0] !== 'ffb' || n === 0 || l.wk === 'ffb'; }).map(function (x) { return '<option value="' + x[0] + '"' + (l.wk === x[0] ? ' selected' : '') + '>' + esc(EA.t(x[2], x[3])) + '</option>'; }).join('') + '</select>' +
-          '<select data-jtl="block" data-jtm="' + esc(j.mach) + '" data-n="' + n + '" aria-label="' + EA.t('Blok', 'Block') + '"' + (fr ? ' disabled' : '') + '><option value="">—</option>' +
-          blocks.map(function (b) { return '<option value="' + esc(b.block) + '"' + (l.block === b.block ? ' selected' : '') + '>' + esc(b.piece ? (b.name || b.block) : 'Blk ' + b.block) + '</option>'; }).join('') + '</select>' +
-          '<input data-jtl="hrs" data-jtm="' + esc(j.mach) + '" data-n="' + n + '" ' + (fr ? 'disabled placeholder="—" value=""' : 'inputmode="decimal" value="' + esc(l.hrs) + '"') + ' aria-label="' + EA.t('Jam', 'Hours') + '"></div>';
+          '<label class="jt-lb"><span>' + EA.t('Blok', 'Block') + '</span><select data-jtl="block" data-jtm="' + esc(j.mach) + '" data-n="' + n + '" aria-label="' + EA.t('Blok', 'Block') + '"' + (fr ? ' disabled' : '') + '><option value="">—</option>' +
+          blocks.map(function (b) { return '<option value="' + esc(b.block) + '"' + (l.block === b.block ? ' selected' : '') + '>' + esc(b.piece ? (b.name || b.block) : 'Blk ' + b.block) + '</option>'; }).join('') + '</select></label>' +
+          '<label class="jt-lb"><span>' + EA.t('Jam', 'Hours') + '</span><input data-jtl="hrs" data-jtm="' + esc(j.mach) + '" data-n="' + n + '" ' + (fr ? 'disabled placeholder="' + EA.t('ikut tiket', 'by ticket') + '" value=""' : 'inputmode="decimal" value="' + esc(l.hrs) + '"') + ' aria-label="' + EA.t('Jam', 'Hours') + '"></label></div>';
       });
       if (m.lines.length < EA.jt.MAX_LINES) h += '<button type="button" class="jt-add" data-jtadd="' + esc(j.mach) + '">+ ' + EA.t('KERJA LAIN HARI INI', 'ANOTHER JOB TODAY') + '</button>';
       if (m.lines.length > 1) h += '<button type="button" class="jt-add del" data-jtdel="' + esc(j.mach) + '">× ' + EA.t('BUANG BARIS AKHIR', 'REMOVE THE LAST LINE') + '</button>';
-      if (j.task === 'ITF' && m.lines.some(function (l) { return jtFruit(u, l); })) h += '<div class="jt-col">' + rbColBody(j) + '</div>' +
-        '<p class="hint">' + EA.t('Kad "Traktor & pemuat" yang lama digabung di sini; tidak dikunci dua kali.', 'The old "Traktor & pemuat" card is merged here; it is not keyed twice.') + '</p>';
+      if (j.task === 'ITF' && m.lines.some(function (l) { return jtFruit(u, l); })) h += '<div class="jt-col">' + rbColBody(j) + '</div>';
       if (EA.jt.hasMeter(u)) {
         if (!m.dead) {
           var st = jtStart(j);
@@ -1176,7 +1224,7 @@
         }
         h += '<button type="button" class="jt-tick" data-jttick="dead" data-jtm="' + esc(j.mach) + '" aria-pressed="' + !!m.dead + '"><i>' + (m.dead ? '✓' : '') + '</i>' + EA.t('Meter rosak', 'Meter broken') + '</button>';
         if (m.dead) h += '<p class="jt-tell a">' + EA.t('Jam di atas diambil daripada buku. Kiraan hari meter rosak bermula; hari ke-7 naik kepada Liew.', 'The hours above come from the book. The broken-meter day count starts; on day 7 it goes to Liew.') + '</p>';
-      } else h += '<p class="hint">' + EA.t('Angkut buah: tiada jam (borong, ikut tuaian). Kerja lain (baja, air, hantar pekerja): kunci jam. Meter dikunci bila ambil diesel.', 'Carrying fruit: no hours (piece rate, follows the harvest). Other work (fertiliser, water, sending workers): key the hours. The meter is keyed when it takes diesel.') + '</p>';
+      } else h += '<p class="hint">' + EA.t('Angkut buah: tiada jam. Kerja lain: isi jam.', 'Carrying fruit: no hours. Other work: key the hours.') + '</p>';
     }
     h += '<button type="button" class="jt-tick red" data-jttick="brk" data-jtm="' + esc(j.mach) + '" aria-pressed="' + !!m.brk + '"><i>' + (m.brk ? '✓' : '') + '</i>' + EA.t('Rosak hari ini', 'Broke down today') + '</button>';
     if (m.brk) h += '<div class="jt-opts">' + EA.jt.WHY.map(function (x) { return '<button type="button" class="jt-bad" data-jtwhy="' + esc(x[0]) + '" data-jtm="' + esc(j.mach) + '" aria-pressed="' + (m.bwhy === x[0]) + '">' + esc(EA.t(x[0], x[1])) + '</button>'; }).join('') + '</div>' +
@@ -1494,8 +1542,11 @@
       (j.task === 'MAN' ? '<div class="wline"><label class="inline-label">' + EA.t('Dos baja (kg sepokok) ', 'Dose (kg per palm) ') + '<input class="qty" inputmode="decimal" data-dose="' + j.key + '" value="' + esc((draft.dose || {})[j.key] || '') + '"></label>' +
         '<span class="hint">' + EA.t('ikut program baja', 'from the manuring programme') + '</span></div>' : '') +
       (isHa(j) ? progBlock(j) +
+        // 1.116 (YC Lee, 30 Nov 2026 8:57 pm; sample "Sampel 6 Pembaikan" item 4): in the new look SAMA SEMUA PETAK is one
+        // wide button above the people, the usual answer, so it is not lost beside ISI HA SENDIRI.
+        (rbOn() && auto(j) && j.people.length > 1 ? '<button type="button" class="rb-all ghost" data-allwho="' + j.key + '">' + EA.t('SAMA SEMUA PETAK · semua orang', 'SAME LOTS FOR EVERYONE') + '</button>' : '') +
         '<div class="wline"><span class="hint">' + (auto(j) ? EA.t('Tekan petak yang dibuat oleh setiap orang. Petak yang dikongsi dibahagi antara mereka.', 'Tap the lots each person worked. A shared lot is split among them.') : EA.t('Ha diisi seorang-seorang.', 'Ha keyed per person.')) + '</span>' +
-        (auto(j) && j.people.length > 1 ? '<button type="button" class="btn btn-ghost" data-allwho="' + j.key + '">SAME FOR ALL<small>Sama semua petak</small></button>' : '') +
+        (auto(j) && j.people.length > 1 && !rbOn() ? '<button type="button" class="btn btn-ghost" data-allwho="' + j.key + '">SAME FOR ALL<small>Sama semua petak</small></button>' : '') +
         '<button type="button" class="btn btn-ghost" data-manual="' + j.key + '">' + (auto(j) ? 'KEY HA<small>Isi Ha sendiri</small>' : 'BY LOT<small>Ikut petak</small>') + '</button></div>' : '') +
       // v1.80 (Yu Chen, 20 Nov 2026, looking at Blok 02: "Is this to fill mandore? It should total up the
       // number by the whole harvesting Geng"). Two answers, both on this line and the next.

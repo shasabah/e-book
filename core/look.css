@@ -615,6 +615,9 @@ body.rb-room header.top { display: none; }
 .rb-step.sm { min-height: 48px; padding: 8px 0; } .rb-step.sm .rb-dot { width: 24px; height: 24px; font-size: .8rem; } .rb-step.sm .t b { font-size: .9rem; }
 .rb-job > .rb-jh { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .rb-bb .hint { text-align: center; margin: 0 0 6px; }
+.rb-bb #rb-done-hint { background: var(--wait-soft); color: var(--wait-ink); border-radius: 10px; padding: 6px 10px; font-weight: 600; }   /* 1.116: the next step */
+.rb-lockd { background: var(--paper); border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; color: var(--muted); margin: 6px 0 0; }
+.rb-jb .wrow .who-w b { font-family: inherit; }   /* 1.116: names in the same letters in every job */
 #rb-done[disabled], .rb-bb #wk-check[disabled] { opacity: .45; }
 /* v1.101 Pilih petak: 5 lots a row that never shrink, a picked lot folded to one line, KONGSI PETAK, KOSONGKAN */
 .rb-lots.rb-grid5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: visible; }
@@ -1303,9 +1306,10 @@ body:has(#home-bar.botbar) .sheet-back:not([hidden]) ~ .toast { bottom: auto; to
 .jt-ask { background: var(--wait-soft); border-radius: 12px; padding: 10px; margin: 6px 0; font-size: .85rem; }
 .jt-card { border: 2px solid var(--ok); border-radius: 14px; padding: 10px 12px; margin: 8px 0; background: var(--surface); }
 .jt-card > .jt-top b { display: block; font-size: 1rem; } .jt-card > .jt-top small { color: var(--muted); font-size: .8rem; }
-.jt-lnh, .jt-ln { display: grid; grid-template-columns: minmax(0, 1fr) 92px 72px; gap: 6px; align-items: center; }
-.jt-lnh { font-size: .72rem; color: var(--muted); font-weight: 700; margin-top: 8px; }
-.jt-ln { border-top: 1px solid var(--line); padding: 6px 0; }
+.jt-ln { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; align-items: end; border-top: 1px solid var(--line); padding: 8px 0; }
+.jt-ln > select[data-jtl="wk"] { grid-column: 1 / -1; }   /* 1.116: the work in full, on its own line */
+.jt-lb { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.jt-lb > span { font-size: .72rem; color: var(--muted); font-weight: 700; }
 .jt-ln select, .jt-ln input, .jt-mrow input { width: 100%; min-height: 46px; font: inherit; font-weight: 700; border: 2px solid var(--ok); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 4px 6px; }
 .jt-ln input, .jt-mrow input { text-align: right; font-size: 1.1rem; }
 .jt-ln input[disabled] { border-color: var(--line); background: transparent; }

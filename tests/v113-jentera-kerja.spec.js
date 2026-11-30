@@ -52,6 +52,10 @@ const { chromium } = require('playwright');
   const first = await p.evaluate(() => { const c = document.querySelector('[data-jtcard]'); return c ? c.dataset.jtcard : ''; });
   check('Jentera opens on one machine at a time, the tractor first', first === 'SMQ6237' && (await p.$$('[data-jtcard]')).length === 1, first);
   check('the tractor\'s fruit line: hours box shut', await p.$eval('[data-jtcard="SMQ6237"] input[data-jtl="hrs"][data-n="0"]', x => x.disabled));
+  // 1.116 (YC Lee 30 Nov 8:57 pm, sample item 5): the work in full on its own line, Blok and Jam named under it, the note one line
+  const lay = await p.evaluate(() => { const c = document.querySelector('[data-jtcard="SMQ6237"]'), w = c.querySelector('select[data-jtl="wk"]'), ln = w.parentNode;
+    return { full: w.getBoundingClientRect().width >= ln.getBoundingClientRect().width - 4, head: !!c.querySelector('.jt-lnh'), lbl: [...ln.querySelectorAll('.jt-lb > span')].map(x => x.innerText).join(','), merged: /digabung di sini/.test(c.innerText) }; });
+  check('1.116: the tractor\'s work runs the full width; Blok and Jam named under it; no old note', lay.full && !lay.head && lay.lbl === 'Blok,Jam' && !lay.merged, JSON.stringify(lay));
   if (process.env.SHOT) { const c = await p.$('[data-jtcard="SMQ6237"]'); await c.screenshot({ path: process.env.SHOT + '/tractor.png' }); }
   check('the old Traktor & pemuat lot question is inside the tractor\'s card', !!(await p.$('[data-jtcard="SMQ6237"] [data-rball="c|j2"]')) && /PEMUAT · IKUT TIKET/.test(await p.innerText('[data-jtcard="SMQ6237"]')));
   await p.click('[data-rball="c|j2"]'); await p.waitForTimeout(400);

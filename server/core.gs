@@ -66,17 +66,28 @@ var STATUSES = ['active', 'corrected', 'removed', 'disposed'];
 
 // Each room's tab and its own columns (after the standard ones).
 var ROOM_TABS = {
-  FH_MUSTER: ['chit', 'block', 'lots', 'mandor', 'worker_id', 'task_code', 'muster', 'confirmed_by', 'confirmed_at', 'note'],
+  // v1.113 Jentera peringkat 1 (Handoff_Jentera_Peringkat_1, Brief_Jentera_2 signed 27 Nov 2026): machine = the reg no of the
+  // machine a driver is on (two tractors on the same block and lots are two jobs, told apart by this).
+  FH_MUSTER: ['chit', 'block', 'lots', 'mandor', 'worker_id', 'task_code', 'muster', 'confirmed_by', 'confirmed_at', 'note', 'machine'],
   FH_CHIT:   ['chit', 'rain_mm', 'rain_time', 'working', 'not_working', 'grand_total', 'confirmed_by', 'confirmed_at', 'note'],
   // v1.40 E · Rancang & sahkan: the plan of a leave day, one row per person, like FH_MUSTER. Kept apart so a plan
   // never counts for pay, attendance, rounds or "lari"; the confirmed chit (FH_MUSTER / FH_CHIT) is the record.
-  FH_PLAN:   ['chit', 'block', 'lots', 'mandor', 'worker_id', 'task_code', 'muster', 'confirmed_by', 'confirmed_at', 'note'],
+  FH_PLAN:   ['chit', 'block', 'lots', 'mandor', 'worker_id', 'task_code', 'muster', 'confirmed_by', 'confirmed_at', 'note', 'machine'],
   // v1.41 F · Kerja seorang-seorang: a person's own manuring bags (on his first lot line), and for operators the machine
   // and its hour meter at start and end of the day.
-  FH_WORK:   ['chit', 'worker_id', 'task_code', 'block', 'lot', 'qty', 'unit', 'bunches', 'confirmed_by', 'confirmed_at', 'note', 'bags', 'machine', 'meter_start', 'meter_end', 'hours'],
+  // v1.113 Jentera: work = the kind of work, finer than the job code (road, drain, ffb, fert…; old rows have none, Rule 4);
+  // trips = lorry trips (fruit: counted from the day's delivery notes; road stone: keyed); meter_dead Y = the hours came from
+  // the driver's book; meter_old_end / meter_new_start = a meter replaced that day; broke = what broke on the machine today.
+  FH_WORK:   ['chit', 'worker_id', 'task_code', 'block', 'lot', 'qty', 'unit', 'bunches', 'confirmed_by', 'confirmed_at', 'note', 'bags', 'machine', 'meter_start', 'meter_end', 'hours',
+              'work', 'trips', 'meter_dead', 'meter_old_end', 'meter_new_start', 'broke'],
   // v1.60: 'note' was missing here, so every note written to a job day (the Data lama imports, the
   // 29 Oct correction) was quietly dropped. The sheet grows the column by itself at the next write.
-  FH_JOBDAY: ['chit', 'task_code', 'block', 'lots', 'workers', 'qty', 'unit', 'bunches', 'plan_ha', 'job_status', 'reason', 'flags', 'confirmed_by', 'confirmed_at', 'progress', 'bags', 'target', 'dose', 'note'],
+  FH_JOBDAY: ['chit', 'task_code', 'block', 'lots', 'workers', 'qty', 'unit', 'bunches', 'plan_ha', 'job_status', 'reason', 'flags', 'confirmed_by', 'confirmed_at', 'progress', 'bags', 'target', 'dose', 'note', 'machine'],
+  // v1.113 Jentera peringkat 1: the machine day (MCD), one row per machine per morning chit, written with the chit.
+  // state W bekerja · S simpanan (stand by, fit, not needed) · B rosak (why: Enjin, Hidraulik…) · N tiada pemandu.
+  // worker_id = the driver (W), or the stand-by machine's driver (S, with driver_do other / absent). work = the main kind
+  // of work; loader Y/N for a tractor carrying fruit. A correction is a new row replacing the old one (Rule 4).
+  FH_MACHDAY: ['chit', 'reg_no', 'kind', 'state', 'worker_id', 'work', 'task_code', 'block', 'loader', 'why', 'driver_do', 'note'],
   FH_COLLECT: ['block', 'lot', 'bunches', 'cleared', 'tractor', 'loader', 'note'],
   FH_DISPATCH: ['bunches', 'lorry', 'mill', 'ramp_cleared', 'note', 'block', 'trip', 'dn_no', 'driver'],
   // The lots ticked on a delivery note: one row per harvester line on the lorry (v19).
@@ -147,7 +158,7 @@ var ROOM_TABS = {
 // fix ask for that date stands, rows for that date are accepted, and a fix is a new line pointing at the old one.
 // The Owner and HQ are never locked out (office corrections are logged as such). Tickets, grading, alerts and the
 // day-close rows themselves are never locked. Days before the TUTUP HARI start date are never locked either.
-var DAY_LOCK_TABS = ['FH_MUSTER', 'FH_CHIT', 'FH_PLAN', 'FH_WORK', 'FH_JOBDAY', 'FH_COLLECT', 'FH_DISPATCH', 'FH_DISPATCH_LOT'];
+var DAY_LOCK_TABS = ['FH_MUSTER', 'FH_CHIT', 'FH_PLAN', 'FH_WORK', 'FH_JOBDAY', 'FH_COLLECT', 'FH_DISPATCH', 'FH_DISPATCH_LOT', 'FH_MACHDAY'];
 var DAYCLOSE_FROM_DEFAULT = '2026-11-09';   // v1.47 (Yu Chen, 29 Oct): real trial from the week after the 6 Nov meeting (was 4 Nov)
 function dayCloseFrom_() { try { return PropertiesService.getScriptProperties().getProperty('DAYCLOSE_FROM') || DAYCLOSE_FROM_DEFAULT; } catch (e) { return DAYCLOSE_FROM_DEFAULT; } }
 var CLOSED_MEMO_ = null;
@@ -760,7 +771,7 @@ function backlog(estate) {
   var b = calcBacklog(cut, col, dis, Utilities.formatDate(now, 'Asia/Kuala_Lumpur', 'yyyy-MM-dd'));
   return { ok: true, estate: estate, at: Utilities.formatDate(now, 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
            field: b.field, fieldTotal: b.fieldTotal, ramp: b.ramp, checks: b.checks, grading: gradingAlerts_(estate, now), tonnage: tonnageMtd_(estate, now),
-           rain: dmsRain_(estate, now), machines: machines_(estate, now), ownLorries: ownLorries_(estate) };
+           rain: dmsRain_(estate, now), machines: machines_(estate, now), ownLorries: ownLorries_(estate), fleet: fleet_(estate, now) };
 }
 
 // v1.48 (Yu Chen, 29 Oct 2026: "staff key rainfall in the DMS daily, but the chit can't link"): the morning chit
@@ -1512,7 +1523,9 @@ function phoneNames_(u) { try { var o = JSON.parse(String(u.phone_names || '{}')
 // v1.92 Rupa Baru (Brief_Rupa_Baru, signed 24 Nov 2026): the people the Owner ticked may try the new look.
 // v1.111 rupaEstates (Yu Chen, 27 Nov 2026 "sign 1"): estates where everyone has the new look, set by the Owner in Suis.
 // v1.112 keraniDn (Brief_Kerani_DN_Meliau, signed 28 Nov 2026): estates where the Kerani keys Ramp & lorry and the DN.
-function switches_() { var w = getJson_('SWITCHES', {}); return { testModeOff: !!w.testModeOff, live: w.live || {}, cleanFrom: liveFrom_(), rupaBaru: w.rupaBaru || [], rupaEstates: w.rupaEstates || [], keraniDn: w.keraniDn || [] }; }
+// v1.113 jentera (Handoff_Jentera_Peringkat_1 §1): estates where the Jentera lines are live on the chit and in Kerja (new look
+// only). Off: only the Owner sees them, on his own login and in Latihan.
+function switches_() { var w = getJson_('SWITCHES', {}); return { testModeOff: !!w.testModeOff, live: w.live || {}, cleanFrom: liveFrom_(), rupaBaru: w.rupaBaru || [], rupaEstates: w.rupaEstates || [], keraniDn: w.keraniDn || [], jentera: w.jentera || [] }; }
 
 // When each phone last reached the office, with its app version and how many records were waiting.
 // Written at most every 5 minutes per phone (or when the version or waiting count changes).
@@ -1701,7 +1714,7 @@ function adminSwitches_() {
   if (lg && lg.getLastRow() > 1) lg.getRange(2, 1, lg.getLastRow() - 1, USERS_LOG_COLS.length).getValues().forEach(function (r) {
     if (String(r[3]) === 'switch' || String(r[3]) === 'test_off') log.push({ at: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm') : String(r[0]).replace(/^'/, ''), by: String(r[2]), detail: String(r[6]) });
   });
-  return { ok: true, testPinsOn: testOn, testModeOff: sw.testModeOff, live: sw.live, rupaBaru: sw.rupaBaru, rupaEstates: sw.rupaEstates, keraniDn: sw.keraniDn, people: people, log: log.reverse().slice(0, 10) };
+  return { ok: true, testPinsOn: testOn, testModeOff: sw.testModeOff, live: sw.live, rupaBaru: sw.rupaBaru, rupaEstates: sw.rupaEstates, keraniDn: sw.keraniDn, jentera: sw.jentera, people: people, log: log.reverse().slice(0, 10) };
 }
 function adminSwitch_(user, req) {
   var lock = LockService.getScriptLock();
@@ -1749,6 +1762,13 @@ function adminSwitch_(user, req) {
       w.keraniDn = (w.keraniDn || []).filter(function (x) { return x !== ke; });
       if (on) w.keraniDn.push(ke);
       detail = (on ? 'Kerani isi DN: ' : 'Staf isi DN: ') + ke;
+    } else if (which === 'jentera') {
+      // v1.113 (Handoff_Jentera_Peringkat_1 §1): the Jentera lines live at this estate (new look only).
+      var je = String(req.estate || '');
+      if (ESTATES.indexOf(je) < 0) return { ok: false, error: 'bad_estates' };
+      w.jentera = (w.jentera || []).filter(function (x) { return x !== je; });
+      if (on) w.jentera.push(je);
+      detail = (on ? 'Jentera dibuka: ' : 'Jentera ditutup: ') + je;
     } else return { ok: false, error: 'unknown_switch' };
     setJson_('SWITCHES', w);
     logUser_(user, 'switch', { user_code: '-', name: '-' }, detail);
@@ -2441,6 +2461,7 @@ function todo_(user, req) {
   try { readUsers_().list.forEach(function (x) { un[x.user_code] = String(x.name).replace(/^'/, ''); }); } catch (e) {}
   manTodo_(alerts, est, r, un, add, today);
   try { tuaiTodo_(est, r, add, today); } catch (e) {}   // v1.95 Tuai & kutip
+  try { machTodo_(est, r, add, today); } catch (e) {}   // v1.113 Jentera: rosak, tiada pemandu, meter rosak
   var fixes = chitFixes_(est);
   if (r === 'Staff') {
     fixes.forEach(function (x) {
@@ -3767,6 +3788,121 @@ function machines_(estate, now) {
   });
   lines.sort(function (a, b) { return (b.chain ? 1 : 0) - (a.chain ? 1 : 0) || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0); });
   return { at: today, lines: lines };
+}
+
+// ── v1.113 Jentera peringkat 1 (Handoff_Jentera_Peringkat_1, YC Lee 30 Nov 2026 3:57 pm; Brief_Jentera_2 signed 27 Nov) ──
+// The phone picks real machines by reg no. A machine is seen by the estates its "serves" names (Melayani: Sugut sees
+// Paitan's lorry SJQ6259 once it says SSGT); with serves empty, by its home estate (Paitan also sees the Tangkarason
+// tractor). Each unit carries its last machine day (FH_MACHDAY): the state and how many chits in a row it has stood
+// so (ROSAK hari 3), its last hour meter (FH_WORK meter_end), a dead meter's day run, a breakdown keyed in Kerja, and
+// for a lorry its trips per day counted from the delivery notes (FH_DISPATCH, one trip code = one trip).
+var FLEET_KIND = { lori: 'lorry', traktor: 'tractor', backhoe: 'backhoe', excavator: 'excavator' };
+var FLEET_BM = { lorry: 'Lori', tractor: 'Traktor', backhoe: 'Backhoe', excavator: 'Excavator' };
+var FLEET_ORDER = { lorry: 1, tractor: 2, backhoe: 3, excavator: 4 };
+function fleetSees_(r, est) {
+  var sv = String(r.serves || '').toUpperCase().split(/[\s,;\/]+/).filter(String);
+  if (sv.length) return sv.indexOf(est) >= 0;
+  var home = String(r.home_estate || '');
+  return home === est || (est === 'PTAN' && home === 'TKRS');
+}
+function fleetUnits_(est) {
+  var out = [], seen = {};
+  readRows_('LIST_MACHINES', null).standing.forEach(function (r) {
+    var k = FLEET_KIND[String(r.kind || '').toLowerCase()], reg = String(r.reg_no || '').toUpperCase().replace(/\s+/g, '');
+    if (!k || !reg || seen[reg] || String(r.on_chit).toUpperCase() === 'N' || String(r.status) === 'disposed' || !fleetSees_(r, est)) return;
+    seen[reg] = 1;
+    out.push({ reg: reg, kind: k, model: String(r.model || ''), home: String(r.home_estate || '') });
+  });
+  out.sort(function (a, b) { return FLEET_ORDER[a.kind] - FLEET_ORDER[b.kind] || (a.reg < b.reg ? -1 : 1); });
+  return out;
+}
+function fleet_(est, now) {
+  var units;
+  try { units = fleetUnits_(est); } catch (e) { return null; }
+  if (!units.length) return [];
+  var today = Utilities.formatDate(now || new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd'), by = {};
+  units.forEach(function (u) { by[u.reg] = u; });
+  function regOf(v) { return String(v || '').toUpperCase().replace(/\s+/g, ''); }
+  var md = {};
+  try {
+    standingRows_('FH_MACHDAY', est).forEach(function (r) {
+      var g = regOf(r.reg_no), d = machDay_(r.date);
+      if (!by[g] || !d || d > today) return;
+      var m = md[g] = md[g] || {};
+      if (!m[d] || String(r.keyed_at) > String(m[d].keyed_at)) m[d] = r;   // one row a day: the newest chit wins
+    });
+  } catch (e) {}
+  units.forEach(function (u) {
+    var m = md[u.reg] || {}, days = Object.keys(m).sort();
+    if (!days.length) return;
+    var last = m[days[days.length - 1]], st = String(last.state || ''), n = 0;
+    for (var i = days.length - 1; i >= 0 && String(m[days[i]].state || '') === st; i--) n++;
+    u.last = { date: days[days.length - 1], st: st, why: String(last.why || ''), drv: String(last.worker_id || ''), work: String(last.work || ''),
+      block: String(last.block || ''), loader: String(last.loader || ''), days: n, since: days[days.length - n] };
+  });
+  var wk = {};
+  try {
+    standingRows_('FH_WORK', est).forEach(function (r) {
+      var g = regOf(r.machine), d = machDay_(r.date);
+      if (!by[g] || !d || d > today) return;
+      (wk[g] = wk[g] || []).push(r);
+    });
+  } catch (e) {}
+  units.forEach(function (u) {
+    var rows = (wk[u.reg] || []).sort(function (a, b) { var x = machDay_(a.date) + String(a.keyed_at), y = machDay_(b.date) + String(b.keyed_at); return x < y ? -1 : x > y ? 1 : 0; });
+    var dead = {}, live = {};
+    rows.forEach(function (r) {
+      var d = machDay_(r.date), me = String(r.meter_end == null ? '' : r.meter_end);
+      if (String(r.meter_dead) === 'Y') dead[d] = 1;
+      else if (me !== '' && isFinite(Number(me))) { u.meter = Number(me); u.meterAt = d; live[d] = 1; }
+      if (String(r.broke || '')) u.broke = { date: d, why: String(r.broke) };
+    });
+    var lastLive = Object.keys(live).sort().pop() || '', dd = Object.keys(dead).filter(function (d) { return d > lastLive; }).sort();
+    if (dd.length) u.dead = { days: dd.length, since: dd[0] };
+  });
+  if (units.some(function (u) { return u.kind === 'lorry'; })) {
+    var from = dayAdd_(today, -3), trips = {};
+    try {
+      standingRows_('FH_DISPATCH', est).forEach(function (r) {
+        var g = regOf(r.lorry), d = machDay_(r.date);
+        if (!by[g] || !d || d < from || d > today) return;
+        var k = g + '|' + d; (trips[k] = trips[k] || {})[String(r.trip || r.dn_no || r.id)] = 1;
+      });
+    } catch (e) {}
+    units.forEach(function (u) {
+      if (u.kind !== 'lorry') return;
+      u.trips = {};
+      Object.keys(trips).forEach(function (k) { var p = k.split('|'); if (p[0] === u.reg) u.trips[p[1]] = Object.keys(trips[k]).length; });
+    });
+  }
+  return units;
+}
+// Perlu tindakan (Brief_Jentera.md, signed 11 Nov; Handoff_Jentera_Peringkat_1 §2.2–2.3): ROSAK goes to Liew (HQ) and the
+// Pengurus the same morning, past 2 days the Pengurus gives a direction, at 4 days the Owner. TIADA PEMANDU: day 3 to the
+// Pengurus. Meter rosak: day 7 to Liew. Stand by is no problem: no line. Only machine days of the last 3 days count, so an
+// estate that stopped keying does not keep old lines. A breakdown keyed in Kerja today shows before tomorrow's chit.
+function machTodo_(est, r, add, today) {
+  if (['Manager', 'HQ', 'Owner'].indexOf(r) < 0) return;
+  var units = fleet_(est, new Date());
+  if (!units || !units.length) return;
+  var fresh = daysAgo_(3);
+  units.forEach(function (u) {
+    var L = u.last, nm = FLEET_BM[u.kind] + ' ' + u.reg;
+    if (L && L.date >= fresh && L.st === 'B') {
+      var d = L.days, sub = (L.why || 'rosak') + ' · sejak ' + shortD_(L.since) + ' · hari ' + d;
+      if (r === 'Manager') add({ id: 'MB:' + u.reg + ':' + L.since, p: d > 2 ? 1 : 2, ic: 'JT', bm: (d > 2 ? 'Beri arahan: ' : '') + nm + ' ROSAK · hari ' + d,
+        en: (d > 2 ? 'Give a direction: ' : '') + nm + ' broken · day ' + d, sub: sub + (d > 2 ? ' · lebih 2 hari' : ' · Liew dimaklumkan'), go: '' });
+      if (r === 'HQ') add({ id: 'MB:' + u.reg + ':' + L.since, p: 2, ic: 'JT', bm: nm + ' ROSAK · ' + est + ' · hari ' + d, en: nm + ' broken · day ' + d, sub: sub + ' · untuk Liew', go: '' });
+      if (r === 'Owner' && d >= 4) add({ id: 'MO:' + u.reg + ':' + L.since, p: 1, ic: '!', bm: 'Tersangkut: ' + nm + ' rosak ' + d + ' hari', en: 'Stuck: ' + nm + ' broken ' + d + ' days', sub: sub + ' · ' + est, go: '' });
+    } else if (u.broke && u.broke.date >= daysAgo_(1) && !(L && L.date > u.broke.date) && (r === 'Manager' || r === 'HQ')) {
+      add({ id: 'MB:' + u.reg + ':' + u.broke.date, p: 2, ic: 'JT', bm: nm + ' ROSAK hari ini' + (r === 'HQ' ? ' · ' + est : ''), en: nm + ' broke down today',
+        sub: u.broke.why + ' · ' + shortD_(u.broke.date) + (r === 'HQ' ? ' · untuk Liew' : ' · Liew dimaklumkan'), go: '' });
+    }
+    if (L && L.date >= fresh && L.st === 'N' && L.days >= 3 && r === 'Manager') add({ id: 'MN:' + u.reg + ':' + L.since, p: 1, ic: 'JT', bm: nm + ' tiada pemandu · hari ' + L.days,
+      en: nm + ' has no driver · day ' + L.days, sub: 'Jentera elok, tiada pemandu sejak ' + shortD_(L.since) + ' · cari pemandu', go: '' });
+    if (u.dead && u.dead.days >= 7 && u.dead.since >= daysAgo_(60) && r === 'HQ') add({ id: 'MM:' + u.reg + ':' + u.dead.since, p: 1, ic: 'JT', bm: 'Meter rosak ' + u.dead.days + ' hari · ' + nm + ' · ' + est,
+      en: 'Meter broken ' + u.dead.days + ' days · ' + nm, sub: 'Jam dari buku pemandu sejak ' + shortD_(u.dead.since) + ' · untuk Liew: baiki meter', go: '' });
+  });
 }
 
 // Run once from the editor. The 44 units of "List of vehicles & machineries 28.05.2026.xlsx" (dated 28.05.2026).

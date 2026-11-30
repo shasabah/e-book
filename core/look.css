@@ -1285,3 +1285,38 @@ body:has(#home-bar.botbar) .sheet-back:not([hidden]) ~ .toast { bottom: auto; to
 /* 1.111 Brief_Meliau_Mula: a job already on the chit says so on its Tambah kerja button */
 .jb-quick .pick.rb-hasjob { border-color: #d9a441; background: #fff8e8; }
 .jb-quick .pick .rb-have { display: block; margin-top: 4px; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: #8a5a00; }
+
+/* 1.113 Jentera peringkat 1 (Handoff_Jentera_Peringkat_1): one line per machine on the chit, one machine at a time in Kerja */
+.jt-cat { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: .8rem; font-weight: 800; color: var(--muted); letter-spacing: .04em; margin: 16px 0 2px; padding-top: 10px; border-top: 2px solid var(--line); }
+.jt-cat span { font-weight: 600; letter-spacing: 0; }
+.jt-row { border-left: 5px solid var(--ok); padding-left: 8px; }
+.jt-row.jt-N { border-left-color: var(--wait); } .jt-row.jt-B, .jt-row.jt-X { border-left-color: var(--bad); } .jt-row.jt-S { border-left-color: #b9beb8; }
+.rb-chip.jt-cS { background: #eceee9; color: #4d564f; } .rb-chip.jt-cN { background: var(--wait-soft); color: var(--wait-ink); } .rb-chip.jt-cB { background: var(--bad-soft); color: var(--bad); }
+.jt-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.jt-opts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.jt-opts button { min-width: 0; min-height: 50px; border-radius: 10px; border: 2px solid var(--ok); background: var(--surface); color: var(--ok); font: inherit; font-weight: 800; font-size: .82rem; padding: 4px 6px; line-height: 1.2; }
+.jt-opts button small { display: block; font-weight: 500; font-size: .7rem; color: var(--muted); }
+.jt-opts button[aria-pressed="true"] { background: var(--ok); color: #fff; } .jt-opts button[aria-pressed="true"] small { color: #fff; }
+.jt-opts button.jt-bad { border-color: var(--bad); color: var(--bad); } .jt-opts button.jt-bad[aria-pressed="true"] { background: var(--bad); color: #fff; }
+.jt-opts button.jt-gy { border-color: #9aa19b; color: var(--muted); } .jt-opts button.jt-gy[aria-pressed="true"] { background: #7d857f; border-color: #7d857f; color: #fff; }
+.jt-tell { font-size: .82rem; font-weight: 700; color: var(--bad); margin: 8px 0 0; } .jt-tell.a { color: var(--wait-ink, #8a5a00); }
+.jt-ask { background: var(--wait-soft); border-radius: 12px; padding: 10px; margin: 6px 0; font-size: .85rem; }
+.jt-card { border: 2px solid var(--ok); border-radius: 14px; padding: 10px 12px; margin: 8px 0; background: var(--surface); }
+.jt-card > .jt-top b { display: block; font-size: 1rem; } .jt-card > .jt-top small { color: var(--muted); font-size: .8rem; }
+.jt-lnh, .jt-ln { display: grid; grid-template-columns: minmax(0, 1fr) 92px 72px; gap: 6px; align-items: center; }
+.jt-lnh { font-size: .72rem; color: var(--muted); font-weight: 700; margin-top: 8px; }
+.jt-ln { border-top: 1px solid var(--line); padding: 6px 0; }
+.jt-ln select, .jt-ln input, .jt-mrow input { width: 100%; min-height: 46px; font: inherit; font-weight: 700; border: 2px solid var(--ok); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 4px 6px; }
+.jt-ln input, .jt-mrow input { text-align: right; font-size: 1.1rem; }
+.jt-ln input[disabled] { border-color: var(--line); background: transparent; }
+.jt-mrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding: 6px 0; min-height: 52px; }
+.jt-mrow span { color: var(--muted); font-size: .82rem; } .jt-mrow input { width: 124px; flex: none; }
+.jt-add { width: 100%; min-height: 46px; border: 2px dashed var(--ok); background: var(--surface); border-radius: 10px; font: inherit; font-weight: 800; color: var(--ok); margin: 6px 0; }
+.jt-add.del { border-color: var(--bad); color: var(--bad); }
+.jt-tick { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-weight: 700; text-align: left; padding: 6px 0; }
+.jt-tick i { width: 26px; height: 26px; border-radius: 7px; border: 2px solid var(--wait); flex: none; display: grid; place-items: center; font-style: normal; font-weight: 800; }
+.jt-tick[aria-pressed="true"] i { background: var(--wait); color: #2a1e00; }
+.jt-tick.red i { border-color: var(--bad); } .jt-tick.red[aria-pressed="true"] i { background: var(--bad); color: #fff; }
+.jt-calc { font-weight: 800; color: var(--ok); min-height: 22px; margin: 6px 0; text-align: right; }
+.jt-calc .err, .jt-err { color: var(--bad); font-weight: 800; }
+.jt-next { width: 100%; min-height: 50px; margin-top: 4px; }

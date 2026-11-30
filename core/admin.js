@@ -222,6 +222,15 @@ EA.roomViews = EA.roomViews || {};
         : t('Staf isi Ramp & lori dan DN · Kerani isi tiket', 'The staff keys Ramp & lorry and the DN · the clerk keys the ticket')) + '</span></div>' + toggle('sw-kdn-' + e, on, true) + '</div>';
     });
     h += '<p class="hint">' + t('Rekod sama. Tutup suis = Kerani kembali ke tiket sahaja, tanpa versi baru.', 'Same records. Switch off = the clerk is back to tickets only, no new version.') + '</p></div>';
+    // v1.113 (Handoff_Jentera_Peringkat_1 §1): the Jentera lines on the chit and in Kerja, by estate, new look only.
+    var jenE = d.jentera || [];
+    h += '<div class="card"><h2>' + t('Jentera', 'Machines') + '</h2>';
+    ctx.user.estates.filter(function (e) { return e !== 'SDK'; }).forEach(function (e) {
+      var on = jenE.indexOf(e) >= 0;
+      h += '<div class="adm-sw"><div><b>' + t('Jentera: ', 'Machines: ') + e + '</b><span>' + (on ? t('Setiap jentera satu baris dalam chit dan Kerja (rupa baru)', 'Each machine one line on the chit and in Kerja (new look)')
+        : t('Hanya Pemilik nampak (login sendiri dan Latihan)', 'Only the Owner sees it (own login and Latihan)')) + '</span></div>' + toggle('sw-jen-' + e, on, true) + '</div>';
+    });
+    h += '<p class="hint">' + t('Rupa baru sahaja. Tutup suis = baris Jentera hilang, ITF, OP dan ETF dikunci seperti dulu, tanpa versi baru.', 'New look only. Switch off = the Jentera lines go, ITF, OP and ETF are keyed as before, no new version.') + '</p></div>';
     h += '<div class="card"><h2>' + t('Log suis', 'Switch log') + '</h2>' + ((d.log || []).length ? d.log.map(function (l) { return '<div class="us-logline"><b>' + esc(l.at) + ' · ' + esc(l.by) + '</b><br>' + esc(l.detail) + '</div>'; }).join('') : '<p class="hint">' + t('Belum ada.', 'Nothing yet.') + '</p>') + '</div>';
     return h;
   }
@@ -272,6 +281,11 @@ EA.roomViews = EA.roomViews || {};
         confirmSwitch('keraniDn', on, e, on ? t('Kerani isi DN di ' + e + '?', 'Clerk keys the DN at ' + e + '?') : t('Kembali: Staf isi DN di ' + e + '?', 'Back: the staff keys the DN at ' + e + '?'),
           on ? t('Kerani di ' + e + ' nampak RAMP & LORI dan boleh simpan DN. Staf masih boleh, dan Staf tutup hari.', 'The clerk at ' + e + ' gets RAMP & LORRY and can save the DN. The staff still can, and closes the day.')
             : t('Kerani di ' + e + ' kembali ke tiket sahaja. Tiada rekod hilang.', 'The clerk at ' + e + ' is back to tickets only. No record is lost.')); };
+      var jb = el.querySelector('#sw-jen-' + e);
+      if (jb) jb.onclick = function () { var on = (d.jentera || []).indexOf(e) < 0;
+        confirmSwitch('jentera', on, e, on ? t('Buka Jentera di ' + e + '?', 'Open Machines at ' + e + '?') : t('Tutup Jentera di ' + e + '?', 'Close Machines at ' + e + '?'),
+          on ? t('Staf di ' + e + ' (rupa baru) nampak setiap jentera dalam chit dan Kerja.', 'The staff at ' + e + ' (new look) get each machine on the chit and in Kerja.')
+            : t('Baris Jentera hilang di ' + e + '. Tiada rekod hilang.', 'The Jentera lines go at ' + e + '. No record is lost.')); };
       var b = el.querySelector('#sw-live-' + e);
       if (b) b.onclick = function () { var on = ((d.live || {})['field-harvest'] || []).indexOf(e) < 0;
         confirmSwitch('live', on, e, on ? t('Buka Kerja Ladang untuk ' + e + '?', 'Open Field & Harvest for ' + e + '?') : t('Tutup Kerja Ladang untuk ' + e + '?', 'Close Field & Harvest for ' + e + '?'),

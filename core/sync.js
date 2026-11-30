@@ -68,7 +68,7 @@ window.EA = window.EA || {};
   EA.switches = function () { return get('ea.switches', { testModeOff: false, live: {} }) || { testModeOff: false, live: {} }; };
   EA.setSwitches = function (sw) {
     if (!sw || typeof sw !== 'object') return;
-    set('ea.switches', { testModeOff: !!sw.testModeOff, live: sw.live || {}, rupaBaru: Array.isArray(sw.rupaBaru) ? sw.rupaBaru : [], rupaEstates: Array.isArray(sw.rupaEstates) ? sw.rupaEstates : [], keraniDn: Array.isArray(sw.keraniDn) ? sw.keraniDn : [], at: Date.now() });
+    set('ea.switches', { testModeOff: !!sw.testModeOff, live: sw.live || {}, rupaBaru: Array.isArray(sw.rupaBaru) ? sw.rupaBaru : [], rupaEstates: Array.isArray(sw.rupaEstates) ? sw.rupaEstates : [], keraniDn: Array.isArray(sw.keraniDn) ? sw.keraniDn : [], jentera: Array.isArray(sw.jentera) ? sw.jentera : [], at: Date.now() });
     if (sw.cleanFrom && !practiceNow() && get('ea.cleanDone', '') !== sw.cleanFrom) EA.cleanBefore(sw.cleanFrom);
   };
 
@@ -118,6 +118,15 @@ window.EA = window.EA || {};
   };
   // v1.112 (Brief_Kerani_DN_Meliau): at an estate with "Kerani isi DN" on, the Kerani keys Ramp & lorry and the DN.
   EA.keraniDn = function (est) { return !!est && ((EA.switches().keraniDn) || []).indexOf(est) >= 0; };
+  // v1.113 Jentera peringkat 1 (Handoff_Jentera_Peringkat_1 §1): the machine lines on the chit and in Kerja, new look only.
+  // Live where the Owner switched the estate on (Suis → Jentera); otherwise only the Owner sees them, on his own login and
+  // in Latihan (LATIH SEBAGAI keeps his real role).
+  EA.jentera = function (est) {
+    if (!EA.rupaBaru()) return false;
+    var e = est || get('ea.estate', '');
+    if (e && ((EA.switches().jentera) || []).indexOf(e) >= 0) return true;
+    return EA.realRole() === 'Owner';
+  };
   EA.rupaBaru = function () { try { return EA.rupaEstate() || (EA.rupaBaruAllowed() && localStorage.getItem('ea.rupaBaru') === '1'); } catch (e) { return false; } };
   EA.setRupaBaru = function (on) { try { if (on) localStorage.setItem('ea.rupaBaru', '1'); else localStorage.removeItem('ea.rupaBaru'); } catch (e) {} };
   EA.testMode = function () { return !!EA.config.TEST_MODE && !EA.switches().testModeOff; };

@@ -16,7 +16,7 @@
   window.EA = window.EA || {};
   EA.roomViews = EA.roomViews || {};
 
-  var TAB = 'FH_MUSTER', TAB_CHIT = 'FH_CHIT', TAB_ALERT = 'FH_ALERT', ROOM = 'FH';
+  var TAB = 'FH_MUSTER', TAB_CHIT = 'FH_CHIT', TAB_ALERT = 'FH_ALERT', ROOM = 'FH', TAB_MACH = 'FH_MACHDAY';
   var K = { draft: 'fh.draft2', chits: 'fh.chits2', chitNo: 'fh.chitNo', plans: 'fh.plans' };
   var TAB_PLAN = 'FH_PLAN', PLAN_AHEAD = 3, PLAN_BACK = 3;
   var MARKS = { H: ['Hadir', 'Present'], S: ['Sakit', 'Sick'], C: ['Cuti', 'On leave'], T: ['Tak hadir', 'Absent'],
@@ -908,6 +908,8 @@
       wireCommon(); wirePlans(); wireBacklog(el, ctx.estate); refreshBacklog(ctx.estate);
       return;
     }
+    // v1.113 Jentera: the machines open filled from yesterday (once per draft; a correction keeps its own).
+    if (jtOn() && !draft.mach && !draft.replacing) { jtSeed(); keepDraft(); }
     var d = isPast() ? new Date(draft.date + 'T00:00:00') : new Date();
     var mode = draft.mode || '';
     el.innerHTML = head +
@@ -925,16 +927,17 @@
       (draft.replacing && !draft.fixAsk ? '<p class="warn"><span class="bm">Membetulkan chit ' + esc(draft.replacing) + '. Chit lama kekal; yang baru menggantikannya.</span><span class="en">Correcting chit ' + esc(draft.replacing) + '. The old one stays on record; this one replaces it.</span></p>' : '') +
 
       (mode === 'plan' || isPast() ? '' : rainCard()) +
-      (mode ? '' : backlogCard(ctx.estate) + jenteraCard(ctx.estate) + '<div id="fh-alert-slot">' + alertSection() + '</div>') +
+      (mode ? '' : backlogCard(ctx.estate) + (jtOn() ? '' : jenteraCard(ctx.estate)) + '<div id="fh-alert-slot">' + alertSection() + '</div>') +
       '<section class="card" aria-labelledby="fh-s1"><h2 id="fh-s1"><span class="step">1</span><span class="inline">' +
         (mode === 'plan' ? '<span class="bm">Kerja dirancang</span> · <span class="en">Planned jobs</span>' : mode === 'confirm' && draft.date !== EA.today() ? '<span class="bm">Kerja hari itu</span> · <span class="en">That day\'s jobs</span>'
           : '<span class="bm">Kerja hari ini</span> · <span class="en">Today\'s jobs</span>') + '</span></h2>' +
       '<p class="hint">' + esc(ui().dayBm[d.getDay()] + ', ' + d.getDate() + ' ' + ui().monBm[d.getMonth()] + ' ' + d.getFullYear()) + ' · ' + esc(ctx.estate) + '</p>' +
-      (lastChit() && !draft.jobs.length ? '<div class="list-line copy-last"><div><b>Sama seperti chit ' + esc(niceDate(lastChit().date)) + '?</b>' +
+      (lastChit() && !draft.jobs.filter(function (j) { return !j.mach; }).length ? '<div class="list-line copy-last"><div><b>Sama seperti chit ' + esc(niceDate(lastChit().date)) + '?</b>' +
         '<span class="en">Copy its jobs and who was on each, then change only what is different. Sick, leave and absent are not copied.</span></div>' +
         '<div class="acts"><button type="button" class="btn btn-ok" id="fh-copy">SAME AS LAST<small>Salin chit lepas</small></button></div></div>' : '') +
       '<div id="fh-jobs"></div>' +
       '<button type="button" class="btn btn-ghost" id="fh-addjob">+ ADD JOB<small>Tambah kerja</small></button>' +
+      '<div id="fh-mach"></div>' +
       '</section>' +
 
       '<section class="card" aria-labelledby="fh-s2"><h2 id="fh-s2"><span class="step">2</span><span class="inline"><span class="bm">Kehadiran</span> · <span class="en">Attendance</span></span></h2>' +
@@ -1045,16 +1048,19 @@
       });
   }
   // A draft for a plan (new, or a change of one saved) or for confirming one.
+  // v1.113 Jentera: a row belongs to the job of the same code, block, lots — and machine (two tractors on one block are two jobs).
+  function rowJob(jobs, r) { return jobs.find(function (x) { return x.task === r.task_code && x.block === r.block && x.lots.join(' ') === r.lots && (x.mach || '') === (r.machine || ''); }) || null; }
   function draftFrom(src, date) {
     var d = blankDraft(); d.date = date;
     d.jobs = JSON.parse(JSON.stringify(src.jobs || []));
+    if (src.mach) d.mach = JSON.parse(JSON.stringify(src.mach));
     d.nextJob = d.jobs.reduce(function (m, j) { return Math.max(m, Number(String(j.key).replace(/\D/g, '')) || 0); }, 0) + 1;
     (src.rows || []).forEach(function (r) {
       if (r.status === 'removed' || !EA.lists.worker(r.worker_id)) return;
       d.marks[r.worker_id] = r.muster;
       if (r.muster !== 'H') return;
-      var j = d.jobs.find(function (x) { return x.task === r.task_code && x.block === r.block && x.lots.join(' ') === r.lots; });
-      if (!j) { j = { key: 'j' + (d.nextJob++), task: r.task_code, block: r.block, lots: r.lots ? r.lots.split(' ') : [], mandor: r.mandor }; d.jobs.push(j); }
+      var j = rowJob(d.jobs, r);
+      if (!j) { j = { key: 'j' + (d.nextJob++), task: r.task_code, block: r.block, lots: r.lots ? r.lots.split(' ') : [], mandor: r.mandor }; if (r.machine) j.mach = r.machine; d.jobs.push(j); }
       d.jobOf[r.worker_id] = j.key;
     });
     return d;
@@ -1088,7 +1094,7 @@
     render(el, ctx);
   }
 
-  function drawAll() { drawJobs(); drawRows(); drawTable(); }
+  function drawAll() { drawJobs(); drawRows(); drawTable(); }   // drawJobs also draws the JENTERA lines (v1.113)
   function niceDate(iso) { var d = new Date(iso + 'T00:00:00'); return ui().dayBm[d.getDay()] + ' ' + d.getDate() + ' ' + ui().monBm[d.getMonth()]; }
   // The latest chit of an earlier day on this phone.
   function lastChit() {
@@ -1147,8 +1153,10 @@
     var c = lastChit(); if (!c) return;
     draft.jobs = []; draft.marks = {}; draft.jobOf = {}; draft.nextJob = 1;
     var taken = onOtherChit(), fin = lotsDoneOn(c), dropped = 0;
+    var jt = jtOn(); draft.mach = undefined;
     c.rows.forEach(function (r) {
       if (r.status === 'removed' || r.muster !== 'H' || taken[r.worker_id] || !EA.lists.worker(r.worker_id)) return;
+      if (jt && (r.machine || EA.jt.TASKS.indexOf(r.task_code) >= 0)) return;     // v1.113: machines open under JENTERA (jtSeed)
       var j = draft.jobs.find(function (x) { return x.task === r.task_code && x.block === r.block && x.from === (r.lots || ''); });
       if (!j) {
         var lots = r.lots ? r.lots.split(' ') : [], done = fin[r.task_code + '|' + (r.block || '')] || [];
@@ -1162,6 +1170,7 @@
       draft.marks[r.worker_id] = 'H'; draft.jobOf[r.worker_id] = j.key;
     });
     draft.jobs.forEach(function (j) { delete j.from; });
+    if (jt) jtSeed();
     keepDraft(); render(el, ctx);
     ui().toast(dropped ? EA.t('Disalin. Petak yang sudah siap dibuang (' + dropped + '). Pilih petak hari ini', 'Copied. Lots already done taken off (' + dropped + '). Choose today\'s lots')
       : EA.t('Disalin. Ubah petak dan yang berbeza', 'Copied. Change the lots and anything different'));
@@ -1172,7 +1181,7 @@
       var m = draft.marks[w.id];
       if (!m) return;
       var j = m === 'H' ? jobFor(w.id) : null;
-      rows.push({ worker_id: w.id, muster: m, task_code: j ? j.task : '', block: j ? j.block : '', lots: j ? j.lots.join(' ') : '', mandor: j ? j.mandor : '' });
+      rows.push({ worker_id: w.id, muster: m, task_code: j ? j.task : '', block: j ? j.block : '', lots: j ? j.lots.join(' ') : '', mandor: j ? j.mandor : '', machine: j && j.mach ? j.mach : '' });
     });
     return rows;
   }
@@ -1209,9 +1218,11 @@
     var rows = draftRows(), miss = [], missEn = [];
     var noJob = rows.filter(function (r) { return r.muster === 'H' && !r.task_code; }).length;
     var left = isSunday(draft.date || EA.today()) ? 0 : unmarked().length;
-    if (!draft.jobs.length) { miss.push('TAMBAH KERJA'); missEn.push('ADD A JOB'); }
-    var bad = draft.jobs.filter(function (j) { var m = rbMissOf(j); return m && m[0] === 'r'; }).length;
+    if (!draft.jobs.length && !(jtOn() && jtUnits().length)) { miss.push('TAMBAH KERJA'); missEn.push('ADD A JOB'); }
+    var bad = draft.jobs.filter(function (j) { if (j.mach && jtOn()) return false; var m = rbMissOf(j); return m && m[0] === 'r'; }).length;
     if (bad) { miss.push(bad + ' KERJA BELUM LENGKAP'); missEn.push(bad + ' JOBS NOT COMPLETE'); }
+    var jtBad = jtProblems().length;   // v1.113 Jentera: the button says what is missing
+    if (jtBad) { miss.push(jtBad + ' JENTERA BELUM LENGKAP'); missEn.push(jtBad + ' MACHINES NOT COMPLETE'); }
     if (left) { miss.push(left + ' BELUM DITANDA'); missEn.push(left + ' NOT MARKED'); }
     if (noJob) { miss.push(noJob + ' TIADA KERJA'); missEn.push(noJob + ' WITH NO JOB'); }
     // 1.107 (§1): an alert with no note stops the save, so the button names it first (after the rain).
@@ -1225,7 +1236,7 @@
 
   function drawJobs() {
     if (!$('#fh-jobs')) return;          // v1.36: the chit screen was left (seen on P13, 24 Oct 05:51)
-    if (rbOn()) { rbDrawJobs(); return; }
+    if (rbOn()) { rbDrawJobs(); jtDraw(); rbCheckLabel(); return; }
     var rows = draftRows();
     $('#fh-jobs').innerHTML = draft.jobs.length ? draft.jobs.map(function (j) {
       var n = rows.filter(function (r) { return r.muster === 'H' && jobFor(r.worker_id) === j; }).length;
@@ -1251,7 +1262,10 @@
   // 1.104 (Brief_Chit_Ringkas_Rupa_Baru, signed by Yu Chen 25 Nov 2026): each job one line — block, lots, total Ha,
   // men — with a red label when it is not complete. Tapping it opens the job sheet (lots, men, mandor, Membaja).
   // 1.105 (Brief_Tuai_Kutip_Rupa_Baru 1.3 §5b): the loader's LFF job is the one on the tractor's block and lots.
-  function rbPartner(itf) { return draft.jobs.find(function (x) { return x.task === 'LFF' && x.block === itf.block && x.lots.join(' ') === itf.lots.join(' '); }) || null; }
+  function rbPartner(itf) {
+    if (itf.mach) return draft.jobs.find(function (x) { return x.task === 'LFF' && x.mach === itf.mach; }) || null;   // v1.113: the machine's own loaders
+    return draft.jobs.find(function (x) { return x.task === 'LFF' && !x.mach && x.block === itf.block && x.lots.join(' ') === itf.lots.join(' '); }) || null;
+  }
   function rbHarvLots() {
     var m = {};
     draft.jobs.forEach(function (j) { if (j.task === EA.lists.HARVEST && j.block) j.lots.forEach(function (l) { m[j.block] = m[j.block] || []; if (m[j.block].indexOf(l) < 0) m[j.block].push(l); }); });
@@ -1315,7 +1329,7 @@
         '<button type="button" class="rb-mini" id="fh-rbmove">PINDAH BEBERAPA ORANG<span class="rb-sub">Move several</span></button></div>';
     var paired = {};
     draft.jobs.forEach(function (j) { if (j.task === 'ITF') { var pt = rbPartner(j); if (pt) paired[pt.key] = j; } });
-    h += draft.jobs.filter(function (j) { return !paired[j.key]; }).map(function (j) {
+    h += draft.jobs.filter(function (j) { return !paired[j.key] && !(j.mach && jtOn()); }).map(function (j) {
       var pt = j.task === 'ITF' ? rbPartner(j) : null;
       var ids = rbPlannedOn(j).concat(pt ? rbPlannedOn(pt) : []), li = lotsInfo(j.lots), ms = rbMissOf(j);
       var bk = j.task === 'ITF' ? rbBaki(j.block, j.lots) : 0;
@@ -1359,7 +1373,8 @@
     var rows = draftRows();
     var paired = {};
     draft.jobs.forEach(function (j) { if (j.task === 'ITF') { var pt = rbPartner(j); if (pt) paired[pt.key] = j.key; } });
-    $('#fh-jobs').innerHTML = draft.jobs.length ? draft.jobs.filter(function (j) { return !paired[j.key]; }).map(function (j) {
+    var jt = jtOn(), shown = draft.jobs.filter(function (j) { return !paired[j.key] && !(jt && j.mach); });
+    $('#fh-jobs').innerHTML = shown.length ? shown.map(function (j) {
       if (j.task === 'ITF') {
         var pt = rbPartner(j), drv = rbJobMen(j), ldr = pt ? rbJobMen(pt) : [], baki = rbBaki(j.block, j.lots), ms = rbMissOf(j);
         var tsub = (j.block ? placeName(j.block) : EA.t('Tiada blok', 'No block')) + ' · ' + j.lots.length + EA.t(' petak', ' lots') + (baki ? EA.t(' · baki ', ' · left ') + baki + EA.t(' tandan', ' bunches') : '') +
@@ -1377,6 +1392,347 @@
         (miss ? '<span class="rb-chip ' + (miss[0] === 'r' ? 'rb-r' : 'rb-a') + '">' + esc(miss[1]) + '</span>' : '<i class="rb-ok">✓</i>') + '</button>';
     }).join('') : '<p class="hint">' + EA.t('Belum ada kerja. Tekan + TAMBAH KERJA untuk setiap kerja hari ini.', 'No jobs yet. Tap + ADD JOB for each job today.') + '</p>';
     el.querySelectorAll('#fh-jobs [data-rbchj]').forEach(function (b) { b.onclick = function () { editJob(b.dataset.rbchj); }; });
+  }
+
+
+  // ---------- v1.113 Jentera peringkat 1 (Handoff_Jentera_Peringkat_1, YC Lee 30 Nov 2026 3:57 pm; sample v6) ----------
+  // A third group under the jobs: one line per machine, every day, opened from yesterday; tap a line only if something
+  // changed. Tap → 1 Hari ini BEKERJA / SIMPANAN / ROSAK · 2 Pemandu · 3 Kerja utama · 4 Di mana · 5 Pemuat. A working
+  // machine is a job like any other, its driver's row carrying its reg no, so pay, the chit table and Kerja read it as
+  // before; the machine's own day (also stand by, broken, no driver) goes to FH_MACHDAY. The chit plans only the main work.
+  function jtOn() { return rbOn() && !!EA.jt && EA.jt.on(ctx.estate); }
+  function jtUnits() {
+    var us = EA.jt.units(ctx.estate).slice(), have = {};
+    us.forEach(function (u) { have[u.reg] = 1; });
+    // a machine on this draft that the list no longer sends (e.g. a chit being fixed) still shows
+    Object.keys(draft.mach || {}).forEach(function (g) { var m = draft.mach[g]; if (!have[g] && m.kind && m.st) us.push({ reg: g, kind: m.kind, model: '' }); });
+    return us;
+  }
+  function jtM(reg, kind) { draft.mach = draft.mach || {}; var m = draft.mach[reg] = draft.mach[reg] || { st: '', why: '', sdrv: '', sdo: '' }; if (kind) m.kind = kind; return m; }
+  function jtJob(reg) { return draft.jobs.find(function (j) { return j.mach === reg && j.task !== 'LFF'; }) || null; }
+  function jtLdJob(reg) { return draft.jobs.find(function (j) { return j.mach === reg && j.task === 'LFF'; }) || null; }
+  function jtMen(j) { return j ? Object.keys(draft.jobOf).filter(function (id) { return draft.marks[id] === 'H' && draft.jobOf[id] === j.key; }) : []; }
+  function jtDrv(reg) { return jtMen(jtJob(reg))[0] || ''; }
+  function jtLds(reg) { return jtMen(jtLdJob(reg)); }
+  function jtMachOf(id) { var j = job(draft.jobOf[id]); return j && j.mach && j.task !== 'LFF' ? j.mach : ''; }
+  function jtState(u) { var m = jtM(u.reg, u.kind); return m.st === 'W' ? (jtDrv(u.reg) ? 'W' : 'N') : m.st; }
+  function jtStText(s) { return s === 'W' ? EA.t('BEKERJA', 'WORKING') : s === 'S' ? EA.t('SIMPANAN', 'STANDBY') : s === 'B' ? EA.t('ROSAK', 'BROKEN') : s === 'N' ? EA.t('TIADA PEMANDU', 'NO DRIVER') : ''; }
+  function jtMiss(u) {
+    var m = jtM(u.reg, u.kind);
+    if (!m.st) return ['PILIH HARI INI', 'CHOOSE TODAY'];
+    if (m.st === 'B' && !m.why) return ['PILIH APA ROSAK', 'CHOOSE WHAT IS BROKEN'];
+    if ((m.st === 'S' || m.st === 'B') && m.sdrv && !m.sdo) return ['PEMANDU BUAT APA?', 'WHAT DOES THE DRIVER DO?'];
+    if (m.st !== 'W' || !jtDrv(u.reg)) return null;
+    var j = jtJob(u.reg);
+    if (EA.jt.needsBlock(u) && !j.block) return ['PILIH BLOK', 'CHOOSE THE BLOCK'];
+    if (j.wk === 'ffb' && m.ld === 'Y' && !jtLds(u.reg).length) return ['PILIH PEMUAT', 'CHOOSE THE LOADER'];
+    return null;
+  }
+  // The day of a broken machine or one with no driver: the office's run (hari 1, 2 …) carried on to this chit.
+  function jtDay(u, st) {
+    var L = u.last, d = (draft && draft.date) || EA.today(), off = 1, loc = 1;
+    if (L && L.st === st) off = L.date < d ? L.days + 1 : L.days;
+    // this phone's own chits before today, newest first, while the machine stood the same way
+    var cs = chits().filter(function (c) { return c.estate === ctx.estate && c.date < d && c.mach; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }), seen = {};
+    for (var i = 0; i < cs.length; i++) {
+      if (seen[cs[i].date]) continue; seen[cs[i].date] = 1;
+      var m = cs[i].mach[u.reg], ms = !m ? '' : m.st === 'W' ? (m.drv ? 'W' : 'N') : m.st;
+      if (ms !== st) break;
+      loc++;
+    }
+    return Math.max(off, loc);
+  }
+  function jtHarvBlock() { var h = draft.jobs.find(function (j) { return j.task === EA.lists.HARVEST && j.block; }); return h ? h.block : ''; }
+  // A tractor carrying fruit follows today's harvest lots in its block, and the fruit still lying in the block.
+  function jtLots(j) {
+    if (j.wk !== 'ffb' || !j.block) return [];
+    var all = (rbHarvLots()[j.block] || []).slice();
+    Object.keys(collectLots(j.block)).forEach(function (l) { if (all.indexOf(l) < 0) all.push(l); });
+    return sortLots(all);
+  }
+  // The job's code, block and lots follow its kind of work; a loader job only stays with fruit.
+  function jtFix(u) {
+    var j = jtJob(u.reg); if (!j) return;
+    j.task = EA.jt.code(u.kind, j.wk) || j.task;
+    if (!EA.jt.needsBlock(u)) j.block = '';
+    j.lots = jtLots(j);
+    var l = jtLdJob(u.reg);
+    if (l && j.wk !== 'ffb') { jtMen(l).forEach(function (id) { delete draft.jobOf[id]; delete draft.marks[id]; }); draft.jobs = draft.jobs.filter(function (y) { return y !== l; }); l = null; }
+    if (l) { l.block = j.block; l.lots = j.lots.slice(); }
+  }
+  function jtNewJob(u, wk, block) {
+    var j = { key: 'j' + (draft.nextJob++), task: EA.jt.code(u.kind, wk), block: EA.jt.needsBlock(u) ? block || '' : '', lots: [], mandor: '', mach: u.reg, wk: wk };
+    draft.jobs.push(j); jtFix(u); return j;
+  }
+  // A man taken off what he was on: his job, a loader's place, a stand-by machine's question.
+  function jtFree(id) {
+    delete draft.jobOf[id];
+    Object.keys(draft.mach || {}).forEach(function (g) { var m = draft.mach[g]; if (m.sdrv === id) { m.sdrv = ''; m.sdo = ''; } });
+  }
+  function jtSetDrv(u, id) {
+    var j = jtJob(u.reg); if (!j) return;
+    var old = jtDrv(u.reg);
+    if (old && old !== id) { delete draft.jobOf[old]; delete draft.marks[old]; }   // the old driver goes back to not marked
+    if (!id) return;
+    jtFree(id);                                                                    // the machine he leaves has no driver now
+    draft.marks[id] = 'H'; draft.jobOf[id] = j.key;
+  }
+  function jtSetLds(u, ids) {
+    var j = jtJob(u.reg), l = jtLdJob(u.reg);
+    jtMen(l).forEach(function (id) { if (ids.indexOf(id) < 0) { delete draft.jobOf[id]; delete draft.marks[id]; } });
+    if (!ids.length) { if (l) draft.jobs = draft.jobs.filter(function (y) { return y !== l; }); return; }
+    if (!l) { l = { key: 'j' + (draft.nextJob++), task: 'LFF', block: j.block, lots: j.lots.slice(), mandor: '', mach: u.reg, wk: 'ffb' }; draft.jobs.push(l); }
+    ids.forEach(function (id) { jtFree(id); draft.marks[id] = 'H'; draft.jobOf[id] = l.key; });
+  }
+  // The machine stops working (stand by or broken): its job goes; the loaders go back to not marked; the driver stays
+  // present until the staff says what he does today.
+  function jtStop(u) {
+    var j = jtJob(u.reg), l = jtLdJob(u.reg), drv = jtDrv(u.reg), m = jtM(u.reg, u.kind);
+    if (j) { m.wk = j.wk; m.block = j.block; }
+    jtMen(l).forEach(function (id) { delete draft.jobOf[id]; delete draft.marks[id]; });
+    draft.jobs = draft.jobs.filter(function (y) { return y !== j && y !== l; });
+    if (drv) delete draft.jobOf[drv];
+    return drv;
+  }
+  function jtSetSt(u, st) {
+    var m = jtM(u.reg, u.kind);
+    if (st === m.st) return;
+    if (st === 'W') {
+      var back = m.sdrv, last = u.last || {};
+      m.st = 'W'; m.why = ''; m.sdrv = ''; m.sdo = '';
+      var wk = EA.jt.work(u.kind, m.wk) ? m.wk : EA.jt.work(u.kind, last.work) ? last.work : EA.jt.firstWork(u.kind);
+      if (!jtJob(u.reg)) jtNewJob(u, wk, m.block || last.block || (wk === 'ffb' ? jtHarvBlock() : ''));
+      if (back && !jtMachOf(back)) jtSetDrv(u, back);
+      return;
+    }
+    var drv = m.st === 'W' ? jtStop(u) : m.sdrv;
+    m.st = st; if (st !== 'B') m.why = '';
+    if (drv !== m.sdrv) m.sdo = '';
+    m.sdrv = drv || '';
+    if (m.sdrv) draft.marks[m.sdrv] = m.sdo === 'absent' ? 'T' : 'H';
+  }
+  function jtSetSdo(u, v) {
+    var m = jtM(u.reg, u.kind); if (!m.sdrv) return;
+    m.sdo = v; draft.marks[m.sdrv] = v === 'absent' ? 'T' : 'H';
+    if (v === 'absent') delete draft.jobOf[m.sdrv];
+  }
+  // Opened from yesterday: the last chit on this phone, or the office's last machine day when that is newer; a
+  // breakdown keyed in yesterday's Kerja opens the machine as ROSAK. A machine nobody has answered for yet asks.
+  function jtBrokeIn(c) {
+    var out = {}, s = c && (EA.local.get('fh.work', []) || []).find(function (x) { return x.chit === c.chit; });
+    ((s && s.rec && s.rec.lines) || []).forEach(function (l) { if (l.machine && l.broke) out[l.machine] = l.broke; });
+    return out;
+  }
+  function jtSeed() {
+    draft.mach = draft.mach || {};
+    var us = EA.jt.units(ctx.estate); if (!us.length) return;
+    var last = lastChit(), lm = last && last.mach ? last.mach : null, taken = onOtherChit(), broke = jtBrokeIn(last);
+    us.forEach(function (u) {
+      var m = jtM(u.reg, u.kind); if (m.st) return;
+      var off = u.last && (!last || u.last.date > last.date) ? u.last : null, src = lm && lm[u.reg], s = null;
+      if (off) s = { st: off.st === 'N' ? 'W' : off.st, why: off.why, drv: off.st === 'W' ? off.drv : '', wk: off.work, block: off.block, lds: [], ld: off.loader };
+      else if (src && src.st) s = { st: src.st, why: src.why, drv: src.drv || '', wk: src.wk, block: src.block, lds: src.lds || [], ld: (src.lds || []).length ? 'Y' : 'N' };
+      var bk = broke[u.reg] || (u.broke && (!last || u.broke.date >= last.date) && !(u.last && u.last.date > u.broke.date) ? u.broke.why : '');
+      if (bk) s = Object.assign(s || {}, { st: 'B', why: bk, drv: '' });
+      if (!s || !s.st) return;
+      if (s.st !== 'W') { m.st = s.st; m.why = s.st === 'B' ? s.why || '' : ''; m.wk = s.wk || ''; m.block = s.block || ''; return; }
+      m.st = 'W'; m.ld = s.ld === 'N' ? 'N' : s.ld === 'Y' ? 'Y' : '';
+      var wk = EA.jt.work(u.kind, s.wk) ? s.wk : EA.jt.firstWork(u.kind);
+      jtNewJob(u, wk, s.block || (wk === 'ffb' ? jtHarvBlock() : ''));
+      var free = function (id) { return !!id && !!EA.lists.worker(id) && !taken[id] && !draft.jobOf[id]; };
+      if (free(s.drv)) jtSetDrv(u, s.drv);
+      var lds = (s.lds || []).filter(free);
+      if (wk === 'ffb' && lds.length) jtSetLds(u, lds);
+    });
+  }
+  // Each machine's day as the chit saves it (c.mach), and its FH_MACHDAY row.
+  function jtSnap() {
+    var out = {};
+    jtUnits().forEach(function (u) {
+      var m = jtM(u.reg, u.kind), j = jtJob(u.reg);
+      out[u.reg] = { kind: u.kind, st: m.st, why: m.why || '', sdrv: m.sdrv || '', sdo: m.sdo || '', drv: m.st === 'W' ? jtDrv(u.reg) : '',
+        wk: j ? j.wk : m.wk || '', task: j ? j.task : '', block: j ? j.block : m.block || '', lds: m.st === 'W' ? jtLds(u.reg) : [] };
+    });
+    return out;
+  }
+  function jtRow(c, g, m) {
+    var st = m.st === 'W' && !m.drv ? 'N' : m.st, on = st === 'W' || st === 'N', off = st === 'S' || st === 'B';
+    return { date: c.date, chit: c.chit, reg_no: g, kind: m.kind || '', state: st, worker_id: st === 'W' ? m.drv : off ? m.sdrv : '',
+      work: on ? m.wk : '', task_code: on ? m.task : '', block: on ? m.block : '', loader: st === 'W' && m.wk === 'ffb' ? (m.lds.length ? 'Y' : 'N') : '',
+      why: st === 'B' ? m.why : '', driver_do: off ? m.sdo : '', note: st === 'W' && m.lds.length ? 'pemuat: ' + m.lds.join(' ') : '' };
+  }
+  function jtSave(c, old, stamp) {
+    if (!c.mach) return;
+    var oldR = (old && old.machRows) || {};
+    c.machRows = {};
+    Object.keys(c.mach).forEach(function (g) {
+      var m = c.mach[g]; if (!m.st) return;
+      var row = jtRow(c, g, m), sig = JSON.stringify(row), o = oldR[g];
+      if (o && o.sig === sig) { c.machRows[g] = o; return; }
+      c.machRows[g] = { id: EA.save(TAB_MACH, ROOM, ctx.estate, row, o ? o.id : '').id, sig: sig };
+    });
+    Object.keys(oldR).forEach(function (g) {
+      if (c.machRows[g]) return;
+      var o = oldR[g], r = JSON.parse(o.sig); r.note = 'removed in correction';
+      EA.save(TAB_MACH, ROOM, ctx.estate, r, o.id, 'removed');
+    });
+  }
+  // The WhatsApp chit lists only what is not normal: no driver, broken (Handoff §2.2).
+  function jtLines(c) {
+    var L = [], us = EA.jt.units(c.estate);
+    Object.keys(c.mach || {}).forEach(function (g) {
+      var m = c.mach[g], u = us.find(function (x) { return x.reg === g; }) || { reg: g, kind: m.kind };
+      var nm = (EA.jt.KIND[u.kind] || [u.kind])[0] + ' ' + g;
+      if (m.st === 'B') L.push('• ' + nm + ': ROSAK · ' + (m.why || '?') + ' · hari ' + jtDay(u, 'B'));
+      else if (m.st === 'W' && !m.drv) L.push('• ' + nm + ': TIADA PEMANDU · hari ' + jtDay(u, 'N'));
+    });
+    return L.length ? ['*JENTERA · MACHINES*'].concat(L) : [];
+  }
+  function jtProblems() {
+    var p = [];
+    if (!jtOn()) return p;
+    jtUnits().forEach(function (u) { var x = jtMiss(u); if (x) p.push([EA.jt.title(u) + ': ' + x[0].toLowerCase(), u.reg + ': ' + x[1].toLowerCase()]); });
+    return p;
+  }
+  function jtSub(u) {
+    var s = jtState(u), m = jtM(u.reg, u.kind), j = jtJob(u.reg);
+    var dd = function (id) { return id ? person(id) + ': ' + (m.sdo === 'other' ? EA.t('kerja lain', 'other work') : m.sdo === 'absent' ? EA.t('tidak hadir', 'absent') : '?') : ''; };
+    if (!s) return EA.t('Tekan: bekerja, simpanan atau rosak', 'Tap: working, stand by or broken');
+    if (s === 'S') return 'Stand by' + (m.sdrv ? ' · ' + dd(m.sdrv) : '');
+    if (s === 'B') return (m.why ? EA.jt.whyName(m.why) + ' · ' + EA.t('hari ', 'day ') + jtDay(u, 'B') + ' · ' + EA.t('Liew dimaklumkan', 'Liew is told') : EA.t('Apa yang rosak?', 'What is broken?')) + (m.sdrv ? ' · ' + dd(m.sdrv) : '');
+    if (s === 'N') return EA.t('Jentera elok, tiada pemandu', 'Machine fit, no driver') + ' · ' + EA.t('hari ', 'day ') + jtDay(u, 'N');
+    var lds = jtLds(u.reg);
+    return person(jtDrv(u.reg)) + ' · ' + EA.jt.workName(u.kind, j.wk) + (j.block ? ' · ' + placeName(j.block) : '') +
+      (j.wk === 'ffb' ? (lds.length ? ' + ' + lds.map(person).join(', ') : m.ld === 'N' ? EA.t(' · muat sendiri', ' · loads himself') : '') : '');
+  }
+  function jtDraw() {
+    var box = $('#fh-mach'); if (!box) return;
+    if (!jtOn()) { box.innerHTML = ''; return; }
+    var us = jtUnits();
+    if (!us.length) { box.innerHTML = '<p class="jt-cat"><b>JENTERA</b></p><p class="hint" id="jt-nolist">' + EA.t('Senarai jentera belum ada di telefon ini. Ia dimuat bersama semakan ramp bila ada isyarat.', 'The machine list is not on this phone yet. It comes with the ramp check when there is signal.') + '</p>'; return; }
+    var cnt = { W: 0, S: 0, N: 0, B: 0 };
+    us.forEach(function (u) { var s = jtState(u); if (cnt[s] != null) cnt[s]++; });
+    box.innerHTML = '<p class="jt-cat"><b>JENTERA · ' + us.length + '</b><span>' + cnt.W + EA.t(' bekerja', ' working') + (cnt.S ? ' · ' + cnt.S + EA.t(' simpanan', ' stand by') : '') +
+        (cnt.N ? ' · ' + cnt.N + EA.t(' tiada pemandu', ' no driver') : '') + (cnt.B ? ' · ' + cnt.B + EA.t(' rosak', ' broken') : '') + '</span></p>' +
+      us.map(function (u) {
+        var s = jtState(u), x = jtMiss(u), j = jtJob(u.reg);
+        return '<button type="button" class="rb-jrow jt-row jt-' + (s || 'X') + '" data-jt="' + esc(u.reg) + '"><b class="rb-jc">' + esc(s === 'W' && j ? j.task : EA.jt.kindShort(u)) + '</b>' +
+          '<span class="rb-jt"><b>' + esc(EA.jt.title(u)) + '</b><small>' + esc(jtSub(u)) + '</small></span>' +
+          (x ? '<span class="rb-chip rb-r">' + esc(EA.t(x[0], x[1])) + '</span>' : '<span class="rb-chip jt-c' + s + '">' + esc(jtStText(s)) + '</span>') + '</button>';
+      }).join('') +
+      '<p class="hint">' + EA.t('Chit hanya rancang kerja UTAMA setiap jentera. Kerja lain hari itu ditambah dalam Kerja.', 'The chit plans only each machine\'s MAIN work. Other jobs that day are added in Kerja.') + '</p>';
+    box.querySelectorAll('[data-jt]').forEach(function (b) { b.onclick = function () { jtSheet(b.dataset.jt); }; });
+  }
+  // The drivers to pick from: whoever drove a machine on recent chits or in the office's last day, the people on machines
+  // today, and the rest behind + ORANG LAIN with a name search.
+  function jtDriverIds() {
+    var ids = [], add = function (id) { if (id && ids.indexOf(id) < 0 && EA.lists.worker(id)) ids.push(id); };
+    jtUnits().forEach(function (u) { add(jtDrv(u.reg)); add(jtM(u.reg).sdrv); if (u.last) add(u.last.drv); });
+    chits().filter(function (c) { return c.estate === ctx.estate && c.date >= EA.dayAgo(21); }).forEach(function (c) {
+      c.rows.forEach(function (r) { if (r.muster === 'H' && (r.machine || ['ITF', 'ETF', 'OPH', 'OPR', 'OPF'].indexOf(r.task_code) >= 0) && r.task_code !== 'LFF') add(r.worker_id); });
+    });
+    return ids;
+  }
+  function jtLoaderIds(reg) {
+    var ids = [], add = function (id) { if (id && ids.indexOf(id) < 0 && EA.lists.worker(id)) ids.push(id); };
+    jtLds(reg).forEach(add);
+    chits().filter(function (c) { return c.estate === ctx.estate && c.date >= EA.dayAgo(21); }).forEach(function (c) { c.rows.forEach(function (r) { if (r.muster === 'H' && r.task_code === 'LFF') add(r.worker_id); }); });
+    return ids;
+  }
+  var jtPend = null;
+  function jtSheet(reg) {
+    var u = jtUnits().find(function (x) { return x.reg === reg; }); if (!u) return;
+    var more = { drv: false, ld: false }, find = { drv: '', ld: '' };
+    jtPend = null;
+    var taken = onOtherChit();
+    function btn(attr, val, on, label, small, cls) {
+      return '<button type="button" class="' + (cls || '') + '" ' + attr + '="' + esc(val) + '" aria-pressed="' + !!on + '">' + label + (small ? '<small>' + esc(small) + '</small>' : '') + '</button>';
+    }
+    function who(attr, ids, on, note, kind) {
+      var all = EA.lists.workersFor(ctx.estate).filter(function (w) { return !taken[w.id]; });
+      var list = more[kind] ? ids.concat(all.map(function (w) { return w.id; }).filter(function (id) { return ids.indexOf(id) < 0; })) : ids;
+      var q = String(find[kind] || '').trim().toLowerCase();
+      return (more[kind] && list.length > 12 ? '<input class="text-input rb-find" data-jtfind="' + kind + '" placeholder="' + EA.t('Cari nama', 'Search a name') + '" autocomplete="off" value="' + esc(find[kind]) + '">' : '') +
+        list.filter(function (id) { return !q || on(id) || person(id).toLowerCase().indexOf(q) >= 0; }).map(function (id) {
+          var w = EA.lists.worker(id) || { name: id };
+          return '<button type="button" class="rb-who" ' + attr + '="' + esc(id) + '" aria-pressed="' + !!on(id) + '"><i>' + (on(id) ? '✓' : '') + '</i><span><b>' + esc(w.name) + '</b><small>' + esc(note(id)) + '</small></span></button>';
+        }).join('') +
+        (!more[kind] ? '<button type="button" class="rb-mini" data-jtmore="' + kind + '">+ ORANG LAIN<span class="rb-sub">Other people</span></button>' : '');
+    }
+    function whereNow(id) {
+      var g = jtMachOf(id); if (g && g !== reg) return EA.t('kini memandu ', 'now drives ') + g;
+      var j = job(draft.jobOf[id]); if (j && draft.marks[id] === 'H') return EA.t('kini ', 'now ') + j.task + (j.mach && j.mach !== reg ? ' ' + j.mach : '');
+      var mk = draft.marks[id]; if (mk && mk !== 'H') return mk + ' · ' + EA.t('tidak hadir', 'not present');
+      return id;
+    }
+    function body() {
+      var m = jtM(u.reg, u.kind), s = jtState(u), j = jtJob(u.reg), drv = jtDrv(u.reg), x = jtMiss(u), n = 1;
+      var h = '<h2 id="sheet-title"><span class="bm">' + esc(EA.jt.title(u)) + '</span><span class="en">' + esc(u.model || '') + '</span></h2>';
+      h += '<p class="rb-st">' + (n++) + ' · ' + EA.t('Hari ini', 'Today') + '</p><div class="jt-opts">' +
+        btn('data-jst', 'W', m.st === 'W', EA.t('BEKERJA', 'WORKING')) + btn('data-jst', 'S', m.st === 'S', EA.t('SIMPANAN', 'STANDBY'), 'stand by', 'jt-gy') + btn('data-jst', 'B', m.st === 'B', EA.t('ROSAK', 'BROKEN'), '', 'jt-bad') + '</div>';
+      if (m.st === 'W') {
+        h += '<p class="rb-st">' + (n++) + ' · ' + EA.t('Pemandu', 'Driver') + '</p>';
+        if (jtPend) h += '<div class="jt-ask" id="jt-ask"><b>' + esc(person(jtPend)) + EA.t(' kini memandu ', ' now drives ') + esc(jtMachOf(jtPend)) + '.</b> ' + EA.t('Pindah ke jentera ini? ', 'Move him to this machine? ') + esc(jtMachOf(jtPend)) + EA.t(' akan jadi TIADA PEMANDU.', ' will become NO DRIVER.') +
+          '<div class="jt-opts two"><button type="button" id="jt-move">' + EA.t('YA, PINDAH', 'YES, MOVE') + '</button><button type="button" class="jt-gy" id="jt-nomove">' + EA.t('BATAL', 'CANCEL') + '</button></div></div>';
+        h += '<button type="button" class="rb-who" data-jtdrv="" aria-pressed="' + !drv + '"><i>' + (!drv ? '✓' : '') + '</i><span><b>' + EA.t('Tiada pemandu', 'No driver') + '</b><small>' + EA.t('jentera elok, tiada orang · hari ke-3 naik kepada Pengurus', 'machine fit, nobody · on day 3 it goes to the Pengurus') + '</small></span></button>' +
+          who('data-jtdrv', jtDriverIds(), function (id) { return id === drv; }, whereNow, 'drv');
+        if (drv) {
+          h += '<p class="rb-st">' + (n++) + ' · ' + EA.t('Kerja utama', 'Main work') + '</p><div class="jt-opts two">' +
+            EA.jt.WORK[u.kind].map(function (w) { return btn('data-jtwk', w[0], j.wk === w[0], esc(EA.t(w[2], w[3])), w[1]); }).join('') + '</div>';
+          if (EA.jt.needsBlock(u)) {
+            h += '<p class="rb-st">' + (n++) + ' · ' + EA.t('Di mana', 'Where') + '</p><div class="jt-opts">' +
+              EA.lists.blocksFor(ctx.estate).map(function (b) { return btn('data-jtblk', b.block, j.block === b.block, esc(b.piece ? (b.name || b.block) : 'Blk ' + b.block)); }).join('') + '</div>' +
+              (j.wk === 'ffb' ? '<p class="hint">' + EA.t('Petak ikut Menuai hari ini dan buah yang masih di blok.', 'Lots follow today\'s harvest and the fruit still in the block.') + (j.lots.length ? ' ' + j.lots.length + EA.t(' petak.', ' lots.') : '') + '</p>' : '') +
+              '<p class="hint">' + EA.t('ID jalan menyusul bila senarai jalan siap.', 'The road ID follows when the road list is built.') + '</p>';
+          }
+          if (j.wk === 'ffb') {
+            var lds = jtLds(u.reg);
+            h += '<p class="rb-st">' + (n++) + ' · ' + EA.t('Pemuat', 'Loader') + '</p>' +
+              '<button type="button" class="rb-who" data-jtld="" aria-pressed="' + (m.ld === 'N' && !lds.length) + '"><i>' + (m.ld === 'N' && !lds.length ? '✓' : '') + '</i><span><b>' + EA.t('Tiada · muat sendiri', 'None · loads himself') + '</b><small>' + EA.t('pemandu buat kedua-dua', 'the driver does both') + '</small></span></button>' +
+              '<p class="hint"><b>' + EA.t('Ada pemuat · boleh pilih lebih seorang', 'With a loader · more than one allowed') + '</b></p>' +
+              who('data-jtld', jtLoaderIds(u.reg), function (id) { return lds.indexOf(id) >= 0; }, function (id) { return lds.indexOf(id) >= 0 ? 'LFF' : whereNow(id); }, 'ld');
+          }
+        } else h += '<p class="jt-tell a">' + EA.t('Jentera elok, tiada pemandu. Kiraan hari bermula; hari ke-3 naik kepada Pengurus.', 'Machine fit, no driver. The day count starts; on day 3 it goes to the Pengurus.') + '</p>';
+      }
+      if (m.st === 'B') {
+        h += '<p class="rb-st">' + (n++) + ' · ' + EA.t('Apa yang rosak', 'What is broken') + '</p><div class="jt-opts">' + EA.jt.WHY.map(function (w) { return btn('data-jtwhy', w[0], m.why === w[0], esc(EA.t(w[0], w[1])), '', 'jt-bad'); }).join('') + '</div>' +
+          '<p class="jt-tell">' + EA.t('Liew dan Pengurus nampak pagi ini juga. Kiraan hari bermula. Lebih 2 hari: Pengurus beri arahan. 4 hari: Tuan.', 'Liew and the Pengurus see it this morning. The day count starts. Past 2 days: the Pengurus gives a direction. 4 days: the Owner.') + '</p>';
+      }
+      if ((m.st === 'S' || m.st === 'B') && m.sdrv) h += '<p class="rb-st">' + (n++) + ' · ' + esc(person(m.sdrv)) + EA.t(' buat apa hari ini', ' does what today') + '</p><div class="jt-opts two">' +
+        btn('data-jtsdo', 'other', m.sdo === 'other', EA.t('Kerja lain', 'Other work'), EA.t('pilih kerjanya dalam chit', 'pick his job on the chit')) + btn('data-jtsdo', 'absent', m.sdo === 'absent', EA.t('Tidak hadir', 'Absent'), '', 'jt-gy') + '</div>';
+      if (m.st === 'S') h += '<p class="hint">' + EA.t('Stand by bukan masalah: tiada amaran. Hari stand by dikira dalam buku jentera.', 'Stand by is not a problem: no alert. Stand-by days are counted in the machine\'s book.') + '</p>';
+      h += '<div class="actions"><button class="btn btn-ok' + (x ? ' rb-notyet' : '') + '" type="button" id="jt-ok"' + (x ? ' disabled' : '') + '>' + (x ? rbLbl(x[0], x[1]) : rbLbl('SIMPAN', 'SAVE')) + '</button></div>';
+      return h;
+    }
+    function draw(sh) {
+      sh.innerHTML = body();
+      var redo = function () { keepDraft(); draw(sh); };
+      sh.querySelectorAll('[data-jst]').forEach(function (b) { b.onclick = function () { jtPend = null; jtSetSt(u, b.dataset.jst); redo(); }; });
+      sh.querySelectorAll('[data-jtdrv]').forEach(function (b) { b.onclick = function () {
+        var id = b.dataset.jtdrv, on = jtMachOf(id);
+        if (id && on && on !== reg) { jtPend = id; redo(); var a = sh.querySelector('#jt-ask'); if (a) a.scrollIntoView({ block: 'center' }); return; }
+        jtPend = null; jtSetDrv(u, id === jtDrv(reg) ? '' : id); redo();
+      }; });
+      var mv = sh.querySelector('#jt-move'); if (mv) mv.onclick = function () { var id = jtPend; jtPend = null; jtSetDrv(u, id); redo(); };
+      var nm = sh.querySelector('#jt-nomove'); if (nm) nm.onclick = function () { jtPend = null; redo(); };
+      sh.querySelectorAll('[data-jtwk]').forEach(function (b) { b.onclick = function () {
+        var j = jtJob(reg); j.wk = b.dataset.jtwk; if (j.wk === 'ffb' && !j.block) j.block = jtHarvBlock(); jtFix(u); redo(); }; });
+      sh.querySelectorAll('[data-jtblk]').forEach(function (b) { b.onclick = function () { var j = jtJob(reg); j.block = b.dataset.jtblk; jtFix(u); redo(); }; });
+      sh.querySelectorAll('[data-jtld]').forEach(function (b) { b.onclick = function () {
+        var id = b.dataset.jtld, m = jtM(reg), now = jtLds(reg);
+        if (!id) { m.ld = 'N'; jtSetLds(u, []); redo(); return; }
+        m.ld = 'Y'; jtSetLds(u, now.indexOf(id) >= 0 ? now.filter(function (x) { return x !== id; }) : now.concat([id])); redo();
+      }; });
+      sh.querySelectorAll('[data-jtwhy]').forEach(function (b) { b.onclick = function () { jtM(reg).why = b.dataset.jtwhy; redo(); }; });
+      sh.querySelectorAll('[data-jtsdo]').forEach(function (b) { b.onclick = function () { jtSetSdo(u, b.dataset.jtsdo); redo(); }; });
+      sh.querySelectorAll('[data-jtmore]').forEach(function (b) { b.onclick = function () { more[b.dataset.jtmore] = true; redo(); }; });
+      sh.querySelectorAll('[data-jtfind]').forEach(function (inp) { inp.oninput = function () {
+        var k = inp.dataset.jtfind, q = inp.value.trim().toLowerCase(); find[k] = inp.value;
+        sh.querySelectorAll(k === 'drv' ? '[data-jtdrv]' : '[data-jtld]').forEach(function (x) { if (!x.dataset.jtdrv && !x.dataset.jtld) return; x.hidden = !!q && x.getAttribute('aria-pressed') !== 'true' && x.innerText.toLowerCase().indexOf(q) < 0; });
+      }; });
+      var ok = sh.querySelector('#jt-ok'); if (ok) ok.onclick = function () { if (jtMiss(u)) return; jtPend = null; keepDraft(); ui().closeSheet(); drawAll(); };
+    }
+    ui().openSheet('<div id="jt-sh"></div>', function (s) { draw(s.querySelector('#jt-sh')); });
   }
 
   // ---------- v1.94 Membaja in the new look (Brief_Membaja_Rupa_Baru, signed by Yu Chen 24 Nov 2026) ----------
@@ -1611,6 +1967,9 @@
     var j0 = key ? job(key) : null;
     var pick = j0 ? { task: j0.task, block: j0.block, lots: j0.lots.slice(), mandor: j0.mandor, ask: j0.ask || '', repeat: Object.assign({}, j0.repeat || {}) } : { task: '', block: '', lots: [], mandor: '', ask: '', repeat: {} };
     var hasMain = !!EA.lists.mainJobs[ctx.estate];
+    // v1.113 Jentera: the tractor, loader, lorry and operator jobs are keyed on the machine lines, not here
+    var jtHide = function (c) { return !(jtOn() && EA.jt.TASKS.indexOf(c) >= 0 && !(j0 && j0.task === c)); };
+    var qJobs = EA.lists.quickJobsFor(ctx.estate).filter(jtHide), mJobs = EA.lists.moreJobsFor(ctx.estate).filter(jtHide);
     // 1.102 (Brief_Tambah_Kerja_Rupa_Baru, new look only): one place to pick the job, blocks as buttons, the men on
     // the same screen, the tractor and its loader as one button, and SIMPAN says what is still missing.
     var rb = rbOn();
@@ -1620,12 +1979,12 @@
       '<h2 id="sheet-title"><span class="bm">' + (key ? 'Ubah kerja' : 'Tambah kerja') + '</span><span class="en">' + (key ? 'Change job' : 'Add a job') + '</span></h2>' +
       (rb ? '<p class="rb-st"><span class="inline"><span class="bm">1 · Kerja apa?</span> · <span class="en">Which job</span></span></p><div id="jb-rbjob" hidden></div>' : '') +
       '<div class="field" id="jb-quickbox"><span class="inline"><span class="bm">' + (hasMain ? 'Kerja harian' : 'Kerja biasa') + '</span> · <span class="en">' + (hasMain ? 'Every day' : 'Usual jobs') + '</span></span><div class="picks jb-quick" id="jb-quick">' +
-        EA.lists.quickJobsFor(ctx.estate).map(function (c) { var t = task(c); return '<button type="button" class="pick" data-quick="' + c + '" aria-pressed="' + (c === pick.task) + '"><b>' + c + '</b><small>' + esc(EA.t(t.bm, t.en)) + '</small></button>'; }).join('') + '</div>' +
+        qJobs.map(function (c) { var t = task(c); return '<button type="button" class="pick" data-quick="' + c + '" aria-pressed="' + (c === pick.task) + '"><b>' + c + '</b><small>' + esc(EA.t(t.bm, t.en)) + '</small></button>'; }).join('') + '</div>' +
         // v1.36: the other main jobs (rounds, machines, lorry, repairs), folded so the shortcuts stay short.
-        (EA.lists.moreJobsFor(ctx.estate).length ? '<details class="jb-more" id="jb-more"' + (EA.lists.moreJobsFor(ctx.estate).indexOf(pick.task) >= 0 || EA.lists.OP_JOBS.indexOf(pick.task) >= 0 || (pick.task && !EA.lists.isMainJob(ctx.estate, pick.task)) ? ' open' : '') + '><summary><span class="bm">Kerja pusingan & lain · ' + EA.lists.moreJobsFor(ctx.estate).length + '</span> <span class="en">Round & other main jobs</span>' +
+        (mJobs.length ? '<details class="jb-more" id="jb-more"' + (mJobs.indexOf(pick.task) >= 0 || EA.lists.OP_JOBS.indexOf(pick.task) >= 0 || (pick.task && !EA.lists.isMainJob(ctx.estate, pick.task)) ? ' open' : '') + '><summary><span class="bm">Kerja pusingan & lain · ' + mJobs.length + '</span> <span class="en">Round & other main jobs</span>' +
           // v1.43 (27 Oct): the names show on the folded button, so Membaja is found without opening it.
-          '<small class="jb-more-names">' + esc(EA.lists.moreJobsFor(ctx.estate).map(function (c) { var t = c === 'OP' ? { bm: 'Operator jentera', en: 'Machine operator' } : task(c); return EA.t(t.bm, t.en); }).join(', ')) + '</small></summary><div class="picks jb-quick jb-small">' +
-          EA.lists.moreJobsFor(ctx.estate).map(function (c) { var t = c === 'OP' ? { bm: 'Operator jentera', en: 'Machine operator' } : task(c); return '<button type="button" class="pick" data-quick="' + c + '" aria-pressed="' + (c === pick.task || (c === 'OP' && EA.lists.OP_JOBS.indexOf(pick.task) >= 0)) + '"><b>' + c + '</b><small>' + esc(EA.t(t.bm, t.en)) + '</small></button>'; }).join('') + '</div></details>' : '') + '</div>' +
+          '<small class="jb-more-names">' + esc(mJobs.map(function (c) { var t = c === 'OP' ? { bm: 'Operator jentera', en: 'Machine operator' } : task(c); return EA.t(t.bm, t.en); }).join(', ')) + '</small></summary><div class="picks jb-quick jb-small">' +
+          mJobs.map(function (c) { var t = c === 'OP' ? { bm: 'Operator jentera', en: 'Machine operator' } : task(c); return '<button type="button" class="pick" data-quick="' + c + '" aria-pressed="' + (c === pick.task || (c === 'OP' && EA.lists.OP_JOBS.indexOf(pick.task) >= 0)) + '"><b>' + c + '</b><small>' + esc(EA.t(t.bm, t.en)) + '</small></button>'; }).join('') + '</div></details>' : '') + '</div>' +
       (rb ? '<button type="button" class="rb-addo" id="jb-otherbtn">' + (hasMain ? '+ KERJA LAIN<span class="rb-sub">tiada di atas · perlu lulus Pengurus · Other work, needs approval</span>' : '+ SEMUA KERJA<span class="rb-sub">All job codes</span>') + '</button><div id="jb-otherlist" hidden></div>' : '') +
       '<div class="field' + (hasMain ? ' jb-other' : '') + '" id="jb-taskbox"><label for="jb-task"><span class="bm">' + (hasMain ? '+ Kerja lain · minta lulus' : 'Kerja (semua kod)') + '</span><span class="en">' + (hasMain ? 'Other work · needs the Assistant Manager\'s approval' : 'Job code (all codes)') + '</span></label><select id="jb-task" class="text-input">' + taskOptions(pick.task) + '</select></div>' +
       // v1.36: other work needs a reason; Samsir answers LULUS / TOLAK. The job goes on the chit at once.
@@ -2221,6 +2580,7 @@
   function problems() {
     var p = [], rows = draftRows();
     if (!draft.jobs.length) p.push(['Tiada kerja lagi.', 'No jobs yet.']);
+    jtProblems().forEach(function (x) { p.push(x); });   // v1.113 Jentera: a machine not complete stops the chit
     // 1.105 (new look): the harvest needs a lot, or Kerja has no lot to pick and the tractor nothing to answer for
     if (rbOn()) draft.jobs.forEach(function (j) { if (j.task === EA.lists.HARVEST && !j.lots.length) p.push(['Menuai' + (j.block ? ' ' + placeName(j.block) : '') + ': pilih sekurang-kurangnya satu petak.', 'Harvesting: choose at least one lot.']); });
     if (!rows.length) p.push(['Tiada orang ditanda.', 'Nobody is marked.']);
@@ -2239,7 +2599,7 @@
   }
   function emptyJobs() {
     var rows = draftRows();
-    return draft.jobs.filter(function (j) { return !rows.some(function (r) { return r.muster === 'H' && jobFor(r.worker_id) === j; }); });
+    return draft.jobs.filter(function (j) { return !j.mach && !rows.some(function (r) { return r.muster === 'H' && jobFor(r.worker_id) === j; }); });
   }
 
   function check() {
@@ -2417,6 +2777,7 @@
              rain_mm: draft.rain_mm, rain_time: draft.rain_time, checker: checker, confirmedAt: confirmedAt,
              backlog: getBacklog(ctx.estate), alerts: chitAlerts(),
              keyedBy: ctx.user.code, keyedName: ctx.user.name, rev: 1 };
+    if (jtOn() || draft.mach) c.mach = jtSnap();   // v1.113 Jentera: each machine's day, as saved
     // v1.40: a planned day confirmed on return: no backlog or alerts of today; it keeps its plan and what changed.
     if (isConfirm()) {
       var p = plans().find(function (x) { return x.plan === draft.fromPlan; }) || { rows: [], at: '' };
@@ -2429,7 +2790,7 @@
   // v1.40: the plan being keyed, as it will be saved.
   function planObj(id, at) {
     return { plan: id, date: draft.date, estate: ctx.estate, rows: draftRows(), jobs: JSON.parse(JSON.stringify(draft.jobs)), at: at,
-             keyedBy: ctx.user.code, keyedName: ctx.user.name, reason: draft.reason || '' };
+             keyedBy: ctx.user.code, keyedName: ctx.user.name, reason: draft.reason || '', mach: draft.mach ? JSON.parse(JSON.stringify(draft.mach)) : undefined };
   }
   function planDetail(p) {
     var s = summary(p.rows), parts = [];
@@ -2451,14 +2812,14 @@
       p.rows.forEach(function (r) {
         var o = oldBy[r.worker_id];
         delete oldBy[r.worker_id];
-        if (o && o.muster === r.muster && o.task_code === r.task_code && o.block === r.block && o.lots === r.lots && o.mandor === r.mandor) { r.id = o.id; return; }
+        if (o && o.muster === r.muster && o.task_code === r.task_code && o.block === r.block && o.lots === r.lots && o.mandor === r.mandor && (o.machine || '') === (r.machine || '')) { r.id = o.id; return; }
         r.id = EA.save(TAB_PLAN, ROOM, ctx.estate, { date: p.date, chit: p.plan, block: r.block, lots: r.lots, mandor: r.mandor, worker_id: r.worker_id,
-          task_code: r.task_code, muster: r.muster, confirmed_by: ctx.user.code, confirmed_at: at, note: '' }, o ? o.id : '').id;
+          task_code: r.task_code, muster: r.muster, confirmed_by: ctx.user.code, confirmed_at: at, note: '', machine: r.machine || '' }, o ? o.id : '').id;
       });
       Object.keys(oldBy).forEach(function (w) {
         var o = oldBy[w];
         EA.save(TAB_PLAN, ROOM, ctx.estate, { date: p.date, chit: p.plan, block: o.block, lots: o.lots, mandor: o.mandor, worker_id: o.worker_id,
-          task_code: o.task_code, muster: o.muster, confirmed_by: ctx.user.code, confirmed_at: at, note: 'removed in change' }, o.id, 'removed');
+          task_code: o.task_code, muster: o.muster, confirmed_by: ctx.user.code, confirmed_at: at, note: 'removed in change', machine: o.machine || '' }, o.id, 'removed');
       });
       if (isSunday(p.date)) {
         p.detail = planDetail(p);
@@ -2521,17 +2882,17 @@
       if (old) old.rows.forEach(function (r) { if (r.status !== 'removed') oldBy[r.worker_id] = r; });
       c.rows.forEach(function (r) {
         var o = oldBy[r.worker_id];
-        if (o && o.muster === r.muster && o.task_code === r.task_code && o.block === r.block && o.lots === r.lots && o.mandor === r.mandor) {
+        if (o && o.muster === r.muster && o.task_code === r.task_code && o.block === r.block && o.lots === r.lots && o.mandor === r.mandor && (o.machine || '') === (r.machine || '')) {
           r.id = o.id; delete oldBy[r.worker_id]; return;           // unchanged: the old row still stands
         }
         r.id = EA.save(TAB, ROOM, ctx.estate, { date: c.date, chit: c.chit, block: r.block, lots: r.lots, mandor: r.mandor, worker_id: r.worker_id,
-          task_code: r.task_code, muster: r.muster, confirmed_by: c.checker, confirmed_at: stamp, note: '' }, o ? o.id : '').id;
+          task_code: r.task_code, muster: r.muster, confirmed_by: c.checker, confirmed_at: stamp, note: '', machine: r.machine || '' }, o ? o.id : '').id;
         delete oldBy[r.worker_id];
       });
       Object.keys(oldBy).forEach(function (w) {                       // taken off in a correction: a 'removed' row
         var o = oldBy[w];
         EA.save(TAB, ROOM, ctx.estate, { date: c.date, chit: c.chit, block: o.block, lots: o.lots, mandor: o.mandor, worker_id: o.worker_id,
-          task_code: o.task_code, muster: o.muster, confirmed_by: c.checker, confirmed_at: stamp, note: 'removed in correction' }, o.id, 'removed');
+          task_code: o.task_code, muster: o.muster, confirmed_by: c.checker, confirmed_at: stamp, note: 'removed in correction', machine: o.machine || '' }, o.id, 'removed');
       });
       var oldAl = {};
       if (old) (old.alerts || []).forEach(function (a) { if (a.id) oldAl[a.key] = a; });
@@ -2596,6 +2957,7 @@
         EA.save(TAB_ALERT, ROOM, ctx.estate, { date: c.date, chit: c.chit, kind: 'check', block: '', lot: '', detail: k.bm, staff_note: EA.t('Ya, betul (disimpan juga)', 'Yes, right (saved anyway)'), direction: '', direction_by: '', ref: k.ref || '' });
       });
       manSave(c, old);   // v1.94 Membaja: the bags to take from the store, and a change asked of the Owner
+      jtSave(c, old, stamp);   // v1.113 Jentera: one machine-day row per machine (FH_MACHDAY)
       c.checks = (draft.checks || []).map(function (k) { return k.key; }).concat(old && old.checks ? old.checks : []);
       var s = summary(c.rows);
       c.chitRowId = EA.save(TAB_CHIT, ROOM, ctx.estate, { date: c.date, chit: c.chit, rain_mm: c.rain_mm, rain_time: c.rain_time,
@@ -2732,7 +3094,7 @@
     backlogLines(c.backlog).forEach(function (x) { L.push(x); });
     fieldLines(c.estate, c.backlog).forEach(function (x) { L.push(/^⚠/.test(x) ? '*' + x + '*' : x); });   // v1.54: the day-after-harvest rule
     carryLines(c).forEach(function (x) { L.push(x); });   // v1.95: lots left open by the last day (Brief_Tuai_Kutip_Rupa_Baru)
-    machLines(c.backlog).forEach(function (x) { L.push(x); });   // v1.55: the Jentera block, after the fruit
+    (c.mach ? jtLines(c) : machLines(c.backlog)).forEach(function (x) { L.push(x); });   // v1.55: the Jentera block, after the fruit (v1.113: by machine, only what is not normal)
     // v1.51.4 (Yu Chen, 6 Nov): mill grading leaves the WhatsApp chit. The money on that ticket is already gone
     // and nothing done that morning gets it back, so it is not a thing to settle today — it belongs to the
     // Saturday meeting, beside the month's grading trend. The alert itself is untouched: the staff still sees it
@@ -2917,14 +3279,15 @@
         d.alertNotes = {}; (c.alerts || []).forEach(function (a) { d.alertNotes[a.key] = a.note; });
         d.replacing = c.chit; d.rain_mm = c.rain_mm; d.rain_time = c.rain_time; d.checker = c.checker;
         d.jobs = JSON.parse(JSON.stringify(c.jobs || []));
+        if (c.mach) d.mach = JSON.parse(JSON.stringify(c.mach));   // v1.113 Jentera
         // Next job number after the highest used (a job removed earlier leaves a gap; never reuse a number).
         d.nextJob = d.jobs.reduce(function (m, j) { return Math.max(m, Number(String(j.key).replace(/\D/g, '')) || 0); }, 0) + 1;
         c.rows.forEach(function (r) {
           if (r.status === 'removed') return;
           d.marks[r.worker_id] = r.muster;
           if (r.muster !== 'H') return;
-          var j = d.jobs.find(function (x) { return x.task === r.task_code && x.block === r.block && x.lots.join(' ') === r.lots; });
-          if (!j) { j = { key: 'j' + (d.nextJob++), task: r.task_code, block: r.block, lots: r.lots ? r.lots.split(' ') : [], mandor: r.mandor }; d.jobs.push(j); }
+          var j = rowJob(d.jobs, r);
+          if (!j) { j = { key: 'j' + (d.nextJob++), task: r.task_code, block: r.block, lots: r.lots ? r.lots.split(' ') : [], mandor: r.mandor }; if (r.machine) j.mach = r.machine; d.jobs.push(j); }
           d.jobOf[r.worker_id] = j.key;
         });
         return d;

@@ -25,7 +25,7 @@ var FILES = [
   'lists/tasks.js',
   'lists/lots.js', 'lists/lot-shapes.js',
   'lists/targets.js',
-  'rooms/field/muster.js',
+  'rooms/field/jentera.js', 'rooms/field/muster.js',
   'rooms/field/work.js', 'rooms/field/dayclose.js',
   'rooms/field/harvest.js', 'rooms/field/collect.js', 'rooms/field/ticket.js',
   'rooms/field/history.js', 'rooms/field/program.js', 'rooms/field/people.js',

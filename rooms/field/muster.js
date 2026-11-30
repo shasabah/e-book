@@ -1646,7 +1646,7 @@
     jtPend = null;
     var taken = onOtherChit();
     function btn(attr, val, on, label, small, cls) {
-      return '<button type="button" class="' + (cls || '') + '" ' + attr + '="' + esc(val) + '" aria-pressed="' + !!on + '">' + label + (small ? '<small>' + esc(small) + '</small>' : '') + '</button>';
+      return '<button type="button" class="' + (cls || '') + '" ' + attr + '="' + esc(val) + '" aria-pressed="' + !!on + '">' + label + (small ? '<span class="jt-s">' + esc(small) + '</span>' : '') + '</button>';
     }
     function who(attr, ids, on, note, kind) {
       var all = EA.lists.workersFor(ctx.estate).filter(function (w) { return !taken[w.id]; });
@@ -1661,7 +1661,7 @@
     }
     function whereNow(id) {
       var g = jtMachOf(id); if (g && g !== reg) return EA.t('kini memandu ', 'now drives ') + g;
-      var j = job(draft.jobOf[id]); if (j && draft.marks[id] === 'H') return EA.t('kini ', 'now ') + j.task + (j.mach && j.mach !== reg ? ' ' + j.mach : '');
+      var j = job(draft.jobOf[id]); if (j && draft.marks[id] === 'H' && j.mach !== reg) return EA.t('kini ', 'now ') + j.task + (j.mach ? ' ' + j.mach : '');
       var mk = draft.marks[id]; if (mk && mk !== 'H') return mk + ' · ' + EA.t('tidak hadir', 'not present');
       return id;
     }
@@ -1711,9 +1711,9 @@
       sh.querySelectorAll('[data-jtdrv]').forEach(function (b) { b.onclick = function () {
         var id = b.dataset.jtdrv, on = jtMachOf(id);
         if (id && on && on !== reg) { jtPend = id; redo(); var a = sh.querySelector('#jt-ask'); if (a) a.scrollIntoView({ block: 'center' }); return; }
-        jtPend = null; jtSetDrv(u, id === jtDrv(reg) ? '' : id); redo();
+        jtPend = null; jtSetDrv(u, id === jtDrv(reg) ? '' : id); more.drv = false; find.drv = ''; redo();
       }; });
-      var mv = sh.querySelector('#jt-move'); if (mv) mv.onclick = function () { var id = jtPend; jtPend = null; jtSetDrv(u, id); redo(); };
+      var mv = sh.querySelector('#jt-move'); if (mv) mv.onclick = function () { var id = jtPend; jtPend = null; jtSetDrv(u, id); more.drv = false; find.drv = ''; redo(); };
       var nm = sh.querySelector('#jt-nomove'); if (nm) nm.onclick = function () { jtPend = null; redo(); };
       sh.querySelectorAll('[data-jtwk]').forEach(function (b) { b.onclick = function () {
         var j = jtJob(reg); j.wk = b.dataset.jtwk; if (j.wk === 'ffb' && !j.block) j.block = jtHarvBlock(); jtFix(u); redo(); }; });

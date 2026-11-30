@@ -2018,7 +2018,7 @@
                       status: st.done === 'Y' ? 'done' : st.done === 'N' ? 'not_done' : '', reason: st.reason || '',
                       flags: t.flags.map(function (f) { return f.text; }).join('; '), progress: isHa(j) ? progText(j) : rbProg(j),
                       bags: t.bags != null ? String(t.bags) : '', target: t.target ? String(t.target.total) + ' ' + (t.tunit || t.target.unit) : '',
-                      dose: j.task === 'MAN' && String((draft.dose || {})[j.key] || '') !== '' ? String(num(draft.dose[j.key])) : '', hours: isOp(j) ? String(t.hours) : '' });
+                      dose: j.task === 'MAN' && String((draft.dose || {})[j.key] || '') !== '' ? String(num(draft.dose[j.key])) : '', hours: isOp(j) ? String(t.hours) : '', machine: j.mach || '' });
     });
     return { chit: chit.chit, date: chit.date, estate: chit.estate, label: label, at: at, checker: checker,
              lines: lines, jobs: jobLines, keyedName: ctx.user.name };

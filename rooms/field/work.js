@@ -837,7 +837,7 @@
   function rbTileLabel(c, col) {
     var W = col ? RB_CWHY : RB_WHY, w = W.find(function (x) { return x[0] === c.why; });
     var why = w ? (c.why === 'lain' && c.note ? c.note : EA.t(w[1], w[2])).toLowerCase() : EA.t('sebab?', 'why?');
-    return c.v === 'Y' ? EA.t('HABIS ✓', 'DONE ✓') : c.v === 'N' ? EA.t('BELUM', 'NOT YET') + ' · ' + why : c.v === 'X' ? EA.t('TIDAK PERGI', 'NOT GONE TO') + ' · ' + why : EA.t('belum dijawab', 'not answered');
+    return c.v === 'Y' ? EA.t('HABIS ✓', 'DONE ✓') : c.v === 'N' ? EA.t('BELUM', 'NOT YET') + ' · ' + why + (col && num(c.got) > 0 ? ' · ' + num(c.got) + EA.t(' ke ramp', ' to ramp') : '') : c.v === 'X' ? EA.t('TIDAK PERGI', 'NOT GONE TO') + ' · ' + why : EA.t('belum dijawab', 'not answered');
   }
   function rbTiles(kind, j, lots, st, sub) {
     var any = lots.some(function (l) { return (st[l] || {}).v; });
@@ -850,23 +850,34 @@
   function rbLotSheet(kind, j, l) {
     var col = kind === 'c', st = col ? rbCl(j) : rbHl(j), c = st[l] = st[l] || {}, W = col ? RB_CWHY : RB_WHY;
     function keep() { if (col) { rbColLines(j); rbColSync(j); } else rbSync(j); keepDraft(); rbRedraw(); }
-    var opts = [['Y', 'HABIS', 'DONE'], ['N', 'BELUM', 'NOT YET']].concat(col ? [['X', 'TIDAK PERGI', 'NOT GONE TO']] : []);
+    var opts = [['Y', 'HABIS', 'DONE'], ['N', 'BELUM', 'NOT YET']].concat(col ? [['X', 'TIDAK PERGI', 'NOT GONE TO']] : []), part = col && c.v === 'N';
+    function gotOk() { var tot = part ? rbLotBunches(l) : 0; return !(part && tot > 0 && num(c.got) >= tot); }   // all of it went: that is HABIS
     ui().openSheet('<h2 id="sheet-title">' + EA.t('Petak ', 'Lot ') + esc(l) + '</h2><p class="hint">' + (col ? rbLotBunches(l) + EA.t(' tandan di blok sebelum kutip', ' bunches in the block before collection') : EA.t('Petak habis dituai?', 'Is the lot harvested out?')) + '</p>' +
       '<div class="rb-sopts">' + opts.map(function (o) { return '<button type="button" data-sv="' + o[0] + '" aria-pressed="' + (c.v === o[0]) + '">' + EA.t(o[1], o[2]) + '</button>'; }).join('') + '</div>' +
+      // 1.117 (YC Lee, 1 Dec 2026 5:19 pm: Ferezelly "cannot choose ... uncompleted lot. so either all the ffb go to ramp or
+      // stay in the block"; 5:44 pm "ok" to build it in the new look): a lot not finished may still have sent part of its
+      // fruit. Asked before the reason, so the reason still closes the sheet: that part goes to the ramp, the rest stays in
+      // the block and comes back on tomorrow's chit.
+      (part ? '<p class="hint" style="margin-top:12px"><b>' + EA.t('Berapa tandan sudah ke ramp?', 'How many bunches reached the ramp?') + '</b> ' + EA.t('Kosong jika tiada. Baki kekal di blok, keluar dalam chit esok.', 'Leave empty if none. The rest stays in the block, on tomorrow\'s chit.') + '</p>' +
+        '<div class="rb-box">' + ui().stepper('<input inputmode="numeric" id="ls-got" value="' + esc(c.got || '') + '" aria-label="' + EA.t('Tandan ke ramp', 'Bunches to the ramp') + '">', 1) + ' ' + EA.t('daripada ', 'of ') + rbLotBunches(l) + EA.t(' tandan', ' bunches') + '</div>' +
+        '<p class="hint rb-err" id="ls-gerr" hidden></p>' : '') +
       (c.v === 'N' || c.v === 'X' ? '<p class="hint"><b>' + EA.t('Sebab?', 'Why?') + '</b></p><div class="rb-why">' + W.map(function (x) { return '<button type="button" data-sw="' + x[0] + '" aria-pressed="' + (c.why === x[0]) + '">' + esc(EA.t(x[1], x[2])) + '</button>'; }).join('') + '</div>' +
         (c.why === 'lain' ? '<input class="text-input" id="ls-note" value="' + esc(c.note || '') + '" placeholder="' + EA.t('tulis sebab', 'write why') + '"><div class="actions"><button type="button" class="btn btn-ok" id="ls-ok">OK<small>Siap</small></button></div>' : '') : ''),
       function (s) {
         s.querySelectorAll('[data-sv]').forEach(function (b) { b.onclick = function () {
-          c.v = b.dataset.sv; delete c.why; delete c.note; keep();
+          c.v = b.dataset.sv; delete c.why; delete c.note; delete c.got; keep();
           if (c.v === 'Y') ui().closeSheet(); else rbLotSheet(kind, j, l);
         }; });
         s.querySelectorAll('[data-sw]').forEach(function (b) { b.onclick = function () {
           c.why = b.dataset.sw; if (c.why !== 'lain') delete c.note; keep();
-          if (c.why === 'lain') { rbLotSheet(kind, j, l); var n = document.getElementById('ls-note'); if (n) n.focus(); } else ui().closeSheet();
+          if (c.why === 'lain') { rbLotSheet(kind, j, l); var n = document.getElementById('ls-note'); if (n) n.focus(); } else if (!gotOk()) rbLotSheet(kind, j, l); else ui().closeSheet();
         }; });
         var note = s.querySelector('#ls-note'), okb = s.querySelector('#ls-ok');
         if (note) note.oninput = function () { c.note = note.value; if (col) rbColSync(j); else rbSync(j); keepDraft(); };
-        if (okb) okb.onclick = function () { if (String(c.note || '').trim().length < 3) { note.focus(); return; } ui().closeSheet(); rbRedraw(); };
+        var got = s.querySelector('#ls-got'), gerr = s.querySelector('#ls-gerr');
+        if (got) got.oninput = function () { var v = String(got.value).replace(/\D/g, ''); if (v) c.got = v; else delete c.got; if (gerr) gerr.hidden = true; rbColSync(j); keepDraft(); };
+        if (gerr && !gotOk()) { gerr.textContent = EA.t('Semua tandan ke ramp: tekan HABIS.', 'All the bunches reached the ramp: tap DONE.'); gerr.hidden = false; }
+        if (okb) okb.onclick = function () { if (String(c.note || '').trim().length < 3) { note.focus(); return; } if (!gotOk()) { rbLotSheet(kind, j, l); return; } ui().closeSheet(); rbRedraw(); };
       });
   }
   function rbTileWire(byKey) {
@@ -964,7 +975,7 @@
     if (rbColAnswered(j)) {
       var not = j.lots.filter(function (l) { return rbColState(j, l) !== 'Y'; });
       st.done = not.length ? 'N' : 'Y';
-      st.reason = not.map(function (l) { return 'Petak ' + l + (rbColState(j, l) === 'x' ? ' tidak dipergi' : ' belum ke ramp') + ': ' + rbCwhy(cl[l] || {}) + ', kutip esok'; }).join('; ');
+      st.reason = not.map(function (l) { var g = rbColState(j, l) === 'N' ? num((cl[l] || {}).got) : 0; return 'Petak ' + l + (rbColState(j, l) === 'x' ? ' tidak dipergi' : g > 0 ? ' sebahagian ke ramp (' + g + ' tandan)' : ' belum ke ramp') + ': ' + rbCwhy(cl[l] || {}) + ', ' + (g > 0 ? 'baki ' : '') + 'kutip esok'; }).join('; ');
     }
     st.rbc = 1;
     all.forEach(function (x) { draft.status[x.key] = { done: st.done, reason: st.reason, rbc: 1 }; });
@@ -972,7 +983,7 @@
   function rbColProg(j) {
     if (j.task === 'LFF') { var cj = rbColOf(j); return cj ? rbColProg(cj) : ''; }
     if (!rbColAnswered(j)) return '';
-    return j.lots.map(function (l) { var s = rbColState(j, l); return l + (s === 'Y' ? ' siap' : (s === 'x' ? ' tidak pergi (' : ' belum (') + rbCwhy(rbCl(j)[l] || {}) + ')'); }).join(', ');
+    return j.lots.map(function (l) { var s = rbColState(j, l), c = rbCl(j)[l] || {}; return l + (s === 'Y' ? ' siap' : (s === 'x' ? ' tidak pergi (' : ' belum (') + rbCwhy(c) + (s === 'N' && num(c.got) > 0 ? ' · ' + num(c.got) + ' ke ramp' : '') + ')'); }).join(', ');
   }
   function rbHarvProg(j) {
     if (!rbHarvest(j)) return '';
@@ -1585,6 +1596,9 @@
       (isHa(j) ? '<p class="hint" data-hastat="' + j.key + '"></p>' : '<div class="field"><span class="inline"><span class="bm">Kerja ini</span> · <span class="en">This job</span></span>' +
         '<div class="seg"><button type="button" data-st="' + j.key + '" data-v="Y" aria-pressed="' + (st.done === 'Y') + '" style="min-width:110px">' + EA.t('SIAP', 'DONE') + '</button>' +
         '<button type="button" data-st="' + j.key + '" data-v="N" aria-pressed="' + (st.done === 'N') + '" style="min-width:' + (rbOn() ? 110 : 140) + 'px">' + (rbOn() ? EA.t('BELUM', 'NOT YET') : EA.t('BELUM SIAP', 'NOT DONE')) + '</button></div></div>' +
+        // 1.117 (YC Lee, 1 Dec 2026 5:44 pm, "ok"; Ferezelly at Sugut): in the old look SIAP sends every lot of the tractor
+        // fully to the ramp. When fruit is left, BELUM SIAP, and the bunches that went are keyed in RAMP & LORI.
+        (j.task === 'ITF' && !rbOn() ? '<p class="hint">' + EA.t('Ada buah tinggal di ladang? Pilih BELUM SIAP, kemudian isi tandan di RAMP & LORI.', 'Fruit left in the field? Choose NOT DONE, then key the bunches in RAMP & LORRY.') + '</p>' : '') +
       '<div class="field" data-reasonbox="' + j.key + '"' + (st.done === 'N' ? '' : ' hidden') + '><label><span class="bm">Sebab & tindakan</span><span class="en">Why, and what will be done (counter-measure)</span></label>' +
         '<textarea class="text-input" rows="2" data-reason="' + j.key + '" placeholder="' + EA.t('cth: hujan 2 petang; sambung esok dengan 2 orang lagi', 'e.g. rain at 2pm; continue tomorrow with 2 more people') + '">' + esc(st.reason) + '</textarea></div>') +
       '</section>';
@@ -2207,11 +2221,13 @@
   // v1.95 (Brief_Tuai_Kutip_Rupa_Baru): in the new look the tractor's job carries each lot's answer in its progress
   // ("3-1 siap, 3-2 belum (traktor rosak)"); only the lots marked siap go to the ramp, whatever the job's SIAP says,
   // and a correction can still send a lot first answered BELUM (never one already sent).
+  // 1.117: "2-1 belum (tak sempat · 150 ke ramp)": part of a lot reached the ramp; the rest stays in the block.
+  function partLots(p) { var m, out = {}, re = /(?:^|, )([\w\-\/]+) belum \([^)]*?(\d+) ke ramp\)/g; while ((m = re.exec(String(p || '')))) out[m[1]] = Number(m[2]); return out; }
   function siapLots(p) { var m, out = {}, re = /(?:^|, )([\w\-\/]+) siap(?=,|$)/g; while ((m = re.exec(String(p || '')))) out[m[1]] = true; return out; }
   function autoCollect(rec, at, firstPlanSave) {
-    var itfJobs = (rec.jobs || []).filter(function (j) { return j.task_code === 'ITF'; }), perLot = null;
-    if (itfJobs.some(function (j) { return !!j.progress; })) { perLot = {}; itfJobs.forEach(function (j) { Object.assign(perLot, siapLots(j.progress)); }); }
-    var done = perLot ? Object.keys(perLot).length > 0 : itfJobs.some(function (j) { return j.status === 'done'; });
+    var itfJobs = (rec.jobs || []).filter(function (j) { return j.task_code === 'ITF'; }), perLot = null, part = {};
+    if (itfJobs.some(function (j) { return !!j.progress; })) { perLot = {}; itfJobs.forEach(function (j) { Object.assign(perLot, siapLots(j.progress)); Object.assign(part, partLots(j.progress)); }); }
+    var done = perLot ? Object.keys(perLot).length + Object.keys(part).length > 0 : itfJobs.some(function (j) { return j.status === 'done'; });
     if (!done || !EA.fh.harvest) return 0;
     // v1.35: a fix of an older day never moves fruit: what is in the field now may be from later days.
     // v1.40: a planned day is keyed before today's chit (oldest first), so the field holds only fruit up to that day.
@@ -2226,13 +2242,17 @@
       if (l.task_code === 'LFF' && loaders.indexOf(l.worker_id) < 0) loaders.push(l.worker_id);
     });
     var fl = EA.fh.harvest.fieldLeft(rec.estate), lines = [];
-    Object.keys(lots).forEach(function (n) { if (perLot && (!perLot[n] || sent[n])) return; if ((fl[n] || 0) > 0) lines.push({ lot: n, block: lots[n] || ((EA.lists.lot(rec.estate, n) || {}).block || ''), bunches: String(fl[n]), cleared: 'Y' }); });
+    Object.keys(lots).forEach(function (n) {
+      var blk = lots[n] || ((EA.lists.lot(rec.estate, n) || {}).block || '');
+      if (perLot && part[n] && !sent[n] && (fl[n] || 0) > 0) { var g = Math.min(part[n], fl[n]); lines.push({ lot: n, block: blk, bunches: String(g), cleared: g >= fl[n] ? 'Y' : '' }); return; }
+      if (perLot && (!perLot[n] || sent[n])) return; if ((fl[n] || 0) > 0) lines.push({ lot: n, block: blk, bunches: String(fl[n]), cleared: 'Y' });
+    });
     if (!lines.length) return 0;
     var cr = { date: rec.date, estate: rec.estate, at: at, tractor: drivers.join(' '), loader: loaders.join(' '), lines: lines, dispatch: null, ids: [], disIds: {}, lotIds: {}, fromWork: rec.chit };
     try {
       EA.batchStart();
       lines.forEach(function (l) {
-        l.id = EA.save('FH_COLLECT', ROOM, rec.estate, { date: rec.date, block: l.block, lot: l.lot, bunches: l.bunches, cleared: 'Y', tractor: cr.tractor, loader: cr.loader, note: perLot ? 'Kerja ITF: petak habis dikutip' : 'Kerja ITF siap' }).id;
+        l.id = EA.save('FH_COLLECT', ROOM, rec.estate, { date: rec.date, block: l.block, lot: l.lot, bunches: l.bunches, cleared: l.cleared, tractor: cr.tractor, loader: cr.loader, note: perLot ? (l.cleared === 'Y' ? 'Kerja ITF: petak habis dikutip' : 'Kerja ITF: sebahagian ke ramp, baki di blok') : 'Kerja ITF siap' }).id;
         cr.ids.push(l.id);
       });
       EA.batchEnd();

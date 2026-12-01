@@ -1343,9 +1343,9 @@ body:has(#home-bar.botbar) .sheet-back:not([hidden]) ~ .toast { bottom: auto; to
   max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 10px; background: var(--dark, #17301f); color: #fff; border-radius: 14px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; }
 .undo-bar button { margin-left: auto; border: 0; border-radius: 10px; background: var(--sun, #f6b73c); color: #17301f; font-weight: 800; padding: 9px 14px; cursor: pointer; }
 /* (3) while a job is open in Kerja: the bottom menu hides (‹ SENARAI KERJA goes back), the SIAP bar is thinner, messages show at the top */
-#room:has(#rb-done) .botbar { display: none; }
-#room:has(#rb-done) .bottom-bar.rb-bb { bottom: 0; padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
-#room:has(#rb-done) { padding-bottom: 84px; }
+body:has(#rb-done) .botbar { display: none; }   /* the menu sits outside #room (#home-bar) */
+body:has(#rb-done) .bottom-bar.rb-bb { bottom: 0; padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
+body:has(#rb-done) #room { padding-bottom: 84px; }
 .rb-bb #rb-done { min-height: 46px; padding-top: 6px; padding-bottom: 6px; }
 .rb-bb #rb-done-hint { font-size: .82rem; padding: 4px 10px; margin-bottom: 4px; }
 body:has(#room:not([hidden]) .rb-bb) .toast { bottom: auto; top: calc(12px + env(safe-area-inset-top, 0px)); }

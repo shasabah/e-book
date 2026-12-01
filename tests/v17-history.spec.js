@@ -44,9 +44,12 @@ const fs = require('fs'); const vm = require('vm');
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:8765/index.html');
-  await p.evaluate(() => {
+  // Rekod opens on this month. On the 1st or 2nd of a month "yesterday" is last month, so the two days are put on the
+  // 25th–26th of last month and the test steps back one month (it failed on 1 Dec 2026 for that reason only).
+  const off = await p.evaluate(() => { const d = new Date().getDate(); return d >= 3 ? 0 : d + 5; });
+  await p.evaluate(off => {
     localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P93'));
-    const D = n => EA.dayAgo(n);
+    const D = n => EA.dayAgo(n + off);
     const rows = [{ worker_id: 'W-SSGT-001', muster: 'H', task_code: 'HA', block: '03', lots: '3-30' }, { worker_id: 'W-SSGT-002', muster: 'H', task_code: 'HA', block: '03', lots: '3-30' },
       { worker_id: 'W-SSGT-010', muster: 'H', task_code: 'CPS', block: '01', lots: '1-1' }, { worker_id: 'W-SSGT-011', muster: 'S', task_code: '', block: '', lots: '' }];
     localStorage.setItem('fh.chits2', JSON.stringify([
@@ -58,9 +61,10 @@ const fs = require('fs'); const vm = require('vm');
     localStorage.setItem('fh.collect', JSON.stringify([{ date: D(1), estate: 'SSGT', at: '15:00', lines: [], dispatch: { trip: 'LR-A', dn: '601', lorry: 'SA 1', mill: 'Boustead (BOU)', bunches: '260', blocks: { '03': 260 } } },
       { date: D(2), estate: 'SSGT', at: '15:00', lines: [], dispatch: { trip: 'LR-B', dn: '600', lorry: 'SA 1', mill: 'Boustead (BOU)', bunches: '180', blocks: { '03': 180 } } }]));
     localStorage.setItem('fh.tickets', JSON.stringify([{ estate: 'SSGT', date: D(1), ticket_no: '470001', trip: 'LR-A', nett: 4.81, bunches: 260, abw: 18.5 }]));
-  });
+  }, off);
   await p.reload(); await p.fill('#key', '777777'); await p.waitForSelector('#home:not([hidden])');
   await p.evaluate(() => { location.hash = 'field-harvest/history'; }); await p.waitForTimeout(500);
+  if (off) { await p.click('#hs-prev'); await p.waitForTimeout(400); }
   const t = s => (s || '').replace(/\s+/g, ' ').trim();
   const lines = await p.$$eval('#hs-list .rk-r[data-day]', a => a.map(x => x.innerText.replace(/\s+/g, ' ')));
   check('Rekod (v1.26): two day lines, newest first, grouped by week', lines.length === 2 && await p.locator('#hs-list .rk-wk').count() >= 1, lines.join(' | '));

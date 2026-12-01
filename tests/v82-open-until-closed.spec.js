@@ -78,7 +78,8 @@ const root = path.resolve(__dirname, '..');
   // What Ferezelly actually sees. A closed day is still LISTED — it has to be, or the day he just closed
   // vanishes from Kerja and his work looks lost. Listing it and keying it are two questions: the card says
   // it is closed, and workChitOpen above is what refuses the change.
-  const listed = d => r.txt.indexOf(d.slice(8).replace(/^0/, '') + ' ') >= 0;
+  // a day line reads "Jumaat 27 Nov": the day number then the month (not any "26 " — "30/11/2026 Disediakan" fooled it on 1 Dec 2026)
+  const listed = d => new RegExp('(^|\\s)' + d.slice(8).replace(/^0/, '') + ' [A-Z][a-z]{2}\\b').test(r.txt);
   check('Kerja lists every day in the window, the closed one included',
     listed(ago[1]) && listed(ago[2]) && listed(ago[3]) && listed(ago[4]), r.txt.slice(0, 260));
   check('Kerja does not list a day past the window', !listed(ago[5]) && !listed(ago[6]), r.txt.slice(0, 260));

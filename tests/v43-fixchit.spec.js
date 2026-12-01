@@ -135,6 +135,8 @@ const { chromium } = require('playwright');
   await p.evaluate(() => { location.hash = ''; }); await p.click('#who-name'); await p.click('#logout'); await p.waitForTimeout(300); if (await p.isVisible('#lo-out')) { await p.click('#lo-out'); await p.waitForTimeout(300); }
   await p.fill('#key', '222222'); await p.waitForSelector('#home:not([hidden])'); await p.waitForTimeout(500);
   await p.evaluate(() => { location.hash = 'field-harvest/history'; }); await p.waitForTimeout(1500);
+  // Rekod opens on this month; on the 1st "yesterday" is last month (failed 1 Dec 2026 for that reason only)
+  if (yd.slice(0, 7) !== (await p.evaluate(() => EA.today())).slice(0, 7)) { await p.click('#hs-prev'); await p.waitForTimeout(500); }
   await p.click('[data-day="' + yd + '"]'); await p.waitForSelector('#rk-ask');
   await p.click('#rk-ask'); await p.waitForSelector('#ak-note'); await p.click('#ak-ok'); await p.waitForTimeout(150);
   check('phone: Rekod "ask to fix" needs words', !(await p.isHidden('#ak-err')) && !sent.some(x => x.action === 'chitAsk'));

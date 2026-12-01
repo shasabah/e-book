@@ -52,7 +52,7 @@ const root = path.resolve(__dirname, '..');
   const fixDays = await p.evaluate(() => {
     const c = document.querySelector('#fh-today-card');
     return [...c.querySelectorAll('.list-line')].filter(l => l.querySelector('[data-fix]'))
-      .map(l => l.getAttribute('data-date') || (l.innerText.match(/(\d\d)\/(\d\d)/) || [])[0]).filter(Boolean).sort();
+      .map(l => l.getAttribute('data-date') || ((m => m ? m[1].padStart(2, '0') + '/' + m[2] : '')(l.innerText.match(/(\d{1,2})\/(\d\d)/)))).filter(Boolean).sort();   // "1/12" on the 1st: the day may be one digit (failed 1 Dec 2026)
   });
   const workDays = await p.evaluate(() => (EA.fh.allChits() || [])
     .filter(c => EA.fh.workChitOpen(c)).map(c => c.date.slice(8) + '/' + c.date.slice(5, 7)).sort());
@@ -67,7 +67,7 @@ const root = path.resolve(__dirname, '..');
 
   // 2 · the window counts today, so 5 reaches 4 days back and stops
   check('the window is ' + N + ' days counting today, so it reaches ' + dm(ago[N - 1]),
-    fixDays[0] === dm(ago[N - 1]), fixDays.join(' '));
+    fixDays.indexOf(dm(ago[N - 1])) >= 0 && fixDays.length === N, fixDays.join(' '));   // not fixDays[0]: "01/12" sorts before "27/11"
   check('the day before that is shut, on both screens',
     fixDays.indexOf(dm(ago[N])) < 0 && workDays.indexOf(dm(ago[N])) < 0, 'should not contain ' + dm(ago[N]));
   check('the day Ferezelly could not fix, 4 back, now has BETULKAN',

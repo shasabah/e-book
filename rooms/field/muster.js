@@ -3126,7 +3126,185 @@
     if (old.length) out.push('_(+' + old.length + ' masih terbuka: ' + old.map(function (a) { return a.kind === 'grading' ? 'tiket ' + a.ref : a.kind === 'field' ? 'petak ' + a.lot : 'ramp'; }).join(', ') + ')_');
     return out;
   }
+  // ---------- 1.118 Chit WhatsApp baru (A+) ----------
+  // YC Lee, 2 Dec 2026 10:03 pm, "lets try this version" (samples "Muster chit on WhatsApp · reorganised", A+ without
+  // the day's target, vehicles without repeating the alerts). Top first: time sent, rain, headline, yesterday's
+  // result, PERLU TINDAKAN with who acts, then his table unchanged, the lots once per job, vehicles (today and
+  // yesterday, problems only in PERLU TINDAKAN), who is not working by name. Latihan and the Owner only, until he
+  // says the estates go on it; the office records are untouched. Bahasa or English follows the phone.
+  function chitNewText(c) {
+    if (c.isPlan || c.fromPlan) return false;
+    if (EA.testMode && EA.testMode()) return !!window.EA_TEST_CHITA;   // the test copy: only tests that ask for it
+    return !!((EA.practice && EA.practice()) || (EA.realRole && EA.realRole() === 'Owner'));
+  }
+  function chitTextA(c) {
+    var T = EA.t, d = new Date(c.date + 'T00:00:00'), s = summary(c.rows), est = EA.lists.estate(c.estate) || {}, b = c.backlog || null;
+    function pad(t, n) { t = String(t); return t.length >= n ? t.slice(0, n) : t + new Array(n - t.length + 1).join(' '); }
+    function num(v) { return v ? String(v) : '-'; }
+    function row(blk, name, o) { return pad(/^\d+$/.test(String(blk)) ? 'B' + blk : blk, 4) + pad(name, 17) + pad(num(o.mdr), 4) + pad(num(o.m), 3) + pad(num(o.f), 3) + s.tot(o); }
+    function short(code) { return (EA.lists.chitNames && EA.lists.chitNames[code]) || jobNameEn(code); }
+    function blk(x) { return /^\d+$/.test(String(x || '')) ? 'B' + x : String(x || ''); }
+    function who(n) { return n ? ' — *' + n + '*' : ''; }
+    var staf = c.keyedName || c.keyedBy || '', AWAY_EN = { T: 'Absent', S: 'Sick', C: 'On Leave', L: 'Labour Day', X: 'Transfer' };
+    var AWAY_W = { T: ['Tidak hadir', 'Absent'], S: ['Sakit', 'Sick'], C: ['Cuti', 'Leave'], L: ['Cuti umum', 'Public holiday'], X: ['Pindah', 'Transfer'] };
+    var prev = chits().filter(function (x) { return x.estate === c.estate && x.date < c.date && !x.isPlan; })
+      .sort(function (x, y) { return x.date + (x.confirmedAt || '') < y.date + (y.confirmedAt || '') ? 1 : -1; })[0] || null;
+    var L = [];
+    // header and the time sent: before 7:00 is on time
+    var at = String(c.confirmedAt || ''), mins = /^\d{1,2}:\d{2}$/.test(at) ? Number(at.split(':')[0]) * 60 + Number(at.split(':')[1]) - 420 : null;
+    L.push('*' + T('CHIT MUSTER', 'MUSTER CHIT') + ' · ' + String(T(est.bm || c.estate, est.en || c.estate)).toUpperCase() + (est.company ? ' (' + est.company + ')' : '') + '*' + (c.rev > 1 ? ' _(' + T('dibetulkan', 'corrected') + ')_' : ''));
+    L.push(T(ui().dayBm, ui().dayEn)[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() +
+      (at ? ' · ' + T('dihantar ', 'sent ') + at + (mins == null ? '' : mins <= 0 ? ' ✓' : ' ⚠ ' + T('lewat ', 'late ') + (mins >= 60 ? Math.floor(mins / 60) + T(' jam ', ' h ') : '') + (mins % 60) + T(' min', ' min')) : ''));
+    var rl = rainLines(c).map(function (x) { return x.replace(/ \(\)$/, T(' (masa tidak diisi)', ' (time not keyed)')); });
+    L.push('🌧 ' + (rl.length ? rl.join(' · ') : T('Hujan: belum diisi', 'Rain: not keyed')));
+    // headline, and how many people changed from the last chit
+    var ch = 0;
+    if (prev) {
+      var pm = {}; (prev.rows || []).forEach(function (r) { if (r.status !== 'removed') pm[r.worker_id] = r.muster + '|' + (r.muster === 'H' ? r.task_code + '|' + r.block : ''); });
+      (c.rows || []).forEach(function (r) { if (r.status !== 'removed' && pm[r.worker_id] !== r.muster + '|' + (r.muster === 'H' ? r.task_code + '|' + r.block : '')) ch++; });
+    }
+    L.push('👥 *' + s.tot(s.worked) + T(' bekerja', ' working') + '* · ' + s.tot(s.notw) + T(' tidak', ' not') + ' · ' + T('jumlah ', 'total ') + s.tot(s.grand) + (prev ? ' · ' + T('berubah dari semalam: ', 'changed from last chit: ') + ch + T(' orang', '') : ''));
+    // yesterday (the last chit before this one): harvest, absent, chit time, day closed
+    if (prev) {
+      var work = EA.local.get('fh.work', []).filter(function (w) { return w.estate === c.estate; });
+      var bunchesOn = function (day) { return work.filter(function (w) { return w.date === day; }).reduce(function (a, w) { return a + ((w.rec && w.rec.lines) || []).reduce(function (x, l) { return x + (l.task_code === EA.lists.HARVEST ? Number(l.bunches) || 0 : 0); }, 0); }, 0); };
+      var pb = bunchesOn(prev.date), ps = summary(prev.rows || []), pd = new Date(prev.date + 'T00:00:00');
+      var closed = EA.fh.dayclose && EA.fh.dayclose.isClosed ? EA.fh.dayclose.isClosed(c.estate, prev.date) : false;
+      L.push('');
+      L.push('*📊 ' + T('SEMALAM', 'YESTERDAY') + ' (' + T(ui().dayBm, ui().dayEn)[pd.getDay()].slice(0, 3) + ' ' + dm(prev.date) + ')*');
+      L.push((pb ? pb + T(' tandan', ' bunches') + tanTxt(c.estate, pb) : T('Tiada tuaian', 'No harvest')) + ' · ' + s.tot(ps.notw) + T(' tidak hadir', ' not working') + ' · chit ' + (prev.confirmedAt || '?') + ' · ' + (closed ? T('tutup hari ✓', 'day closed ✓') : T('belum tutup hari', 'day not closed')));
+      if (!pb) {
+        var lastH = work.filter(function (w) { return w.date < prev.date && w.date >= addDays(c.date, -7); }).map(function (w) { return w.date; }).sort().reverse().find(function (x) { return bunchesOn(x) > 0; });
+        if (lastH) L.push('(' + T('Tuaian akhir ', 'Last harvest ') + dayDm(lastH) + ': ' + bunchesOn(lastH) + T(' tandan', ' bunches') + ')');
+      }
+    }
+    // PERLU TINDAKAN: only what can be acted on today, each with who acts
+    var act = [], q = fieldParts(c.estate, b), mgr = T('Pengurus', 'Manager');
+    if (q.late) act.push('• ' + T('Buah LEBIH TEMPOH di ladang: ', 'Fruit OVERDUE in the field: ') + q.late + T(' tandan', ' bunches') + tanTxt(c.estate, q.late) + T(' sejak ', ' since ') + dm(q.first) + ' (' + q.days + T(' hari)', ' days)') + who(staf + ' + ' + mgr));
+    if (q.due) act.push('• ' + T('Dituai semalam: ', 'Harvested yesterday: ') + q.due + T(' tandan → ke ramp hari ini', ' bunches → to the ramp today') + who(staf));
+    var rp = b && b.ramp;
+    if (rp && rp.bunches && rp.since && rp.since < addDays(c.date, -1)) act.push('• ' + T('Buah di ramp: ', 'Fruit at the ramp: ') + rp.bunches + T(' tandan sejak ', ' bunches since ') + dm(rp.since) +
+      (rp.blocks && rp.blocks.length ? ' (' + rp.blocks.map(function (x) { return blk(x.block) + ' ' + x.bunches; }).join(' · ') + ')' : '') + T(' → lori ke kilang', ' → lorry to the mill') + who(staf));
+    carryLines(c).slice(1).forEach(function (x) { act.push(x + who(staf)); });
+    var waAlerts = (c.alerts || []).filter(function (a) { return a.kind !== 'grading'; });
+    alertLines(waAlerts).forEach(function (x) { act.push(x); });
+    var units = c.mach && EA.jt ? EA.jt.units(c.estate) : [], unitOf = function (g, m) { return units.find(function (x) { return x.reg === g; }) || { reg: g, kind: m.kind }; };
+    var kname = function (k) { return (EA.jt && EA.jt.KIND[k] ? T(EA.jt.KIND[k][0], EA.jt.KIND[k][1]) : k); };
+    if (c.mach) {
+      Object.keys(c.mach).forEach(function (g) {
+        var m = c.mach[g], u = unitOf(g, m), nm = kname(u.kind) + ' ' + g;
+        if (m.st === 'B') act.push('• ' + nm + T(': ROSAK · ', ': BROKEN · ') + (m.why ? EA.jt.whyName(m.why) : '?') + T(' · hari ', ' · day ') + jtDay(u, 'B') + who('Liew'));
+        else if (m.st === 'W' && !m.drv) act.push('• ' + nm + T(': TIADA PEMANDU · hari ', ': NO DRIVER · day ') + jtDay(u, 'N') + who(mgr));
+      });
+    } else {
+      ((b && b.machines && b.machines.lines) || []).forEach(function (m) {
+        if (m.state === 'tiada' && (m.days >= 3 || !m.since)) act.push('• ' + machTitle(m) + T(': tiada pemandu', ': no driver') + (m.since ? ' · ' + m.days + T(' hari kerja', ' working days') : '') + who(mgr));
+      });
+    }
+    (c.jobs || []).filter(function (j) { return j.ask; }).forEach(function (j) { act.push('• ' + T('Kerja lain minta lulus: ', 'Other work to approve: ') + j.task + ' ' + short(j.task) + (j.block ? ' ' + blk(j.block) : '') + ' — ' + j.ask + who(mgr)); });
+    if (act.length) { L.push(''); L.push('*⚠ ' + T('PERLU TINDAKAN', 'ACTION NEEDED') + '*'); act.forEach(function (x) { L.push(x); }); }
+    // his table, unchanged
+    function merged(lines) {
+      var out = [], by = {};
+      lines.forEach(function (l) {
+        var k = l.task + '|' + (l.block || '');
+        if (!by[k]) { by[k] = { key: k, task: l.task, block: l.block, mdr: 0, m: 0, f: 0, lots: [], n: 0 }; out.push(by[k]); }
+        by[k].mdr += l.mdr; by[k].m += l.m; by[k].f += l.f; by[k].n += l.who.length;
+        l.lots.forEach(function (x) { if (by[k].lots.indexOf(x) < 0) by[k].lots.push(x); });
+      });
+      return out;
+    }
+    var all = [];
+    L.push('```');
+    L.push(pad('Blk', 4) + pad('Job', 17) + pad('Mdr', 4) + pad('M', 3) + pad('F', 3) + 'Tot');
+    s.sections.forEach(function (x) {
+      L.push(x.s.code + '. ' + x.s.en);
+      merged(x.lines).forEach(function (l) { all.push(l); L.push(row(l.block || '', short(l.task), l)); });
+    });
+    L.push(row('', 'Total working', s.worked));
+    AWAY.forEach(function (k) { if (s.tot(s.away[k])) L.push(row('', AWAY_EN[k], s.away[k])); });
+    L.push(row('', 'Total not work.', s.notw));
+    L.push(row('', 'GRAND TOTAL', s.grand));
+    L.push('```');
+    // the lots, once per job
+    var lotL = all.filter(function (l) { return l.lots.length && EA.lists.MACHINE_JOBS.indexOf(l.task) < 0; }).map(function (l) {
+      var dur = EA.lists.isDurian(c.estate, l.block), ls = dur ? l.lots.map(function (x) { return x.replace(/^\w+-/, ''); }) : l.lots, ha = dur ? 0 : lotsInfo(l.lots).ha;
+      return blk(l.block) + ' ' + short(l.task) + ': ' + lotRange(ls).replace(' hingga ', ' → ') + (ha ? ' (' + ha.toFixed(2) + ' Ha)' : '') + (l.n > 1 ? ' · ' + l.n + T(' org', ' men') : '');
+    });
+    if (lotL.length) { L.push('*' + T('Petak hari ini', 'Lots today') + '*'); lotL.forEach(function (x) { L.push(x); }); }
+    (c.jobs || []).filter(function (j) { return j.mat && j.mat.bawa; }).forEach(function (j) {
+      L.push('*' + T('BAWA DARI STOR', 'TAKE FROM THE STORE') + ' · ' + T('Membaja', 'Manuring') + ' ' + blk(j.block) + ': ' + j.mat.bawa + T(' beg ', ' bags ') + j.mat.fert + '* (' + j.mat.dose + ' kg/' + T('pokok', 'palm') + ')');
+      if (j.mreq) L.push(T('Minta tukar (lulus Pemilik): ', 'Change asked (Owner approves): ') + j.mreq.fert + ' ' + j.mreq.dose + ' kg — ' + j.mreq.why);
+    });
+    // vehicles: who is on which machine today, and what it did yesterday; problems are counted only (they are above)
+    var ICON = { tractor: '🚜', lorry: '🚚', backhoe: '🚜', excavator: '🏗' };
+    if (c.mach) {
+      var V = [], sb = [], nW = 0, nS = 0, nP = 0, pmach = (prev && prev.mach) || {};
+      var pw = prev ? EA.local.get('fh.work', []).filter(function (w) { return w.estate === c.estate && w.date === prev.date; }) : [];
+      Object.keys(c.mach).forEach(function (g) {
+        var m = c.mach[g], u = unitOf(g, m), nm = kname(u.kind) + ' ' + g + (u.home && u.home !== c.estate ? ' (' + T('dari ', 'from ') + ((EA.lists.estate(u.home) || {}).bm || u.home) + ')' : '');
+        if (m.st === 'S') { nS++; sb.push(kname(u.kind) + ' ' + g); return; }
+        if (m.st === 'B' || !m.drv) { nP++; return; }
+        nW++;
+        var wks = (m.wks && m.wks.length ? m.wks : [m.wk]).filter(String).map(function (k) { return EA.jt.workName(u.kind, k); }).join(' + ');
+        V.push((ICON[u.kind] || '🚜') + ' ' + nm + ' · ' + person(m.drv) + (m.lds && m.lds.length ? ' + ' + T('pemuat ', 'loader ') + m.lds.map(person).join(', ') : '') + (wks ? ' · ' + wks : '') + (m.block ? ' · ' + blk(m.block) : ''));
+        var y = pmach[g], yt = '';
+        if (y) {
+          if (y.st === 'S') yt = 'stand by';
+          else if (y.st === 'B') yt = T('rosak', 'broken');
+          else if (u.kind === 'lorry') { var tr = EA.jt.trips ? EA.jt.trips(c.estate, g, prev.date) : null; yt = tr == null ? T('bekerja', 'worked') : tr + ' trip'; }
+          else {
+            var done = [];
+            pw.forEach(function (w) { ((w.rec && w.rec.jobs) || []).forEach(function (j) { if (j.task_code === 'ITF' && (!j.machine || j.machine === g)) { var sl = siapOf(j.progress); done = done.concat(sl); } }); });
+            yt = done.length ? lotRange(done).replace(' hingga ', ' → ') + T(' habis ke ramp', ' cleared to the ramp') : (y.drv ? T('bekerja', 'worked') : T('tiada pemandu', 'no driver'));
+          }
+        } else if (prev) yt = T('tiada rekod', 'no record');
+        if (yt) V.push('     ' + T('semalam: ', 'yesterday: ') + yt);
+      });
+      if (nW + nS + nP) {
+        L.push('');
+        L.push('*' + T('Kenderaan & jentera', 'Vehicles & machines') + '* · ' + nW + T(' jalan', ' running') + (nS ? ' · ' + nS + ' stand by' : '') + (nP ? ' · ' + nP + ' ⚠ (' + T('atas', 'above') + ')' : ''));
+        V.forEach(function (x) { L.push(x); });
+        if (sb.length) L.push('Stand by: ' + sb.join(', '));
+      }
+    } else {
+      var ml = (b && b.machines && b.machines.lines) || [];
+      if (ml.length) {
+        var ok = ml.filter(function (m) { return m.state === 'jalan' || m.state === 'sebahagian'; }), bad = ml.length - ok.length;
+        L.push('');
+        L.push('*' + T('Kenderaan & jentera', 'Vehicles & machines') + '* · ' + ok.length + T(' jalan', ' running') + (bad ? ' · ' + bad + ' ⚠ (' + T('atas', 'above') + ')' : ''));
+        ok.forEach(function (m) {
+          var on = (c.rows || []).filter(function (r) { return r.muster === 'H' && EA.lists.MACHINE_JOBS.indexOf(r.task_code) >= 0 && (r.lots || '').toUpperCase().indexOf(String(m.id || '').toUpperCase()) >= 0; }).map(function (r) { return person(r.worker_id); });
+          L.push('🚜 ' + machTitle(m) + (on.length ? ' · ' + on.join(', ') : '') + ' · ' + machWords(m));
+        });
+      }
+    }
+    // who is not working, by name, with the day count when it is 3 days or more
+    var away = {};
+    (c.rows || []).forEach(function (r) { if (r.status !== 'removed' && r.muster !== 'H' && AWAY_W[r.muster]) (away[r.muster] = away[r.muster] || []).push(r.worker_id); });
+    var older = chits().filter(function (x) { return x.estate === c.estate && x.date < c.date && !x.isPlan; }).sort(function (x, y) { return x.date < y.date ? 1 : -1; }), seenD = {};
+    older = older.filter(function (x) { if (seenD[x.date]) return false; seenD[x.date] = 1; return true; });
+    function streak(id, mk) { var n = 1; for (var i = 0; i < older.length; i++) { var r = (older[i].rows || []).find(function (x) { return x.worker_id === id; }); if (!r || r.muster !== mk) break; n++; } return n; }
+    var parts = Object.keys(away).map(function (k) {
+      var ids = away[k], days = ids.map(function (id) { return streak(id, k); }), same = days.every(function (x) { return x === days[0]; });
+      var nms = ids.map(function (id, i) { return person(id) + (!same && days[i] >= 3 ? ' (' + T('hari ke-', 'day ') + days[i] + ')' : ''); }).join(', ');
+      return T(AWAY_W[k][0], AWAY_W[k][1]) + ' – ' + nms + (same && days[0] >= 3 ? ' (' + T('hari ke-', 'day ') + days[0] + ')' : '');
+    });
+    L.push('');
+    if (parts.length) L.push(T('Tidak bekerja: ', 'Not working: ') + parts.join(' · '));
+    if (isSunday(c.date)) {
+      var onC = {}; c.rows.forEach(function (r) { if (r.status !== 'removed') onC[r.worker_id] = true; });
+      var rest = EA.lists.mandorsFor(c.estate).concat(EA.lists.workersFor(c.estate)).filter(function (w) { return !onC[w.id]; }).length;
+      if (rest) L.push(T('Rehat: ', 'Rest day: ') + rest + T(' orang', ' people'));
+    }
+    var mdrs = EA.lists.mandorsFor(c.estate).filter(function (m) { return c.rows.some(function (r) { return r.worker_id === m.id && r.muster === 'H'; }); });
+    L.push('Mandor: ' + (mdrs.length ? mdrs.map(function (m) { return m.name; }).join(', ') : T('tiada di chit', 'none on the chit')) + ' · ' + T('Staf: ', 'Staff: ') + staf);
+    L.push('_E-Book ' + (EA.RELEASE || '') + ' · ' + c.chit + '_');
+    return L.join('\n');
+  }
+  function siapOf(p) { var m, out = [], re = /(?:^|, )([\w\-\/]+) siap(?=,|$)/g; while ((m = re.exec(String(p || '')))) out.push(m[1]); return out; }
   function chitText(c) {
+    if (chitNewText(c)) return chitTextA(c);
     var d = new Date(c.date + 'T00:00:00');
     var s = summary(c.rows);
     var est = EA.lists.estate(c.estate);

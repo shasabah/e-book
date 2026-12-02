@@ -86,6 +86,6 @@ r = ctx.saveBatch(staff, [{ tab: 'FH_DAYCLOSE', row: row('dc5', D(1), { chit: 'C
 check('closing again after the fix is accepted', r.results[0].ok === true, JSON.stringify(r));
 const rd = ctx.dayCloseRead_('SSGT');
 check('dayclose read: D(2) closed, D(1) fixing (fix ask still stands), today open', JSON.stringify(rd.days.map(x => x.date + ':' + x.state)) === JSON.stringify([D(2) + ':closed', D(1) + ':fixing', D(0) + ':open']), JSON.stringify(rd.days));
-const h = ctx.history_('SSGT', D(1).slice(0, 7));
+const h = ctx.history_('SSGT', D(2).slice(0, 7));   // the month of the day read (on the 2nd, D(1) and D(2) are in two months)
 const hd = h.days.find(x => x.date === D(2));
 check('Rekod: the day carries close = closed, by the staff\'s name', hd && hd.close === 'closed' && hd.closeBy === 'Ferezelly', JSON.stringify(hd));

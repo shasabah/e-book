@@ -3132,11 +3132,7 @@
   // result, PERLU TINDAKAN with who acts, then his table unchanged, the lots once per job, vehicles (today and
   // yesterday, problems only in PERLU TINDAKAN), who is not working by name. Latihan and the Owner only, until he
   // says the estates go on it; the office records are untouched. Bahasa or English follows the phone.
-  function chitNewText(c) {
-    if (c.isPlan || c.fromPlan) return false;
-    if (EA.testMode && EA.testMode()) return !!window.EA_TEST_CHITA;   // the test copy: only tests that ask for it
-    return !!((EA.practice && EA.practice()) || (EA.realRole && EA.realRole() === 'Owner'));
-  }
+  function chitNewText(c) { return !c.isPlan && !c.fromPlan && !!(EA.baru && EA.baru('chitwa', c.estate)); }   // 1.119: Latihan first, then Live (Suis → Ciri baru)
   function chitTextA(c) {
     var T = EA.t, d = new Date(c.date + 'T00:00:00'), s = summary(c.rows), est = EA.lists.estate(c.estate) || {}, b = c.backlog || null;
     function pad(t, n) { t = String(t); return t.length >= n ? t.slice(0, n) : t + new Array(n - t.length + 1).join(' '); }
@@ -3150,8 +3146,21 @@
     var prev = chits().filter(function (x) { return x.estate === c.estate && x.date < c.date && !x.isPlan; })
       .sort(function (x, y) { return x.date + (x.confirmedAt || '') < y.date + (y.confirmedAt || '') ? 1 : -1; })[0] || null;
     var L = [];
+    // 1.119: the time a day's chit was first sent (a correction later that day keeps the first time)
+    function firstAt(x) { var ts = chits().filter(function (y) { return y.estate === x.estate && y.date === x.date && !y.isPlan; }).map(function (y) { return String(y.confirmedAt || ''); }).concat([String(x.confirmedAt || '')]).filter(String).sort(); return ts[0] || ''; }
+    // 1.119: lorries on a day, from the delivery notes on this phone and the office's count
+    function lorriesOn(day) {
+      var by = {};
+      EA.local.get('fh.collect', []).forEach(function (sx) {
+        var dd = sx.dispatch; if (sx.estate !== c.estate || sx.date !== day || !dd || dd.replacedBy || !dd.lorry) return;
+        var g = String(dd.lorry).toUpperCase().replace(/\s+/g, ''), o = by[g] = by[g] || { reg: g, trips: 0, bunches: 0, mill: '' };
+        o.trips++; o.bunches += Number(dd.bunches) || 0; o.mill = o.mill || String(dd.mill || '').replace(/\s*\(.*$/, '');
+      });
+      ((b && b.fleet) || []).forEach(function (u) { if (u.kind !== 'lorry' || !u.trips || !u.trips[day]) return; var o = by[u.reg] = by[u.reg] || { reg: u.reg, trips: 0, bunches: 0, mill: '' }; o.trips = Math.max(o.trips, Number(u.trips[day]) || 0); });
+      return Object.keys(by).map(function (k) { var o = by[k], u = ((b && b.fleet) || []).find(function (x) { return x.reg === k; }); o.home = u ? u.home : ''; return o; });
+    }
     // header and the time sent: before 7:00 is on time
-    var at = String(c.confirmedAt || ''), mins = /^\d{1,2}:\d{2}$/.test(at) ? Number(at.split(':')[0]) * 60 + Number(at.split(':')[1]) - 420 : null;
+    var at = firstAt(c), mins = /^\d{1,2}:\d{2}$/.test(at) ? Number(at.split(':')[0]) * 60 + Number(at.split(':')[1]) - 420 : null;
     L.push('*' + T('CHIT MUSTER', 'MUSTER CHIT') + ' · ' + String(T(est.bm || c.estate, est.en || c.estate)).toUpperCase() + (est.company ? ' (' + est.company + ')' : '') + '*' + (c.rev > 1 ? ' _(' + T('dibetulkan', 'corrected') + ')_' : ''));
     L.push(T(ui().dayBm, ui().dayEn)[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() +
       (at ? ' · ' + T('dihantar ', 'sent ') + at + (mins == null ? '' : mins <= 0 ? ' ✓' : ' ⚠ ' + T('lewat ', 'late ') + (mins >= 60 ? Math.floor(mins / 60) + T(' jam ', ' h ') : '') + (mins % 60) + T(' min', ' min')) : ''));
@@ -3172,7 +3181,9 @@
       var closed = EA.fh.dayclose && EA.fh.dayclose.isClosed ? EA.fh.dayclose.isClosed(c.estate, prev.date) : false;
       L.push('');
       L.push('*📊 ' + T('SEMALAM', 'YESTERDAY') + ' (' + T(ui().dayBm, ui().dayEn)[pd.getDay()].slice(0, 3) + ' ' + dm(prev.date) + ')*');
-      L.push((pb ? pb + T(' tandan', ' bunches') + tanTxt(c.estate, pb) : T('Tiada tuaian', 'No harvest')) + ' · ' + s.tot(ps.notw) + T(' tidak hadir', ' not working') + ' · chit ' + (prev.confirmedAt || '?') + ' · ' + (closed ? T('tutup hari ✓', 'day closed ✓') : T('belum tutup hari', 'day not closed')));
+      L.push((pb ? pb + T(' tandan', ' bunches') + tanTxt(c.estate, pb) : T('Tiada tuaian', 'No harvest')) + ' · ' + s.tot(ps.notw) + T(' tidak hadir', ' not working') + ' · chit ' + (firstAt(prev) || '?') + ' · ' + (closed ? T('tutup hari ✓', 'day closed ✓') : T('belum tutup hari', 'day not closed')));
+      var lr = lorriesOn(prev.date), lt = lr.reduce(function (a, o) { return a + o.trips; }, 0), lb = lr.reduce(function (a, o) { return a + o.bunches; }, 0), mills = lr.map(function (o) { return o.mill; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+      if (lt) L.push(T('Lori: ', 'Lorry: ') + lt + ' trip' + (mills.length ? T(' ke ', ' to ') + mills.join(', ') : '') + (lb ? ' (' + lb.toLocaleString('en') + T(' tandan)', ' bunches)') : ''));
       if (!pb) {
         var lastH = work.filter(function (w) { return w.date < prev.date && w.date >= addDays(c.date, -7); }).map(function (w) { return w.date; }).sort().reverse().find(function (x) { return bunchesOn(x) > 0; });
         if (lastH) L.push('(' + T('Tuaian akhir ', 'Last harvest ') + dayDm(lastH) + ': ' + bunchesOn(lastH) + T(' tandan', ' bunches') + ')');
@@ -3187,8 +3198,10 @@
       (rp.blocks && rp.blocks.length ? ' (' + rp.blocks.map(function (x) { return blk(x.block) + ' ' + x.bunches; }).join(' · ') + ')' : '') + T(' → lori ke kilang', ' → lorry to the mill') + who(staf));
     carryLines(c).slice(1).forEach(function (x) { act.push(x + who(staf)); });
     var waAlerts = (c.alerts || []).filter(function (a) { return a.kind !== 'grading'; });
-    alertLines(waAlerts).forEach(function (x) { act.push(x); });
-    var units = c.mach && EA.jt ? EA.jt.units(c.estate) : [], unitOf = function (g, m) { return units.find(function (x) { return x.reg === g; }) || { reg: g, kind: m.kind }; };
+    alertLines(waAlerts).forEach(function (x) { act.push(x.replace(/ → (?!dijawab)(.+)$/, ' → ' + T('dijawab: ', 'answered: ') + '$1')); });   // 1.119: the staff's answer, marked
+    // 1.119: who is on a machine on today's chit (old machine jobs: the machine's name is in the lots, e.g. OPH · BACKHOE)
+    function onToday(m) { return (c.rows || []).filter(function (r) { return r.muster === 'H' && EA.lists.MACHINE_JOBS.indexOf(r.task_code) >= 0 && (' ' + String(r.lots || '').toUpperCase() + ' ').indexOf(' ' + String(m.id || '').toUpperCase() + ' ') >= 0; }).map(function (r) { return person(r.worker_id); }); }
+    var nBad = 0, units = c.mach && EA.jt ? EA.jt.units(c.estate) : [], unitOf = function (g, m) { return units.find(function (x) { return x.reg === g; }) || { reg: g, kind: m.kind }; };
     var kname = function (k) { return (EA.jt && EA.jt.KIND[k] ? T(EA.jt.KIND[k][0], EA.jt.KIND[k][1]) : k); };
     if (c.mach) {
       Object.keys(c.mach).forEach(function (g) {
@@ -3198,7 +3211,7 @@
       });
     } else {
       ((b && b.machines && b.machines.lines) || []).forEach(function (m) {
-        if (m.state === 'tiada' && (m.days >= 3 || !m.since)) act.push('• ' + machTitle(m) + T(': tiada pemandu', ': no driver') + (m.since ? ' · ' + m.days + T(' hari kerja', ' working days') : '') + who(mgr));
+        if (m.state === 'tiada' && (m.days >= 3 || !m.since) && !onToday(m).length) { nBad++; act.push('• ' + machTitle(m) + (m.since ? T(': tiada pemandu · ', ': no driver · ') + m.days + T(' hari kerja', ' working days') : T(': belum pernah ada pemandu', ': has never had a driver')) + who(mgr)); }
       });
     }
     (c.jobs || []).filter(function (j) { return j.ask; }).forEach(function (j) { act.push('• ' + T('Kerja lain minta lulus: ', 'Other work to approve: ') + j.task + ' ' + short(j.task) + (j.block ? ' ' + blk(j.block) : '') + ' — ' + j.ask + who(mgr)); });
@@ -3268,15 +3281,15 @@
         if (sb.length) L.push('Stand by: ' + sb.join(', '));
       }
     } else {
-      var ml = (b && b.machines && b.machines.lines) || [];
-      if (ml.length) {
-        var ok = ml.filter(function (m) { return m.state === 'jalan' || m.state === 'sebahagian'; }), bad = ml.length - ok.length;
+      var ml = (b && b.machines && b.machines.lines) || [], lrs = prev ? lorriesOn(prev.date) : [];
+      var ok = ml.filter(function (m) { return onToday(m).length || m.state === 'jalan' || m.state === 'sebahagian'; });
+      var wait = ml.filter(function (m) { return ok.indexOf(m) < 0 && !(m.state === 'tiada' && (m.days >= 3 || !m.since)); });
+      if (ml.length || lrs.length) {
         L.push('');
-        L.push('*' + T('Kenderaan & jentera', 'Vehicles & machines') + '* · ' + ok.length + T(' jalan', ' running') + (bad ? ' · ' + bad + ' ⚠ (' + T('atas', 'above') + ')' : ''));
-        ok.forEach(function (m) {
-          var on = (c.rows || []).filter(function (r) { return r.muster === 'H' && EA.lists.MACHINE_JOBS.indexOf(r.task_code) >= 0 && (r.lots || '').toUpperCase().indexOf(String(m.id || '').toUpperCase()) >= 0; }).map(function (r) { return person(r.worker_id); });
-          L.push('🚜 ' + machTitle(m) + (on.length ? ' · ' + on.join(', ') : '') + ' · ' + machWords(m));
-        });
+        L.push('*' + T('Kenderaan & jentera', 'Vehicles & machines') + '* · ' + (ok.length + lrs.length) + T(' jalan', ' running') + (nBad ? ' · ' + nBad + ' ⚠ (' + T('atas', 'above') + ')' : ''));
+        ok.forEach(function (m) { var on = onToday(m); L.push((/lori/i.test(m.kind) ? '🚚 ' : '🚜 ') + machTitle(m).replace(' · ', ' ') + (on.length ? ' · ' + on.join(', ') : ' · ' + machWords(m))); });
+        lrs.forEach(function (o) { L.push('🚚 ' + T('Lori ', 'Lorry ') + o.reg + (o.home && o.home !== c.estate ? ' (' + T('dari ', 'from ') + ((EA.lists.estate(o.home) || {}).bm || o.home) + ')' : '') + ' · ' + T('semalam ', 'yesterday ') + o.trips + ' trip'); });
+        wait.forEach(function (m) { L.push('• ' + machTitle(m).replace(' · ', ' ') + ' · ' + machWords(m)); });
       }
     }
     // who is not working, by name, with the day count when it is 3 days or more

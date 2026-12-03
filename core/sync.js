@@ -127,6 +127,18 @@ window.EA = window.EA || {};
     if (e && ((EA.switches().jentera) || []).indexOf(e) >= 0) return true;
     return EA.realRole() === 'Owner';
   };
+  // 1.119 Ciri baru: Latihan dahulu, kemudian Live (YC Lee, 3 Dec 2026 8:46 am, "ok for 3"). A new piece is on in Latihan
+  // and on the Owner's own login; when he is happy he flips it Live for every estate in Pentadbiran → Suis → Ciri baru.
+  // Kept in the office's live list under "baru:<key>" (one estate per line), so no new office version is needed.
+  EA.BARU = [{ key: 'chitwa', bm: 'Chit WhatsApp baru', en: 'New WhatsApp chit',
+    nbm: 'Masa hantar, Semalam, PERLU TINDAKAN dengan siapa bertindak, jadual sama, petak sekali sekerja, kenderaan, tidak bekerja dengan nama.',
+    nen: 'Time sent, Yesterday, ACTION NEEDED with who acts, same table, lots once per job, vehicles, not working by name.' }];
+  EA.baru = function (key, est) {
+    var e = est || get('ea.estate', ''), l = (EA.switches().live || {})['baru:' + key] || [];
+    if (e && l.indexOf(e) >= 0) return true;
+    if (EA.testMode()) return !!window['EA_TEST_BARU_' + key];   // the test copy: only tests that ask for it
+    return !!((EA.practice && EA.practice()) || EA.realRole() === 'Owner');
+  };
   EA.rupaBaru = function () { try { return EA.rupaEstate() || (EA.rupaBaruAllowed() && localStorage.getItem('ea.rupaBaru') === '1'); } catch (e) { return false; } };
   EA.setRupaBaru = function (on) { try { if (on) localStorage.setItem('ea.rupaBaru', '1'); else localStorage.removeItem('ea.rupaBaru'); } catch (e) {} };
   EA.testMode = function () { return !!EA.config.TEST_MODE && !EA.switches().testModeOff; };

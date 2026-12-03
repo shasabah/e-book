@@ -231,8 +231,34 @@ EA.roomViews = EA.roomViews || {};
         : t('Hanya Pemilik nampak (login sendiri dan Latihan)', 'Only the Owner sees it (own login and Latihan)')) + '</span></div>' + toggle('sw-jen-' + e, on, true) + '</div>';
     });
     h += '<p class="hint">' + t('Rupa baru sahaja. Tutup suis = baris Jentera hilang, ITF, OP dan ETF dikunci seperti dulu, tanpa versi baru.', 'New look only. Switch off = the Jentera lines go, ITF, OP and ETF are keyed as before, no new version.') + '</p></div>';
+    // 1.119 Ciri baru (YC Lee, 3 Dec 2026 8:46 am): each new piece starts in Latihan; one tap puts it Live at every estate.
+    var liveE = ((d.live || {})['field-harvest'] || []);
+    h += '<div class="card"><h2>' + t('Ciri baru · Latihan dahulu', 'New pieces · Latihan first') + '</h2>';
+    (EA.BARU || []).forEach(function (f) {
+      var on = liveE.length > 0 && liveE.every(function (e) { return ((d.live || {})['baru:' + f.key] || []).indexOf(e) >= 0; });
+      h += '<div class="adm-sw"><div><b>' + esc(t(f.bm, f.en)) + '</b><span>' + (on ? t('LIVE di semua estet: ', 'LIVE at every estate: ') + esc(liveE.join(', ')) : t('Latihan sahaja (dan login Pemilik)', 'Latihan only (and the Owner\'s login)')) + '</span><span>' + esc(t(f.nbm, f.nen)) + '</span></div>' + toggle('sw-baru-' + f.key, on, true) + '</div>';
+    });
+    h += '<p class="hint">' + t('Buka = semua estet guna mulai sekarang. Tutup = kembali ke Latihan sahaja. Tiada versi baru, tiada rekod hilang.', 'On = every estate uses it from now. Off = back to Latihan only. No new version, no record lost.') + '</p></div>';
     h += '<div class="card"><h2>' + t('Log suis', 'Switch log') + '</h2>' + ((d.log || []).length ? d.log.map(function (l) { return '<div class="us-logline"><b>' + esc(l.at) + ' · ' + esc(l.by) + '</b><br>' + esc(l.detail) + '</div>'; }).join('') : '<p class="hint">' + t('Belum ada.', 'Nothing yet.') + '</p>') + '</div>';
     return h;
+  }
+  // 1.119: a new piece Live (or back to Latihan) at every estate where Kerja Ladang is in use, one estate at a time.
+  function confirmBaru(f, on, estates) {
+    EA.ui.openSheet('<h2 id="sheet-title">' + esc(on ? t('Live: ' + f.bm + '?', 'Live: ' + f.en + '?') : t('Kembali ke Latihan: ' + f.bm + '?', 'Back to Latihan: ' + f.en + '?')) + '</h2><p>' +
+      esc(on ? t('Semua di ' + estates.join(', ') + ' guna ini mulai sekarang, dalam 30 minit.', 'Everyone at ' + estates.join(', ') + ' uses it from now, within 30 minutes.') : t('Hanya Latihan dan login Pemilik.', 'Only Latihan and the Owner\'s login.')) + '</p><p class="msg" id="cs-err" hidden></p>' +
+      '<div class="actions"><button class="btn btn-ghost btn-back" type="button" id="cs-back">‹ BACK<small>‹ BALIK</small></button>' +
+      '<button class="btn btn-main" type="button" id="cs-ok">YES<small>Ya</small></button></div>', function (s) {
+        s.querySelector('#cs-back').onclick = EA.ui.closeSheet;
+        s.querySelector('#cs-ok').onclick = async function () {
+          this.disabled = true; var j = null;
+          for (var i = 0; i < estates.length; i++) {
+            j = await load('switches', 'adminSwitch', { which: 'live', on: on, estate: estates[i], room: 'baru:' + f.key });
+            if (!j || !j.ok) break;
+          }
+          if (!j || !j.ok) { this.disabled = false; var m = s.querySelector('#cs-err'); m.textContent = errText((j && j.error) || 'busy'); m.hidden = false; return; }
+          EA.ask('switches'); EA.ui.closeSheet(); EA.ui.toast(t('Suis disimpan', 'Switch saved'));
+        };
+      });
   }
   function confirmSwitch(which, on, estate, title, body) {
     EA.ui.openSheet('<h2 id="sheet-title">' + esc(title) + '</h2><p>' + esc(body) + '</p><p class="msg" id="cs-err" hidden></p>' +
@@ -270,6 +296,13 @@ EA.roomViews = EA.roomViews || {};
     if (mode) mode.onclick = function () { var off = !d.testModeOff;
       confirmSwitch('testMode', !off, '', off ? t('Mod ujian OFF?', 'Test mode OFF?') : t('Mod ujian ON semula?', 'Test mode ON again?'),
         off ? t('Tanda UJIAN dan senarai PIN contoh hilang dari semua telefon dalam 30 minit.', 'TEST marks and the sample PIN list go from every phone within 30 minutes.') : t('Semua bilik kembali ke mod ujian.', 'Every room goes back to test mode.')); };
+    (EA.BARU || []).forEach(function (f) {
+      var bb = el.querySelector('#sw-baru-' + f.key);
+      if (bb) bb.onclick = function () { var liveE = ((d.live || {})['field-harvest'] || []);
+        var on = !(liveE.length > 0 && liveE.every(function (e) { return ((d.live || {})['baru:' + f.key] || []).indexOf(e) >= 0; }));
+        var list = on ? liveE : liveE.concat(((d.live || {})['baru:' + f.key] || []).filter(function (e) { return liveE.indexOf(e) < 0; }));
+        if (list.length) confirmBaru(f, on, list); };
+    });
     ctx.user.estates.forEach(function (e) {
       var rb = el.querySelector('#sw-rupa-' + e);
       if (rb) rb.onclick = function () { var on = (d.rupaEstates || []).indexOf(e) < 0;

@@ -495,8 +495,10 @@
     if (t === 'col') return rbColBody(j);
     if (t === 'jt') return jtBody();
     if (t === 'harv') return mand + dose + rbManList(j) + (kind(j.task, j.block) === 'bunches' ? rbLotsHtml(j) : rbStatus(j));
+    // v1.120: a loader with no tractor on the chit (Sugut, Herman 3 Dec) is still asked SIAP / BELUM, as in the old look;
+    // without the buttons the step asked for an answer that could not be given, so Kerja and Tutup hari were stuck.
     if (t === 'ticket') return '<p class="hint"><b>' + EA.t('Tiada apa untuk diisi.', 'Nothing to key.') + '</b> ' + EA.t('Dibayar ikut tan pada tiket kilang.', 'Paid by the tonnes on the mill ticket.') + '</p>' +
-      j.people.map(function (w) { return '<div class="rb-row"><b>' + esc(person(w)) + '</b><span class="rb-chip">' + EA.t('IKUT TIKET', 'BY TICKET') + '</span></div>'; }).join('');
+      j.people.map(function (w) { return '<div class="rb-row"><b>' + esc(person(w)) + '</b><span class="rb-chip">' + EA.t('IKUT TIKET', 'BY TICKET') + '</span></div>'; }).join('') + rbStatus(j);
     if (t === 'op') return '<p class="hint">' + EA.t('Isi jam meter mula dan tamat.', 'Key the hour meter at start and end.') + '</p>' + j.people.map(function (w) {
       return (draft.lines[w] || []).map(function (l, i) {
         return '<div class="rb-row rb-wrap"><b>' + esc(person(w)) + '</b><span class="rb-inl"><input inputmode="decimal" data-w="' + esc(w) + '" data-i="' + i + '" data-f="ms" value="' + esc(l.ms || '') + '" placeholder="' + EA.t('mula', 'start') + '"> ' +

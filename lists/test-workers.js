@@ -35,5 +35,6 @@ EA.lists.mandorsFor = function (estate) {
   return EA.lists.testWorkers.filter(function (w) { return w.estate === estate && w.mdr; });
 };
 EA.lists.worker = function (id) {
+  id = String(id == null ? '' : id).replace(/~2$/, '');   // 1.121: a second job's key is the same man
   return EA.lists.testWorkers.find(function (w) { return w.id === id; }) || null;
 };

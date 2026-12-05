@@ -35,7 +35,10 @@ EA.lists = EA.lists || {};
     var p = real(estate);
     return (p || fallback(estate)).filter(function (w) { return w.mdr; });
   };
+  // 1.121 Dua kerja sehari: in Kerja a man's second job is kept under "W-…~2" so its numbers stay apart; it is the same man.
+  EA.lists.realId = function (id) { return String(id == null ? '' : id).replace(/~2$/, ''); };
   EA.lists.worker = function (id) {
+    id = EA.lists.realId(id);
     var found = null;
     if (EA.local) (EA.lists.estates || []).some(function (e) { var p = real(e.code); found = p && p.find(function (w) { return w.id === id; }); return !!found; });
     if (found) return found;

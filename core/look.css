@@ -1269,6 +1269,14 @@ body:has(#home-bar.botbar) .sheet-back:not([hidden]) ~ .toast { bottom: auto; to
 .rb-mc i { font-style: normal; font-weight: 800; }
 .rb-mc.off { border-color: var(--line); background: var(--surface); color: var(--muted); text-decoration: line-through; }
 .rb-mc.sel { outline: 3px solid #e0a400; outline-offset: 1px; }
+/* 1.121 Dua kerja sehari: a man's second job (dashed, with a small tag) */
+.rb-mc.rb-k2 { border-style: dashed; }
+.rb-k2t { font-weight: 700; font-size: .7rem; background: #f2b632; color: #2b2000; border-radius: 6px; padding: 1px 5px; }
+.rb-who.rb-k2 { border-style: dashed; }
+.rb-ask2 { display: block; border: 2px solid #f2b632; border-radius: 12px; padding: 8px 10px; margin: 6px 0; }
+.rb-ask2 small { display: block; color: var(--muted); }
+.rb-ask2b { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rb-ask2b .rb-k2go { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
 .rb-movebar { position: sticky; top: 0; z-index: 4; background: #f6b93b; color: #2a1e00; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
 .rb-movejobs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .rb-movejobs button { flex: 1 0 40%; min-height: 44px; border: 2px solid #2a1e00; border-radius: 10px; background: #fff6df; color: #2a1e00; font: inherit; font-weight: 800; }

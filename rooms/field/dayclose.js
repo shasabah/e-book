@@ -86,7 +86,8 @@
       }
       var k = payKind(estate, ls[0]), letter = 'P';
       if (k === 'day') {
-        var d = ls.reduce(function (a, l) { return a + num(l.qty); }, 0);
+        // 1.121 Dua kerja: only the day-paid lines make the day (a second job by piece rate is not a day)
+        var d = ls.filter(function (l) { return payKind(estate, l) === 'day'; }).reduce(function (a, l) { return a + num(l.qty); }, 0);
         if (!(d === 1 || d === 0.5)) out.badDay.push(r.worker_id);
         letter = d === 0.5 ? '½' : '1';
       }

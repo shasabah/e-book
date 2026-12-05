@@ -132,7 +132,11 @@ window.EA = window.EA || {};
   // Kept in the office's live list under "baru:<key>" (one estate per line), so no new office version is needed.
   EA.BARU = [{ key: 'chitwa', bm: 'Chit WhatsApp baru', en: 'New WhatsApp chit',
     nbm: 'Masa hantar, Semalam, PERLU TINDAKAN dengan siapa bertindak, jadual sama, petak sekali sekerja, kenderaan, tidak bekerja dengan nama.',
-    nen: 'Time sent, Yesterday, ACTION NEEDED with who acts, same table, lots once per job, vehicles, not working by name.' }];
+    nen: 'Time sent, Yesterday, ACTION NEEDED with who acts, same table, lots once per job, vehicles, not working by name.' },
+    // 1.121 (Brief_Dua_Kerja_Sehari 1.0, YC Lee 5 Dec 2026 7:49 am "Sign dua kerja"): one man, two jobs on the chit
+    { key: 'duakerja', bm: 'Dua kerja sehari', en: 'Two jobs a day',
+    nbm: 'Di chit, tekan nama orang yang sudah ada kerja: PINDAH atau TAMBAH KERJA KEDUA. Dikira sekali; dua kerja harian ½ + ½.',
+    nen: 'On the chit, tap a man already on a job: MOVE or ADD AS 2ND JOB. Counted once; two day jobs ½ + ½.' }];
   EA.baru = function (key, est) {
     var e = est || get('ea.estate', ''), l = (EA.switches().live || {})['baru:' + key] || [];
     if (e && l.indexOf(e) >= 0) return true;

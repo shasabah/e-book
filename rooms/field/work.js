@@ -30,6 +30,8 @@
   function jobName(code) { var t = task(code); return t ? EA.t(t.bm, t.en) : code; }
   function shortName(code) { return (EA.lists.chitNames && EA.lists.chitNames[code]) || (task(code) ? task(code).en : code); }
   function person(id) { var w = EA.lists.worker(id); return w ? w.name : id; }
+  function realId(id) { return String(id == null ? '' : id).replace(/~2$/, ''); }   // 1.121: "W-…~2" is the man's second job
+  function isK2Id(id) { return /~2$/.test(String(id || '')); }
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; }
   function r2(n) { return Math.round(n * 100) / 100; }
   function niceDate(iso) { var d = new Date(iso + 'T00:00:00'); return ui().dayBm[d.getDay()] + ' ' + d.getDate() + ' ' + ui().monBm[d.getMonth()]; }
@@ -117,6 +119,7 @@
       var j = jobs.find(function (x) { return x.task === r.task_code && x.block === r.block && x.lots.join(' ') === r.lots && (x.mach || '') === (r.machine || ''); });
       if (!j) { j = { key: 'r' + jobs.length, task: r.task_code, block: r.block, lots: r.lots ? r.lots.split(' ') : [], mandor: r.mandor, people: [], mandors: [], mach: r.machine || '', wk: '' }; jobs.push(j); }
       var w = EA.lists.worker(r.worker_id);
+      if (r.k2 === 'Y' || r.note === 'kerja ke-2') { if (!(w && w.mdr)) j.people.push(r.worker_id + '~2'); return; }   // 1.121: his second job, its own numbers
       if (w && w.mdr) j.mandors.push(r.worker_id);     // a mandor supervises: nothing to key for him
       else j.people.push(r.worker_id);
     });
@@ -172,14 +175,16 @@
   }
   function freshDraft(c) {
     var d = { chit: c.chit, chitRev: c.rev || 1, lines: {}, status: {}, checker: c.checker || '', replacing: '', prog: {}, manual: {}, bags: {}, who: {}, pbags: {}, dose: {}, lotwhy: {} };
-    var mine = ownLots();
+    var mine = ownLots(), days2 = {};
+    // 1.121 Dua kerja: a man on two day-paid jobs starts at ½ in each (one man-day, for the record)
+    jobsOf(c).forEach(function (j) { if (kind(j.task, j.block) === 'day') j.people.forEach(function (w) { var r = realId(w); days2[r] = (days2[r] || 0) + 1; }); });
     jobsOf(c).forEach(function (j) {
       j.people.forEach(function (w) {
         var k = kind(j.task, j.block);
         // A harvester keeps his own lot: the one he cut last time, when it is on today's job.
         var own = k === 'bunches' && mine[w] && j.lots.indexOf(mine[w]) >= 0 ? mine[w] : '';
         // v1.34.1: a day-paid job (e.g. the farm tractor ITF) covers all its lots in the day: they all start chosen.
-        d.lines[w] = [{ lot: j.lots.length === 1 ? j.lots[0] : k === 'day' ? j.lots.join(' ') : own, qty: k === 'day' ? '1' : '', bunches: '' }];
+        d.lines[w] = [{ lot: j.lots.length === 1 ? j.lots[0] : k === 'day' ? j.lots.join(' ') : own, qty: k === 'day' ? (days2[realId(w)] > 1 ? '0.5' : '1') : '', bunches: '' }];
         // v1.41: an operator's day starts from the machine's last hour meter.
         if (isOp(j)) { var lm = lastMeter(machOf(j), c.chit); d.lines[w][0].ms = lm == null ? '' : String(lm); d.lines[w][0].me = ''; }
       });
@@ -388,10 +393,12 @@
   }
   function rbHarvest(j) { return rbOn() && kind(j.task, j.block) === 'bunches'; }
   function rbDefaults(jobs) {
-    var ch = false;
+    var ch = false, dayJobs = {};
+    // 1.121 Dua kerja (YC Lee 5 Dec 7:36 am): a man on two day jobs gets ½ in each, for the record
+    jobs.forEach(function (j) { if (rbType(j) === 'day') j.people.forEach(function (w) { var r = realId(w); dayJobs[r] = (dayJobs[r] || 0) + 1; }); });
     jobs.forEach(function (j) {
       if (rbType(j) !== 'day') return;
-      j.people.forEach(function (w) { (draft.lines[w] || []).forEach(function (l) { if (String(l.qty == null ? '' : l.qty) === '' && !zeroWhy(w)) { l.qty = '1'; ch = true; } }); });
+      j.people.forEach(function (w) { (draft.lines[w] || []).forEach(function (l) { if (String(l.qty == null ? '' : l.qty) === '' && !zeroWhy(w)) { l.qty = dayJobs[realId(w)] > 1 ? '0.5' : '1'; ch = true; } }); });
     });
     if (ch) keepDraft();
   }
@@ -476,7 +483,7 @@
         }).join('') + bagBox(j, w) +
         '<div class="rb-b2">' + (j.lots.length > 1 ? '<button type="button" data-w="' + esc(w) + '" data-add="1">' + EA.t('+ PETAK LAIN', '+ ANOTHER LOT') + '</button>' : '') +
         ((draft.lines[w] || []).some(function (l) { return l.lot || l.bunches || l.qty; }) ? '<button type="button" class="rb-red" data-rbclear="' + esc(j.key) + '|' + esc(w) + '">' + EA.t('KOSONGKAN', 'CLEAR') + '</button>' : '') +
-        (askable(j) ? '<button type="button" data-awayw="' + esc(w) + '" data-awayj="' + esc(j.key) + '">' + EA.t('TIDAK HADIR / TIADA KERJA', 'ABSENT / NO WORK') + '</button>' : '') + '</div></div>';
+        (askable(j) && !isK2Id(w) ? '<button type="button" data-awayw="' + esc(w) + '" data-awayj="' + esc(j.key) + '">' + EA.t('TIDAK HADIR / TIADA KERJA', 'ABSENT / NO WORK') + '</button>' : '') + '</div></div>';
     }).join('');
     return h;
   }
@@ -517,7 +524,7 @@
       j.people.map(function (w) {
         return (draft.lines[w] || []).map(function (l, i) {
           return '<div class="rb-row rb-wrap"><b>' + esc(person(w)) + '</b><span class="rb-inl"><input inputmode="decimal" data-f="qty" data-w="' + esc(w) + '" data-i="' + i + '" data-rbin="' + esc(j.key) + '" value="' + esc(l.qty || '') + '"> ' + esc(rbUnit(j)) + '</span>' +
-            (askable(j) ? '<button type="button" class="link-btn" data-awayw="' + esc(w) + '" data-awayj="' + esc(j.key) + '">' + EA.t('tidak hadir', 'absent') + '</button>' : '') + bagBox(j, w) + '</div>';
+            (askable(j) && !isK2Id(w) ? '<button type="button" class="link-btn" data-awayw="' + esc(w) + '" data-awayj="' + esc(j.key) + '">' + EA.t('tidak hadir', 'absent') + '</button>' : '') + bagBox(j, w) + '</div>';
         }).join('');
       }).join('') + rbStatus(j);
   }
@@ -2122,6 +2129,8 @@
                       bags: t.bags != null ? String(t.bags) : '', target: t.target ? String(t.target.total) + ' ' + (t.tunit || t.target.unit) : '',
                       dose: j.task === 'MAN' && String((draft.dose || {})[j.key] || '') !== '' ? String(num(draft.dose[j.key])) : '', hours: isOp(j) ? String(t.hours) : '', machine: j.mach || '' });
     });
+    // 1.121: a second job's lines carry the man's own code, with the note "kerja ke-2"
+    lines.forEach(function (l) { if (isK2Id(l.worker_id)) { l.worker_id = realId(l.worker_id); l.note = (l.note ? l.note + '; ' : '') + 'kerja ke-2'; } });
     return { chit: chit.chit, date: chit.date, estate: chit.estate, label: label, at: at, checker: checker,
              lines: lines, jobs: jobLines, keyedName: ctx.user.name };
   }

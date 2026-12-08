@@ -110,7 +110,9 @@ check('one rule for whether this phone may key a day\'s work, exported from Kerj
 // staff's work vanishes off the screen the moment he closes it. That is a second question, not a second copy:
 // the list still asks workChitOpen, and inWindow leans on the same OPEN_BACK rather than its own number.
 check('Kerja\'s own list still asks that one rule, not a second copy of it (Rule 5)',
-  /c\.estate === estate && \(inWindow\(c\) \|\| EA\.fh\.workChitOpen\(c\)\)/.test(wkjs)
+  // 1.123: the estate's chits come from one pool (this phone's, plus the office's where the Kerani keys the work); the
+  // rule asked of each is unchanged
+  (/c\.estate === estate && \(inWindow\(c\) \|\| EA\.fh\.workChitOpen\(c\)\)/.test(wkjs) || /pool\.filter\(function \(c\) \{ return inWindow\(c\) \|\| EA\.fh\.workChitOpen\(c\); \}\)/.test(wkjs))
   && /function inWindow\(c\) \{[^}]*oldestOpen\(\)/.test(wkjs), 'chitsFor');
 check('the close asks before it offers a jump to Kerja',
   /var canKey = EA\.fh\.workChitOpen \? EA\.fh\.workChitOpen\(c\) : true;/.test(dc), 'canKey');

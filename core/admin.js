@@ -222,6 +222,15 @@ EA.roomViews = EA.roomViews || {};
         : t('Staf isi Ramp & lori dan DN · Kerani isi tiket', 'The staff keys Ramp & lorry and the DN · the clerk keys the ticket')) + '</span></div>' + toggle('sw-kdn-' + e, on, true) + '</div>';
     });
     h += '<p class="hint">' + t('Rekod sama. Tutup suis = Kerani kembali ke tiket sahaja, tanpa versi baru.', 'Same records. Switch off = the clerk is back to tickets only, no new version.') + '</p></div>';
+    // v1.122 (Brief_Kerani_Isi_Kerja_Meliau, signed 8 Dec 2026): the Kerani keys the day's work (Jadual Kerja) at this estate.
+    var kkE = d.keraniKerja || [];
+    h += '<div class="card"><h2>' + t('Kerani isi Kerja', 'Clerk keys the work') + '</h2>';
+    ctx.user.estates.filter(function (e) { return e !== 'SDK'; }).forEach(function (e) {
+      var on = kkE.indexOf(e) >= 0;
+      h += '<div class="adm-sw"><div><b>' + t('Kerani isi Kerja: ', 'Clerk keys the work: ') + e + '</b><span>' + (on ? t('Kerani isi Jadual Kerja esok pagi dari kertas · Staf semak & tutup hari', 'The clerk keys the work table next morning from the paper · the staff checks and closes')
+        : t('Staf isi Kerja (kerja demi kerja)', 'The staff keys the work job by job')) + '</span></div>' + toggle('sw-kk-' + e, on, true) + '</div>';
+    });
+    h += '<p class="hint">' + t('Rekod sama. Tutup suis = Staf isi Kerja seperti biasa, tanpa versi baru.', 'Same records. Switch off = the staff keys the work as before, no new version.') + '</p></div>';
     // v1.113 (Handoff_Jentera_Peringkat_1 §1): the Jentera lines on the chit and in Kerja, by estate, new look only.
     var jenE = d.jentera || [];
     h += '<div class="card"><h2>' + t('Jentera', 'Machines') + '</h2>';
@@ -310,6 +319,11 @@ EA.roomViews = EA.roomViews || {};
           on ? t('Semua di ' + e + ' nampak Chit dan Kerja dalam rupa baru, tanpa butang KEMBALI. Rekod sama.', 'Everyone at ' + e + ' gets Chit and Kerja in the new look, with no way back on the phone. Same records.')
             : t('Semua di ' + e + ' kembali ke rupa lama. Tiada rekod hilang.', 'Everyone at ' + e + ' goes back to the old look. No record is lost.')); };
       var kb = el.querySelector('#sw-kdn-' + e);
+      var kkb = el.querySelector('#sw-kk-' + e);
+      if (kkb) kkb.onclick = function () { var on = (d.keraniKerja || []).indexOf(e) < 0;
+        confirmSwitch('keraniKerja', on, e, on ? t('Kerani isi Kerja di ' + e + '?', 'Clerk keys the work at ' + e + '?') : t('Kembali: Staf isi Kerja di ' + e + '?', 'Back: the staff keys the work at ' + e + '?'),
+          on ? t('Kerani di ' + e + ' nampak KERJA (Jadual Kerja). Staf masih boleh, dan Staf tutup hari.', 'The clerk at ' + e + ' gets KERJA (work table). The staff still can, and closes the day.')
+            : t('Kerani di ' + e + ' tiada KERJA lagi. Tiada rekod hilang.', 'The clerk at ' + e + ' no longer has KERJA. No record is lost.')); };
       if (kb) kb.onclick = function () { var on = (d.keraniDn || []).indexOf(e) < 0;
         confirmSwitch('keraniDn', on, e, on ? t('Kerani isi DN di ' + e + '?', 'Clerk keys the DN at ' + e + '?') : t('Kembali: Staf isi DN di ' + e + '?', 'Back: the staff keys the DN at ' + e + '?'),
           on ? t('Kerani di ' + e + ' nampak RAMP & LORI dan boleh simpan DN. Staf masih boleh, dan Staf tutup hari.', 'The clerk at ' + e + ' gets RAMP & LORRY and can save the DN. The staff still can, and closes the day.')

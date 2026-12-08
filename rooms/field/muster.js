@@ -3544,7 +3544,8 @@
         // The day is named on every line now that the card holds more than one: "Chit 1 · Selasa 17 Nov · 06:05".
         return '<div class="list-line"><div><b>Chit ' + esc(c.chit.split('-').pop()) + '</b> · <b>' + esc(dayDm(c.date)) + '</b> · ' + esc(c.confirmedAt) + (c.rev > 1 ? ' · ' + EA.t('dibetulkan', 'corrected') : '') +
           '<span class="en">' + EA.t('Bekerja ', 'Working ') + s.tot(s.worked) + ' · ' + EA.t('Tidak bekerja ', 'Not working ') + s.tot(s.notw) + ' · ' + EA.t('Jumlah ', 'Total ') + s.tot(s.grand) + '</span></div>' +
-          '<div class="acts"><span class="pill ' + (waiting ? 'wait">' + EA.t('Menunggu', 'Waiting') : 'ok">' + EA.t('Dihantar', 'Sent')) + '</span>' +
+          // v1.122 (Brief_Kerani_Isi_Kerja_Meliau A2): where the Kerani keys the work, an unsent chit holds her up, so it shows red.
+          '<div class="acts"><span class="pill ' + (waiting ? (EA.keraniKerja && EA.keraniKerja(c.estate) ? 'bad">' + EA.t('Belum dihantar', 'Not sent yet') : 'wait">' + EA.t('Menunggu', 'Waiting')) : 'ok">' + EA.t('Dihantar', 'Sent')) + '</span>' +
           '<button type="button" class="btn btn-ghost" data-view="' + esc(c.chit) + '">VIEW<small>Lihat</small></button>' +
           (canKey(ctx.user) ? '<button type="button" class="btn btn-ghost" data-fix="' + esc(c.chit) + '">CORRECT<small>Betulkan</small></button>' : '') +
           '</div></div>';
@@ -3670,6 +3671,29 @@
   EA.fh = EA.fh || {};
   EA.fh.viewOnly = viewOnly;
   EA.fh.allChits = chits;
+  // v1.122 (Brief_Kerani_Isi_Kerja_Meliau A1): the estate's chits from the office, so a phone that did not key a chit can
+  // still key its work. Only where "Kerani isi Kerja" is on (Sugut and Paitan are unchanged). Kept per estate on the phone
+  // for no signal. An office chit is read only here: it is corrected on the phone that keyed it (BETULKAN), never here.
+  var OFF = 'fh.offchits';
+  EA.fh.officeChits = function (estate) { var all = EA.local.get(OFF, {}) || {}; return (all[estate] && all[estate].chits) || []; };
+  EA.fh.officeChitsAt = function (estate) { var all = EA.local.get(OFF, {}) || {}; return (all[estate] && all[estate].at) || ''; };
+  EA.fh.refreshOfficeChits = function (estate) {
+    if (!estate || !EA.sendLink() || !navigator.onLine || !(EA.keraniKerja && EA.keraniKerja(estate))) return Promise.resolve(false);
+    return EA.ask('chits', { estate: estate }).then(function (j) {
+      if (!j || !j.ok || !Array.isArray(j.chits)) return false;
+      var all = EA.local.get(OFF, {}) || {}, before = JSON.stringify((all[estate] || {}).chits || []);
+      all[estate] = { at: j.at || '', chits: j.chits.map(function (c) { c.office = true; c.estate = estate; return c; }) };
+      EA.local.set(OFF, all);
+      return before !== JSON.stringify(all[estate].chits);
+    }).catch(function () { return false; });
+  };
+  // The phone's own chits, plus the office's for a switched estate when this phone has not got that chit itself.
+  EA.fh.estateChits = function (estate) {
+    var mine = chits().filter(function (c) { return c.estate === estate; });
+    if (!(EA.keraniKerja && EA.keraniKerja(estate))) return mine;
+    var have = {}; mine.forEach(function (c) { have[c.chit] = 1; });
+    return mine.concat(EA.fh.officeChits(estate).filter(function (c) { return !have[c.chit]; }));
+  };
   // v1.75: one window for correcting a chit, read by Kerja too, so the number cannot drift between screens
   // the way the phone's 3 and the office's 3 did (Rule 5).
   EA.fh.FIX_DAYS = FIX_DAYS;

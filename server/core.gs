@@ -284,7 +284,7 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { crop: 1, dayclose: 1, workers: 1, mills: 1, todo: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1 };
+var READS_ = { crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
@@ -319,6 +319,7 @@ function doRead_(user, req) {
   if (req.action === 'backlog') return backlog(req.estate);
   if (req.action === 'rounds') return rounds_(req.estate);
   if (req.action === 'dayclose') return dayCloseRead_(req.estate);
+  if (req.action === 'chits') return chitsRead_(req.estate);
   if (req.action === 'crop') {
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
     return crop_(req.estate, String(req.month));
@@ -445,10 +446,13 @@ function findUserInSheet_(key) {
 var TICKET_TABS = ['FH_TICKET', 'FH_GRADING', 'FH_TICKET_BLOCK', 'FH_TICKET_HARV'];
 // v1.112 (Brief_Kerani_DN_Meliau): the ramp and DN tabs a Kerani may write at an estate with "Kerani isi DN" on.
 var KERANI_DN_TABS = ['FH_COLLECT', 'FH_DISPATCH', 'FH_DISPATCH_LOT'];
-function canWrite_(user, tab, row, keraniDn) {
+// v1.122 (Brief_Kerani_Isi_Kerja_Meliau, signed 8 Dec 2026): the work tabs a Kerani may write where "Kerani isi Kerja" is on.
+var KERANI_KERJA_TABS = ['FH_WORK', 'FH_JOBDAY'];
+function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   var r = user.role;
   if (tab === 'APP_ERROR' || tab === 'CHECK') return true;
   if (r === 'Clerk' && KERANI_DN_TABS.indexOf(tab) >= 0 && row && (keraniDn || switches_().keraniDn || []).indexOf(String(row.estate)) >= 0) return true;
+  if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0) return true;
   // v1.49 SEMAK PETAK: the Staf bertugas ticks which lots have had the round (LIST_LOTSTART), for his own estate.
   // It is a record of field work, not a shared list, so the staff may write it; every tick is a new row.
   if (tab === 'LIST_LOTSTART') return r === 'Staff' || r === 'Owner' || r === 'HQ';
@@ -559,13 +563,13 @@ function saveBatch(user, items) {
       }
       return (tabs[name] = { sh: sh, head: head, missing: missing, seen: seen, older: older, add: [], last: last });
     }
-    var keraniDn = switches_().keraniDn || [];
+    var sw0 = switches_(), keraniDn = sw0.keraniDn || [], keraniKerja = sw0.keraniKerja || [];
     items.forEach(function (it) {
       var row = it && it.row, tab = it && it.tab;
       var id = row && row.id;
       function fail(e) { results.push({ id: id || '', ok: false, error: e }); }
       if (!tab || tab === USERS_TAB || !row || typeof row !== 'object') return fail('bad_entry');
-      if (!canWrite_(user, String(tab), row, keraniDn)) return fail('not_allowed');
+      if (!canWrite_(user, String(tab), row, keraniDn, keraniKerja)) return fail('not_allowed');
       // v1.3: a lorry's delivery note cannot be changed once its mill ticket is keyed.
       if ((tab === 'FH_DISPATCH' || tab === 'FH_DISPATCH_LOT') && row.replaces && row.trip && ticketed_(row.estate)[row.trip]) return fail('ticketed');
       var t = tabInfo(String(tab));
@@ -738,6 +742,49 @@ function history_(estate, month) {
            days: Object.keys(days).sort().reverse().map(function (d) { return days[d]; }) };
 }
 // v1.43: the last 14 days with a chit and whether each is closed, for the staff's TUTUP HARI list and Perlu tindakan.
+// v1.122 (Brief_Kerani_Isi_Kerja_Meliau §5, A1): any phone of the estate reads the estate's chits of the last days from the
+// office (FH_CHIT + FH_MUSTER, the rows that stand), with each chit's work lines (FH_WORK, FH_JOBDAY) and who keyed them.
+// Built once for every estate (Rule 5). Read only: a chit is still corrected on the phone that keyed it. Old data
+// (IMPORT) is left out, as everywhere live work is counted.
+var CHIT_READ_DAYS = 7;
+function chitsRead_(estate) {
+  var since = daysAgo_(CHIT_READ_DAYS), today = todayKL_(), out = {}, order = [];
+  var un = {}; try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}
+  function get(id, d) {
+    if (!out[id]) { out[id] = { chit: id, date: d, estate: estate, rows: [], work: [], jobs: [], rain_mm: '', confirmedAt: '', keyedBy: '', keyedName: '', note: '', rev: 0, office: true }; order.push(id); }
+    return out[id];
+  }
+  standingRows_('FH_CHIT', estate).forEach(function (r) {
+    var d = String(r.date).slice(0, 10);
+    if (!live_(r) || d < since || d > today) return;
+    var c = get(String(r.chit), d);
+    c.rain_mm = String(r.rain_mm || ''); c.rain_time = String(r.rain_time || ''); c.confirmedAt = String(r.confirmed_at || r.keyed_at || '');
+    c.keyedBy = String(r.keyed_by || ''); c.keyedName = un[c.keyedBy] || c.keyedBy; c.note = String(r.note || '');
+    if (/^Dari rancangan/.test(c.note)) c.fromPlan = c.note.split(' ')[2] || 'plan';
+  });
+  readRows_('FH_CHIT', estate).all.forEach(function (r) { var c = out[String(r.chit)]; if (c) c.rev++; });
+  standingRows_('FH_MUSTER', estate).forEach(function (r) {
+    var c = out[String(r.chit)];
+    if (!c || !live_(r)) return;
+    c.rows.push({ id: String(r.id), worker_id: String(r.worker_id), muster: String(r.muster || ''), task_code: String(r.task_code || ''), block: String(r.block || ''),
+      lots: String(r.lots || ''), mandor: String(r.mandor || ''), machine: String(r.machine || ''), note: String(r.note || ''), k2: String(r.note || '') === 'kerja ke-2' ? 'Y' : '' });
+  });
+  standingRows_('FH_WORK', estate).forEach(function (r) {
+    var c = out[String(r.chit)];
+    if (!c || !live_(r)) return;
+    c.work.push({ id: String(r.id), worker_id: String(r.worker_id), task_code: String(r.task_code || ''), block: String(r.block || ''), lot: String(r.lot || ''),
+      qty: String(r.qty === '' || r.qty == null ? '' : r.qty), unit: String(r.unit || ''), bunches: String(r.bunches === '' || r.bunches == null ? '' : r.bunches), bags: String(r.bags || ''),
+      note: String(r.note || ''), keyedBy: String(r.keyed_by || ''), keyedName: un[String(r.keyed_by)] || String(r.keyed_by || ''), keyedAt: String(r.keyed_at || '') });
+  });
+  standingRows_('FH_JOBDAY', estate).forEach(function (r) {
+    var c = out[String(r.chit)];
+    if (!c || !live_(r)) return;
+    c.jobs.push({ task_code: String(r.task_code || ''), block: String(r.block || ''), lots: String(r.lots || ''), status: String(r.job_status || ''), reason: String(r.reason || ''),
+      progress: String(r.progress || ''), keyedBy: String(r.keyed_by || ''), keyedName: un[String(r.keyed_by)] || String(r.keyed_by || ''), keyedAt: String(r.keyed_at || '') });
+  });
+  return { ok: true, estate: estate, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), since: since,
+    chits: order.map(function (id) { return out[id]; }).filter(function (c) { return c.rows.length; }) };
+}
 function dayCloseRead_(estate) {
   CLOSED_MEMO_ = null;   // the day locks are read fresh in every call
   var from = dayCloseFrom_(), since = daysAgo_(14), cl = dayCloses_(estate), out = {};
@@ -1532,7 +1579,7 @@ function phoneNames_(u) { try { var o = JSON.parse(String(u.phone_names || '{}')
 // v1.112 keraniDn (Brief_Kerani_DN_Meliau, signed 28 Nov 2026): estates where the Kerani keys Ramp & lorry and the DN.
 // v1.113 jentera (Handoff_Jentera_Peringkat_1 §1): estates where the Jentera lines are live on the chit and in Kerja (new look
 // only). Off: only the Owner sees them, on his own login and in Latihan.
-function switches_() { var w = getJson_('SWITCHES', {}); return { testModeOff: !!w.testModeOff, live: w.live || {}, cleanFrom: liveFrom_(), rupaBaru: w.rupaBaru || [], rupaEstates: w.rupaEstates || [], keraniDn: w.keraniDn || [], jentera: w.jentera || [] }; }
+function switches_() { var w = getJson_('SWITCHES', {}); return { testModeOff: !!w.testModeOff, live: w.live || {}, cleanFrom: liveFrom_(), rupaBaru: w.rupaBaru || [], rupaEstates: w.rupaEstates || [], keraniDn: w.keraniDn || [], keraniKerja: w.keraniKerja || [], jentera: w.jentera || [] }; }
 
 // When each phone last reached the office, with its app version and how many records were waiting.
 // Written at most every 5 minutes per phone (or when the version or waiting count changes).
@@ -1721,7 +1768,7 @@ function adminSwitches_() {
   if (lg && lg.getLastRow() > 1) lg.getRange(2, 1, lg.getLastRow() - 1, USERS_LOG_COLS.length).getValues().forEach(function (r) {
     if (String(r[3]) === 'switch' || String(r[3]) === 'test_off') log.push({ at: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm') : String(r[0]).replace(/^'/, ''), by: String(r[2]), detail: String(r[6]) });
   });
-  return { ok: true, testPinsOn: testOn, testModeOff: sw.testModeOff, live: sw.live, rupaBaru: sw.rupaBaru, rupaEstates: sw.rupaEstates, keraniDn: sw.keraniDn, jentera: sw.jentera, people: people, log: log.reverse().slice(0, 10) };
+  return { ok: true, testPinsOn: testOn, testModeOff: sw.testModeOff, live: sw.live, rupaBaru: sw.rupaBaru, rupaEstates: sw.rupaEstates, keraniDn: sw.keraniDn, keraniKerja: sw.keraniKerja, jentera: sw.jentera, people: people, log: log.reverse().slice(0, 10) };
 }
 function adminSwitch_(user, req) {
   var lock = LockService.getScriptLock();
@@ -1769,6 +1816,13 @@ function adminSwitch_(user, req) {
       w.keraniDn = (w.keraniDn || []).filter(function (x) { return x !== ke; });
       if (on) w.keraniDn.push(ke);
       detail = (on ? 'Kerani isi DN: ' : 'Staf isi DN: ') + ke;
+    } else if (which === 'keraniKerja') {
+      // v1.122 (Brief_Kerani_Isi_Kerja_Meliau §5): at this estate the Kerani keys the day's work (Jadual Kerja); the staff still may, and closes.
+      var kk = String(req.estate || '');
+      if (ESTATES.indexOf(kk) < 0) return { ok: false, error: 'bad_estates' };
+      w.keraniKerja = (w.keraniKerja || []).filter(function (x) { return x !== kk; });
+      if (on) w.keraniKerja.push(kk);
+      detail = (on ? 'Kerani isi Kerja: ' : 'Staf isi Kerja: ') + kk;
     } else if (which === 'jentera') {
       // v1.113 (Handoff_Jentera_Peringkat_1 §1): the Jentera lines live at this estate (new look only).
       var je = String(req.estate || '');

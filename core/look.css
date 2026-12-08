@@ -1358,3 +1358,25 @@ body:has(#rb-done) #room { padding-bottom: 84px; }
 .rb-bb #rb-done-hint { font-size: .82rem; padding: 4px 10px; margin-bottom: 4px; }
 body:has(#room:not([hidden]) .rb-bb) .toast { bottom: auto; top: calc(12px + env(safe-area-inset-top, 0px)); }
 .jt-calc .warn { color: var(--wait-ink, #7a4a00); font-weight: 800; }
+/* 1.123 Jadual Kerja (clerk's work table, Brief_Kerani_Isi_Kerja_Meliau): laptop first; on a phone the table scrolls sideways */
+.jk-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; }
+table.jk { border-collapse: collapse; width: 100%; min-width: 640px; font-size: .95rem; }
+table.jk th { font-weight: 600; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: bottom; white-space: nowrap; }
+table.jk th small, table.jk td small, .jk-sec h2 .en { display: block; font-weight: 400; color: var(--muted); font-size: .78rem; }
+.jk-sec h2 .en { display: inline; }
+table.jk td { padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.jk td.jk-who { min-width: 150px; }
+table.jk .jk-in { font: inherit; width: 100%; min-width: 64px; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: right; }
+table.jk .jk-in.jk-lot { text-align: left; min-width: 72px; }
+table.jk tr.jk-mdr td { color: var(--muted); }
+.jk-mk { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.jk-chit { color: var(--wait-ink); background: var(--wait-soft); }
+.jk-same { color: var(--ok); background: var(--ok-soft); }
+.jk-diff { color: var(--bad); background: var(--bad-soft); }
+.jk-fl { display: inline-block; font-size: .8rem; color: var(--wait-ink); white-space: nowrap; }
+.jk-fl.bad { color: var(--bad); font-weight: 600; }
+.jk-lots { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 10px 0 4px; }
+.jk-lot1 { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.jk-lot1 .seg button { min-width: 72px; }
+.jk-lots .jk-in.jk-why { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; min-width: 180px; background: var(--surface); color: var(--ink); }
+.jk-lh { font-weight: 600; }

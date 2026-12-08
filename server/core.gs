@@ -447,7 +447,7 @@ var TICKET_TABS = ['FH_TICKET', 'FH_GRADING', 'FH_TICKET_BLOCK', 'FH_TICKET_HARV
 // v1.112 (Brief_Kerani_DN_Meliau): the ramp and DN tabs a Kerani may write at an estate with "Kerani isi DN" on.
 var KERANI_DN_TABS = ['FH_COLLECT', 'FH_DISPATCH', 'FH_DISPATCH_LOT'];
 // v1.122 (Brief_Kerani_Isi_Kerja_Meliau, signed 8 Dec 2026): the work tabs a Kerani may write where "Kerani isi Kerja" is on.
-var KERANI_KERJA_TABS = ['FH_WORK', 'FH_JOBDAY'];
+var KERANI_KERJA_TABS = ['FH_WORK', 'FH_JOBDAY', 'FH_ALERT'];   // FH_ALERT: the "Ya, betul" checks Kerja's save sends the clerk
 function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   var r = user.role;
   if (tab === 'APP_ERROR' || tab === 'CHECK') return true;
@@ -751,7 +751,7 @@ function chitsRead_(estate) {
   var since = daysAgo_(CHIT_READ_DAYS), today = todayKL_(), out = {}, order = [];
   var un = {}; try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}
   function get(id, d) {
-    if (!out[id]) { out[id] = { chit: id, date: d, estate: estate, rows: [], work: [], jobs: [], rain_mm: '', confirmedAt: '', keyedBy: '', keyedName: '', note: '', rev: 0, office: true }; order.push(id); }
+    if (!out[id]) { out[id] = { chit: id, date: d, estate: estate, rows: [], work: [], jobdays: [], rain_mm: '', confirmedAt: '', keyedBy: '', keyedName: '', note: '', rev: 0, office: true }; order.push(id); }
     return out[id];
   }
   standingRows_('FH_CHIT', estate).forEach(function (r) {
@@ -779,11 +779,25 @@ function chitsRead_(estate) {
   standingRows_('FH_JOBDAY', estate).forEach(function (r) {
     var c = out[String(r.chit)];
     if (!c || !live_(r)) return;
-    c.jobs.push({ task_code: String(r.task_code || ''), block: String(r.block || ''), lots: String(r.lots || ''), status: String(r.job_status || ''), reason: String(r.reason || ''),
+    c.jobdays.push({ task_code: String(r.task_code || ''), block: String(r.block || ''), lots: String(r.lots || ''), status: String(r.job_status || ''), reason: String(r.reason || ''),
       progress: String(r.progress || ''), keyedBy: String(r.keyed_by || ''), keyedName: un[String(r.keyed_by)] || String(r.keyed_by || ''), keyedAt: String(r.keyed_at || '') });
   });
+  // 1.123 A9 (Rancang & sahkan): a planned day whose chit the staff has not confirmed yet comes as a held chit. The clerk
+  // may key its work; her phone keeps it and saves nothing until the confirmed chit of that day arrives.
+  var held = [];
+  try {
+    plans_(estate).forEach(function (p) {
+      if (p.done || p.date < since || p.date > today) return;
+      var rows = p.rows.filter(function (r) { return live_(r); }).map(function (r) {
+        return { id: String(r.id), worker_id: String(r.worker_id), muster: String(r.muster || ''), task_code: String(r.task_code || ''), block: String(r.block || ''),
+          lots: String(r.lots || ''), mandor: String(r.mandor || ''), machine: String(r.machine || ''), note: String(r.note || ''), k2: String(r.note || '') === 'kerja ke-2' ? 'Y' : '' };
+      });
+      if (rows.length) held.push({ chit: p.plan, date: p.date, estate: estate, rows: rows, work: [], jobdays: [], rain_mm: '', confirmedAt: p.at, keyedBy: p.by, keyedName: un[p.by] || p.by,
+        note: '', rev: 1, office: true, held: true, fromPlan: p.plan });
+    });
+  } catch (e) {}
   return { ok: true, estate: estate, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), since: since,
-    chits: order.map(function (id) { return out[id]; }).filter(function (c) { return c.rows.length; }) };
+    chits: order.map(function (id) { return out[id]; }).filter(function (c) { return c.rows.length; }).concat(held) };
 }
 function dayCloseRead_(estate) {
   CLOSED_MEMO_ = null;   // the day locks are read fresh in every call

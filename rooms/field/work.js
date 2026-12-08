@@ -173,6 +173,7 @@
       }
       return d;
     }
+    if (jk && !c.held) { var cd = jkCarry(c); if (cd) return cd; }   // 1.123 A9: the clerk's held plan becomes this chit's draft
     return freshDraft(c);
   }
   function freshDraft(c) {
@@ -373,7 +374,7 @@
   // Only the screen is new. Every button writes the same draft through the same handlers (wireJobs), and SIMPAN,
   // the checks and the records are the ones the old screen uses. Jobs the sample did not redraw (CPS by lot, a day
   // job over several lots) open with the old card inside, so nothing is lost.
-  function rbOn() { return !!(EA.rupaBaru && EA.rupaBaru()); }
+  function rbOn() { return !jk && !!(EA.rupaBaru && EA.rupaBaru()); }   // 1.123: the clerk's Jadual Kerja keeps the old look's rules
   // The big estate heading is folded away on the new Kerja (the thin green line says where you are), as in the sample;
   // the sending line with HANTAR stays. Back on any other screen the heading returns.
   function rbRoom(on) { try { document.body.classList.toggle('rb-room', !!on); } catch (e) {} }
@@ -1007,6 +1008,7 @@
   }
   // The job line's lot-by-lot progress in the new look (Ha jobs keep their own, progText).
   function rbProg(j) {
+    if (draft && draft.jk) return jkProg(j);   // 1.123 Jadual Kerja: each lot HABIS / BELUM
     if (!rbOn()) return '';
     if (j.task === 'ITF' || (j.task === 'LFF' && rbColOf(j))) return rbColProg(j);
     return rbHarvProg(j);
@@ -1367,8 +1369,371 @@
     return out;
   }
 
+  // ---------- 1.123 Jadual Kerja (Brief_Kerani_Isi_Kerja_Meliau v1.0, signed by Yu Chen 8 Dec 2026; sample accepted 8 Dec) ----------
+  // Where "Kerani isi Kerja" is on, the clerk keys a whole day's work the next morning from the mandors' paper log sheets,
+  // in one table: a section per job on the chit, a row per worker on the chit (a harvester on two lots: a row per lot),
+  // columns in the paper's units, Enter moves down the column. Only the screen is new. Every box writes the same draft,
+  // and SIMPAN runs the same checks and the same save as Kerja, so the clerk's lines are exactly the lines Sugut writes.
+  // The old look's rules apply here (rbOn() is false while jk is on). Ha jobs are keyed man by man: the paper gives each
+  // man's Ha. The lot mark and the pump loads go on the work line's note (no new column, so the office sheet is unchanged):
+  //   "Petak ikut chit" (paper lot empty) · "Petak sama dengan kertas" (paper = chit) · "Petak beza dari chit (chit 6-6)"
+  //   "Pam 16 L: 5 (80 L)" on a spray line; the pay unit stays Ha.
+  var jk = false, PAM_L = 16;
+  function isSpray(j) { var t = task(j.task); return !!t && /^Racun/.test(t.bm); }
+  function hm(s) { var m = /(\d{2}:\d{2})/.exec(String(s || '')); return m ? m[1] : ''; }
+  function jkInit(jobs) {
+    // Run on every drawing: a man added to the chit later gets his row the same way (only rows never set up are touched).
+    draft.jkInit = 1; draft.jk = 1; draft.date = chit.date; draft.estate = chit.estate; draft.held = chit.held ? 1 : 0;
+    draft.jobSig = {}; draft.jobOf = {};
+    jobs.forEach(function (j) {
+      var k = kind(j.task, j.block);
+      draft.jobSig[j.key] = j.task + '|' + j.block + '|' + j.lots.join(' ') + '|' + (j.mach || '');
+      if (isHa(j)) draft.manual[j.key] = true;   // the paper gives each man's Ha
+      j.people.forEach(function (w) {
+        draft.jobOf[w] = j.key;
+        var ls = draft.lines[w] = draft.lines[w] || [{ lot: '', qty: '', bunches: '' }];
+        if (!ls.some(function (l) { return l.cl === undefined; })) return;
+        if (k === 'bunches' && j.lots.length > 1 && ls.length === 1 && !String(ls[0].bunches || '')) {
+          draft.lines[w] = j.lots.map(function (l) { return { lot: l, qty: '', bunches: '', cl: l }; });   // one row per chit lot
+          return;
+        }
+        ls.forEach(function (l) {
+          if (l.cl !== undefined) return;
+          if (!l.lot && j.lots.length > 1 && k !== 'ticket') l.lot = j.lots.join(' ');
+          l.cl = l.lot || '';
+        });
+      });
+    });
+    keepDraft();
+  }
+  // The chit's lots for a row: the row's own lot when the chit gave it one per row, else the job's lots.
+  function jkChitLots(j, l) { return l.cl && l.cl.indexOf(' ') < 0 ? [l.cl] : j.lots.slice(); }
+  function jkMark(j, l) {
+    var p = String(l.paper || '').trim();
+    if (!p) return 'chit';
+    return jkChitLots(j, l).indexOf(p) >= 0 || p === jkChitLots(j, l).join(' ') ? 'same' : 'diff';
+  }
+  var JK_MARK = { chit: ['ikut chit', 'as the chit', 'jk-chit'], same: ['sama dengan kertas', 'same as the paper', 'jk-same'], diff: ['beza dari chit', 'differs from the chit', 'jk-diff'] };
+  function jkLotOf(j, l) { var p = String(l.paper || '').trim(); return p || l.cl || (j.lots.length === 1 ? j.lots[0] : j.lots.join(' ')); }
+  function jkNote(j, l) {
+    if (!draft || !draft.jk) return '';
+    var m = jkMark(j, l), out = ['Petak ' + JK_MARK[m][0] + (m === 'diff' ? ' (chit ' + jkChitLots(j, l).join(' ') + ')' : '')];
+    if (isSpray(j) && String(l.pam || '') !== '') out.push('Pam ' + PAM_L + ' L: ' + num(l.pam) + ' (' + r2(num(l.pam) * PAM_L) + ' L)');
+    return out.join(' · ');
+  }
+  // The lots of a job marked HABIS / BELUM: Ha jobs through draft.prog (as Kerja), the others through draft.tlot.
+  function jkTl(j) { draft.tlot = draft.tlot || {}; return (draft.tlot[j.key] = draft.tlot[j.key] || {}); }
+  function jkUsedLots(j) {
+    var out = j.lots.slice();
+    j.people.forEach(function (w) { (draft.lines[w] || []).forEach(function (l) { String(l.lot || '').split(' ').forEach(function (x) { if (x && out.indexOf(x) < 0 && EA.lists.lot(ctx.estate, x)) out.push(x); }); }); });
+    return out;
+  }
+  function jkLotList(j) {
+    if (kind(j.task, j.block) === 'ticket') return [''];
+    if (isHa(j)) {
+      var used = jkUsedLots(j), pg = draft.prog[j.key] = draft.prog[j.key] || {};
+      used.forEach(function (l) { if (!(l in pg)) pg[l] = ''; });
+      Object.keys(pg).forEach(function (l) { if (used.indexOf(l) < 0) delete pg[l]; });   // a typed lot taken back leaves the list
+      return progLots(j);
+    }
+    var u = jkUsedLots(j);
+    return u.length ? u : [''];       // '' = the job as a whole (a job with no lot on the chit)
+  }
+  function jkLotState(j, l) {
+    if (isHa(j)) { var v = String((draft.prog[j.key] || {})[l] == null ? '' : draft.prog[j.key][l]); return { v: v === '100' ? 'Y' : v === '0' ? 'N' : '', note: (lotWhy(j)[l] || {}).note || '' }; }
+    return jkTl(j)[l] || { v: '', note: '' };
+  }
+  function jkSetLot(j, l, v, note) {
+    if (isHa(j)) {
+      var pg = draft.prog[j.key] = draft.prog[j.key] || {}, lw = lotWhy(j);
+      if (v != null) pg[l] = v === 'Y' ? '100' : '0';
+      if (pg[l] === '0') { lw[l] = lw[l] || {}; lw[l].why = 'other'; if (note != null) lw[l].note = note; }
+      syncHaStatus(j);
+    } else {
+      var t = jkTl(j), s = t[l] = t[l] || { v: '', note: '' };
+      if (v != null) s.v = v; if (note != null) s.note = note;
+      jkSync(j);
+    }
+  }
+  function jkSync(j) {
+    if (isHa(j)) return;   // Ha jobs: syncHaStatus, as in Kerja
+    var lots = jkLotList(j), t = jkTl(j), st = draft.status[j.key] = draft.status[j.key] || { done: '', reason: '' };
+    if (lots.some(function (l) { return !(t[l] && t[l].v); })) { st.done = ''; st.reason = ''; return; }
+    var nd = lots.filter(function (l) { return t[l].v === 'N'; });
+    st.done = nd.length ? 'N' : 'Y';
+    st.reason = nd.map(function (l) { return (l ? l + ' belum: ' : '') + String(t[l].note || '').trim(); }).join('; ');
+  }
+  function jkProg(j) {
+    if (isHa(j)) return '';
+    var lots = jkLotList(j), t = jkTl(j);
+    if (!lots.length || lots.some(function (l) { return !l || !(t[l] && t[l].v); })) return '';
+    return lots.map(function (l) { return l + (t[l].v === 'Y' ? ' siap' : ' belum (' + String(t[l].note || '').trim().toLowerCase() + ')'); }).join(', ');
+  }
+  function jkVal(j, l) { var k = kind(j.task, j.block); return k === 'bunches' ? l.bunches : l.qty; }
+  function jkName(w) { return person(realId(w)) + (isK2Id(w) ? EA.t(' (kerja ke-2)', ' (2nd job)') : ''); }
+  function jkProblems(jobs) {
+    var p = [];
+    if (chit.held) p.push(['Hari dirancang: chit belum disahkan. Kerja kekal di telefon ini dan disimpan selepas Staf tekan SAHKAN.', 'Planned day: the chit is not confirmed yet. The work stays on this phone and saves after the staff taps SAHKAN.']);
+    jobs.forEach(function (j) {
+      var k = kind(j.task, j.block), head = shortName(j.task) + (j.block ? ' Blk ' + j.block : '');
+      if (k === 'ticket') return;
+      var empty = [], bad = [], pam = [], need = [];
+      j.people.forEach(function (w) {
+        (draft.lines[w] || []).forEach(function (l) {
+          if (!isOp(j) && String(jkVal(j, l) == null ? '' : jkVal(j, l)).trim() === '' && empty.indexOf(jkName(w)) < 0) empty.push(jkName(w));
+          if (isSpray(j) && String(l.pam == null ? '' : l.pam).trim() === '' && pam.indexOf(jkName(w)) < 0) pam.push(jkName(w));
+          var pp = String(l.paper || '').trim();
+          if (pp && !EA.lists.lot(ctx.estate, pp)) bad.push(pp);
+          if (l.cl === '' && !pp && k !== 'ticket' && need.indexOf(jkName(w)) < 0) need.push(jkName(w));
+        });
+      });
+      if (empty.length) p.push([head + ': isi angka dari kertas (0 jika tiada hasil) untuk ' + empty.join(', '), 'Key the number from the paper (0 if nothing was done)']);
+      if (pam.length) p.push([head + ': isi Pam ' + PAM_L + ' L (0 jika tiada) untuk ' + pam.join(', '), 'Key the pump loads']);
+      if (need.length) p.push([head + ': isi petak kertas untuk baris tambahan ' + need.join(', '), 'Key the paper lot of the added row']);
+      if (bad.length) p.push([head + ': petak ' + bad.join(', ') + ' tiada dalam peta ' + ctx.estate, 'Lot not on the estate map']);
+      var lots = jkLotList(j), unset = lots.filter(function (l) { return !jkLotState(j, l).v; });
+      if (unset.length) p.push([head + ': tanda HABIS atau BELUM' + (unset[0] ? ' untuk petak ' + unset.join(', ') : ''), 'Mark each lot DONE or NOT YET']);
+      lots.forEach(function (l) { var s = jkLotState(j, l); if (s.v === 'N' && String(s.note || '').trim().length < 3) p.push([head + (l ? ' petak ' + l : '') + ': tulis sebab belum habis', 'Write why it is not finished']); });
+    });
+    return p;
+  }
+  // ---- the screen ----
+  function jkCols(j) {
+    var k = kind(j.task, j.block), c = [];
+    if (k === 'ticket') return [['', EA.t('Ikut tiket kilang', 'From the mill ticket'), '']];
+    if (isOp(j)) return [['ms', EA.t('Meter mula', 'Meter start'), 'Meter start'], ['me', EA.t('Meter tamat', 'Meter end'), 'Meter end'], ['hrs', EA.t('Jam', 'Hours'), 'auto']];
+    if (k === 'bunches') return [['bunches', 'Tandan', 'Bunches']];
+    if (k === 'day') return [['day', 'Hari', 'Day']];
+    if (isHa(j)) {
+      if (isBagJob(j)) c.push(['bag', 'Guni baja', 'Bags']);
+      if (isSpray(j)) { c.push(['pam', 'Pam ' + PAM_L + ' L', 'Pump loads']); c.push(['ltr', 'Liter', 'auto']); }
+      c.push(['qty', 'Ha', 'Ha']);
+      return c;
+    }
+    var u = unitLabel(j.task, j.block);
+    return [['qty', u === 'beg' ? 'Guni' : u.charAt(0).toUpperCase() + u.slice(1), (task(j.task) || {}).unit || u]];
+  }
+  function jkCell(j, w, i, l, col, sk) {
+    var id = w + '|' + i, cc = 'data-jkcol="' + esc(sk) + '|' + col[0] + '"';
+    if (!col[0]) return '<td class="hint">—</td>';
+    if (col[0] === 'hrs') return '<td class="mono" data-jkh="' + esc(id) + '">' + hoursOf(l) + '</td>';
+    if (col[0] === 'ltr') return '<td class="mono" data-jkltr="' + esc(id) + '">' + (String(l.pam || '') === '' ? '' : r2(num(l.pam) * PAM_L)) + '</td>';
+    if (col[0] === 'day') return '<td><select class="jk-in" ' + cc + ' data-jkd="' + esc(id) + '">' + [['', ''], ['1', '1'], ['0.5', '½'], ['0', '0']].map(function (o) { return '<option value="' + o[0] + '"' + (String(l.qty || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td>';
+    if (col[0] === 'bag') return '<td>' + (i === 0 ? '<input class="jk-in" inputmode="numeric" ' + cc + ' data-jkb="' + esc(j.key + '|' + w) + '" value="' + esc(pbags(j)[w] || '') + '">' : '') + '</td>';
+    var f = col[0] === 'bunches' ? 'bunches' : col[0];
+    return '<td><input class="jk-in" inputmode="decimal" ' + cc + ' data-jkv="' + esc(id + '|' + f) + '" value="' + esc(l[f] == null ? '' : l[f]) + '"></td>';
+  }
+  function jkRows(j, sk) {
+    var cols = jkCols(j), n = 4 + cols.length;
+    var rows = j.mandors.map(function (m) {
+      return '<tr class="jk-mdr"><td><b>' + esc(person(m)) + '</b><small>' + esc(m) + ' · Mandor</small></td><td colspan="' + (n - 1) + '" class="hint">' + EA.t('Menyelia · tiada angka', 'Supervises · nothing to key') + '</td></tr>';
+    });
+    j.people.forEach(function (w) {
+      var ls = draft.lines[w] || [];
+      ls.forEach(function (l, i) {
+        var id = w + '|' + i, k = kind(j.task, j.block);
+        var who = i === 0 ? '<b>' + esc(jkName(w)) + '</b><small>' + esc(realId(w)) + (ls.length > 1 ? ' · ' + ls.length + EA.t(' petak', ' lots') : '') + '</small>' +
+            (k === 'bunches' ? '<button type="button" class="link-btn" data-jkadd="' + esc(w) + '">' + EA.t('+ petak', '+ lot') + '</button>' : '')
+          : '<small>' + EA.t('petak ke-', 'lot no. ') + (i + 1) + '</small>' + (String(l.cl || '') ? '' : '<button type="button" class="link-btn" data-jkdel="' + esc(id) + '">' + EA.t('buang', 'remove') + '</button>');
+        rows.push('<tr data-jkrow="' + esc(id) + '"><td class="jk-who">' + who + '</td>' +
+          '<td class="mono">' + esc(k === 'ticket' ? j.lots.join(', ') : jkChitLots(j, l).join(', ')) + '</td>' +
+          '<td>' + (k === 'ticket' ? '' : '<input class="jk-in jk-lot" ' + 'data-jkcol="' + esc(sk) + '|paper" data-jkp="' + esc(id) + '" value="' + esc(l.paper || '') + '" autocomplete="off">') + '</td>' +
+          cols.map(function (c) { return jkCell(j, w, i, l, c, sk); }).join('') +
+          '<td data-jkm="' + esc(id) + '"></td><td data-jkf="' + esc(id) + '"></td></tr>');
+      });
+    });
+    return rows.join('');
+  }
+  // One section per paper log sheet: the jobs of the chit with the same code, block and mandor (harvesters on different lots
+  // are one sheet), in the chit's job order. Each lot is marked once for the sheet.
+  function jkSheets(jobs) {
+    var out = [];
+    jobs.forEach(function (j) {
+      var k = j.task + '|' + (j.block || '') + '|' + (j.mandor || ''), sh = out.find(function (x) { return x.key === k; });
+      if (!sh) { sh = { key: k, jobs: [] }; out.push(sh); }
+      sh.jobs.push(j);
+    });
+    return out;
+  }
+  function jkSheetLots(sh) {
+    var out = [];
+    sh.jobs.forEach(function (j) { jkLotList(j).forEach(function (l) { if (out.indexOf(l) < 0) out.push(l); }); });
+    if (out.length > 1 && out.indexOf('') >= 0) out.splice(out.indexOf(''), 1);
+    return out;
+  }
+  function jkLotsBar(sh) {
+    var lots = jkSheetLots(sh);
+    if (!lots.length) return '';
+    return '<span class="jk-lh">' + EA.t('Petak hari ini', 'Lots today') + ':</span>' + lots.map(function (l) {
+      var j0 = sh.jobs.find(function (j) { return jkLotList(j).indexOf(l) >= 0; }) || sh.jobs[0], s = jkLotState(j0, l), a = esc(sh.key + '|' + l);
+      return '<span class="jk-lot1"><b class="mono">' + (l ? esc(l) : EA.t('Kerja ini', 'This job')) + '</b>' +
+        '<span class="seg"><button type="button" data-jkl="' + a + '|Y" aria-pressed="' + (s.v === 'Y') + '">HABIS</button><button type="button" data-jkl="' + a + '|N" aria-pressed="' + (s.v === 'N') + '">BELUM</button></span>' +
+        (s.v === 'N' ? '<input class="jk-in jk-why" data-jkln="' + a + '" value="' + esc(s.note) + '" placeholder="' + EA.t('sebab, cth hujan 10 pagi', 'why, e.g. rain at 10am') + '">' : '') + '</span>';
+    }).join('');
+  }
+  function jkSection(sh, n) {
+    var j = sh.jobs[0], t = task(j.task) || {}, k = kind(j.task, j.block), cols = jkCols(j), lots = [];
+    sh.jobs.forEach(function (x) { x.lots.forEach(function (l) { if (lots.indexOf(l) < 0) lots.push(l); }); });
+    var sub = [j.mandor ? 'Mandor ' + person(j.mandor) : '', j.block ? 'Blok ' + j.block : '', lots.length ? EA.t('petak chit ', 'chit lots ') + lots.join(', ') : '',
+      isHa(j) ? EA.t('dibayar ikut Ha', 'paid by Ha') : '', isSpray(j) ? EA.t('pam ' + PAM_L + ' L', PAM_L + ' L pump') : '', k === 'bunches' ? EA.t('tandan setiap petak', 'bunches per lot') : ''].filter(Boolean).join(' · ');
+    return '<section class="card jk-sec" data-jksheet="' + esc(sh.key) + '"><h2>' + n + ' · ' + esc(t.bm || j.task) + ' <span class="en">' + esc(t.en || '') + '</span> (' + esc(j.task) + ')</h2>' +
+      '<p class="hint">' + esc(sub) + '</p>' +
+      sh.jobs.map(function (x) { return x.ask ? '<p class="hint warn-t"><b>' + EA.t('Kerja lain · minta lulus Pengurus', 'Other work · Assistant Manager to approve') + '</b> · ' + esc(x.ask) + '</p>' : ''; }).join('') +
+      sh.jobs.map(function (x) { return x.task === 'MAN' ? '<div class="wline"><label class="inline-label">' + EA.t('Dos baja (kg sepokok) ', 'Dose (kg per palm) ') + (sh.jobs.length > 1 ? esc(x.lots.join(', ')) + ' ' : '') + '<input class="qty" inputmode="decimal" data-dose="' + x.key + '" value="' + esc((draft.dose || {})[x.key] || '') + '"></label></div>' : ''; }).join('') +
+      '<p class="wk-total" data-jktot="' + esc(sh.key) + '"></p>' +
+      '<div class="jk-wrap"><table class="jk"><thead><tr><th>Pekerja<small>Worker</small></th><th>Petak chit<small>Chit lot</small></th><th>Petak kertas<small>Paper lot</small></th>' +
+      cols.map(function (c) { return '<th>' + esc(c[1]) + (c[2] ? '<small>' + esc(c[2]) + '</small>' : '') + '</th>'; }).join('') +
+      '<th>Petak<small>Lot match</small></th><th>Semak<small>Flags</small></th></tr></thead><tbody>' + sh.jobs.map(function (x) { return jkRows(x, sh.key); }).join('') + '</tbody></table></div>' +
+      '<div class="jk-lots" data-jklots="' + esc(sh.key) + '">' + jkLotsBar(sh) + '</div>' +
+      sh.jobs.map(function (x) { return '<div data-flags="' + x.key + '"></div>'; }).join('') + '</section>';
+  }
+  function jkView(jobs, testing, chooser) {
+    jkInit(jobs);
+    jobs.forEach(jkSync);
+    var people = jobs.reduce(function (a, j) { return a + j.people.length; }, 0);
+    var by = chit.keyedName || chit.keyedBy || '';
+    el.innerHTML = '<div class="room-top"><button type="button" class="back-btn" id="wk-back">‹ BACK<small>‹ BALIK</small></button>' +
+      '<div class="grow"><h1>Jadual Kerja <span class="en">Work table</span></h1><span class="brand-sub">' + esc(ctx.estate) + ' · ' + esc(niceDate(chit.date)) + '</span></div>' +
+      (testing ? '<span class="test-badge">' + EA.t('UJIAN', 'TEST') + '</span>' : '') + '</div>' + EA.fh.tabs('work', ctx.user) + chooser +
+      (chit.held ? '<p class="plan-band due"><b>' + EA.t('HARI DIRANCANG · belum disahkan', 'PLANNED DAY · not confirmed yet') + '</b><span>' +
+          EA.t('Isi dari kertas sekarang. Kerja kekal di telefon ini dan hanya disimpan selepas Staf tekan SAHKAN untuk hari ini.', 'Key it from the paper now. It stays on this phone and saves only after the staff taps SAHKAN for this day.') + '</span></p>'
+        : '<p class="msg ok-msg jk-chit"><span class="bm">✓ Chit ' + esc(by) + (hm(chit.confirmedAt) ? ' ' + esc(hm(chit.confirmedAt)) : '') + (chit.office ? ' · dari pejabat' : ' · di telefon ini') + ' · ' + people + ' orang · ' + jobs.length + ' kerja</span>' +
+          '<span class="en">Chit from ' + (chit.office ? 'the office' : 'this phone') + ' · ' + people + ' people · ' + jobs.length + ' jobs</span></p>') +
+      fixBand() + (EA.fh.dayCloseBand ? EA.fh.dayCloseBand(ctx.estate, ctx.user) : '') +
+      (draft.replacing ? '<p class="warn"><span class="bm">Membetulkan kerja harian. Rekod lama kekal; yang baru menggantikannya.</span><span class="en">Correcting the day\'s work. The old record stays; this one replaces it.</span></p>' : '') +
+      '<p class="hint jk-key">' + EA.t('Petak: ', 'Lot: ') + '<span class="jk-mk jk-chit">ikut chit</span> ' + EA.t('kertas kosong', 'paper empty') + ' · <span class="jk-mk jk-same">sama dengan kertas</span> ' + EA.t('disahkan', 'confirmed') +
+        ' · <span class="jk-mk jk-diff">beza dari chit</span> ' + EA.t('masuk senarai semak', 'on the close\'s list') + ' · ' + EA.t('Enter = turun ke bawah', 'Enter moves down') + '</p>' +
+      jkSheets(jobs).map(function (sh, i) { return jkSection(sh, i + 1); }).join('') +
+      '<details class="card"><summary>' + EA.t('Laporan petang', 'Evening report') + '</summary><pre class="chit" id="wk-preview"></pre></details>' +
+      '<div class="bottom-bar">' + (chit.held ? '<p class="hint">' + EA.t('Menunggu SAHKAN · apa yang diisi kekal di telefon ini.', 'Waiting for SAHKAN · what you keyed stays on this phone.') + '</p>' : '') +
+      '<button type="button" class="btn btn-main" id="wk-check"' + (chit.held ? ' disabled' : '') + '>SAVE<small>Simpan kerja harian</small></button></div>';
+    wireTop();
+    jkWire(jobs);
+    refresh(jobs); jkRefresh(jobs);
+  }
+  function jkLine(id) { var x = id.split('|'); return { w: x[0], i: Number(x[1]), l: (draft.lines[x[0]] || [])[Number(x[1])] }; }
+  function jkRefresh(jobs) {
+    jkSheets(jobs).forEach(function (sh) {
+      var tb = el.querySelector('[data-jktot="' + sh.key + '"]'), j0 = sh.jobs[0], k = kind(j0.task, j0.block), n = 0, v = 0, bags = 0, pam = 0;
+      if (!tb) return;
+      sh.jobs.forEach(function (j) { var t = jobTotals(j); n += j.people.length; v += k === 'bunches' ? t.bunches : t.qty; if (t.bags != null) bags += t.bags;
+        j.people.forEach(function (w) { (draft.lines[w] || []).forEach(function (l) { pam += num(l.pam); }); }); });
+      tb.textContent = EA.t('Jumlah: ', 'Total: ') + n + EA.t(' orang · ', ' people · ') + (k === 'ticket' ? EA.t('ikut tiket kilang', 'by the mill ticket') : r2(v) + ' ' + (k === 'bunches' ? EA.t('tandan', 'bunches') : unitLabel(j0.task, j0.block))) +
+        (isBagJob(j0) ? ' · ' + bags + EA.t(' guni', ' bags') : '') + (isSpray(j0) ? ' · ' + pam + EA.t(' pam = ', ' loads = ') + r2(pam * PAM_L) + ' L' : '');
+    });
+    jobs.forEach(function (j) {
+      j.people.forEach(function (w) {
+        (draft.lines[w] || []).forEach(function (l, i) {
+          var id = w + '|' + i, m = el.querySelector('[data-jkm="' + id + '"]'), f = el.querySelector('[data-jkf="' + id + '"]'), k = kind(j.task, j.block);
+          if (m) { var mk = JK_MARK[jkMark(j, l)]; m.innerHTML = k === 'ticket' ? '' : '<span class="jk-mk ' + mk[2] + '">' + esc(mk[0]) + '</span>'; }
+          if (!f) return;
+          var fl = [], v = String(jkVal(j, l) == null ? '' : jkVal(j, l)).trim();
+          if (k !== 'ticket' && !isOp(j) && v === '') fl.push(['bad', EA.t('kosong', 'empty')]);
+          if (k === 'bunches' && v !== '' && num(v) > 0 && num(v) < LOW_BUNCHES) fl.push(['', EA.t('bawah ' + LOW_BUNCHES, 'under ' + LOW_BUNCHES)]);
+          if (v !== '' && num(v) === 0 && k !== 'ticket') fl.push(['', EA.t('0 · sebab ditanya', '0 · reason asked')]);
+          var pp = String(l.paper || '').trim();
+          if (pp && !EA.lists.lot(ctx.estate, pp)) fl.push(['bad', EA.t('petak tiada di peta', 'not on the map')]);
+          if (isSpray(j) && String(l.pam || '').trim() === '') fl.push(['bad', EA.t('pam kosong', 'pump empty')]);
+          f.innerHTML = fl.map(function (x) { return '<span class="jk-fl ' + x[0] + '">' + esc(x[1]) + '</span>'; }).join(' ');
+          var lt = el.querySelector('[data-jkltr="' + id + '"]'); if (lt) lt.textContent = String(l.pam || '') === '' ? '' : String(r2(num(l.pam) * PAM_L));
+          var hh = el.querySelector('[data-jkh="' + id + '"]'); if (hh) hh.textContent = hoursOf(l);
+        });
+      });
+    });
+  }
+  function jkSheetOf(j, jobs) { return jkSheets(jobs).find(function (sh) { return sh.jobs.indexOf(j) >= 0; }); }
+  function jkPaintLots(j, jobs) {
+    var sh = jkSheetOf(j, jobs), box = sh && el.querySelector('[data-jklots="' + sh.key + '"]');
+    if (box) { box.innerHTML = jkLotsBar(sh); jkWireLots(box, jobs); }
+  }
+  // A lot's mark is the sheet's: it goes to every job of the sheet that has the lot.
+  function jkSheetSet(shKey, lot, v, note, jobs) {
+    var sh = jkSheets(jobs).find(function (x) { return x.key === shKey; });
+    if (!sh) return null;
+    sh.jobs.forEach(function (j) { if (jkLotList(j).indexOf(lot) >= 0 || (lot === '' && jkLotList(j).length === 1 && jkLotList(j)[0] === '')) jkSetLot(j, lot, v, note); });
+    return sh;
+  }
+  function jkWireLots(scope, jobs) {
+    function cut(a) { var i = a.lastIndexOf('|'); return [a.slice(0, i), a.slice(i + 1)]; }
+    scope.querySelectorAll('[data-jkl]').forEach(function (b) {
+      b.onclick = function () {
+        var a = b.dataset.jkl, v = a.slice(-1), r = cut(a.slice(0, -2)), sh = jkSheetSet(r[0], r[1], v, null, jobs);
+        keepDraft(); if (sh) jkPaintLots(sh.jobs[0], jobs); refresh(jobs);
+        var why = el.querySelector('[data-jkln="' + a.slice(0, -2) + '"]'); if (why && v === 'N') why.focus();
+      };
+    });
+    scope.querySelectorAll('[data-jkln]').forEach(function (inp) {
+      inp.oninput = function () { var r = cut(inp.dataset.jkln); jkSheetSet(r[0], r[1], null, inp.value, jobs); keepDraft(); refresh(jobs); };
+    });
+  }
+  function jkWire(jobs) {
+    function jobByKey(key) { return jobs.find(function (x) { return x.key === key; }); }
+    function jobOfW(w) { return jobs.find(function (x) { return x.people.indexOf(w) >= 0; }); }
+    function after(j) { keepDraft(); refresh(jobs); jkRefresh(jobs); }
+    el.querySelectorAll('[data-jkp]').forEach(function (inp) {
+      inp.oninput = function () { var r = jkLine(inp.dataset.jkp), j = jobOfW(r.w); r.l.paper = inp.value.trim(); r.l.lot = jkLotOf(j, r.l); after(j); };
+      inp.onchange = function () { var r = jkLine(inp.dataset.jkp); jkPaintLots(jobOfW(r.w), jobs); jobs.forEach(jkSync); refresh(jobs); };
+    });
+    el.querySelectorAll('[data-jkv]').forEach(function (inp) {
+      inp.oninput = function () { var x = inp.dataset.jkv.split('|'), r = jkLine(x[0] + '|' + x[1]); r.l[x[2]] = inp.value.replace(/[^\d.,]/g, '').replace(',', '.'); after(jobOfW(r.w)); };
+    });
+    el.querySelectorAll('[data-jkd]').forEach(function (s) {
+      s.onchange = function () { var r = jkLine(s.dataset.jkd); r.l.qty = s.value; after(jobOfW(r.w)); };
+    });
+    el.querySelectorAll('[data-jkb]').forEach(function (inp) {
+      inp.oninput = function () { var x = inp.dataset.jkb.split('|'); pbags(jobByKey(x[0]))[x[1]] = inp.value.replace(/\D/g, ''); after(jobByKey(x[0])); };
+    });
+    el.querySelectorAll('[data-dose]').forEach(function (i) {
+      i.oninput = function () { draft.dose = draft.dose || {}; draft.dose[i.dataset.dose] = i.value.replace(/[^\d.,]/g, ''); keepDraft(); refresh(jobs); };
+    });
+    el.querySelectorAll('[data-jkadd]').forEach(function (b) {
+      b.onclick = function () { var w = b.dataset.jkadd; (draft.lines[w] = draft.lines[w] || []).push({ lot: '', qty: '', bunches: '', cl: '' }); keepDraft(); render(el, ctx);
+        var n = el.querySelector('[data-jkp="' + w + '|' + (draft.lines[w].length - 1) + '"]'); if (n) n.focus(); };
+    });
+    el.querySelectorAll('[data-jkdel]').forEach(function (b) {
+      b.onclick = function () { var r = jkLine(b.dataset.jkdel); draft.lines[r.w].splice(r.i, 1); keepDraft(); render(el, ctx); };
+    });
+    // Enter moves down the column, as on the paper; at the foot of a column it goes on to the next box.
+    var all = Array.prototype.slice.call(el.querySelectorAll('.jk-in'));
+    all.forEach(function (inp) {
+      inp.addEventListener('focus', function () { if (inp.select && inp.tagName === 'INPUT') try { inp.select(); } catch (e) {} });
+      inp.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        var same = all.filter(function (x) { return x.dataset.jkcol && x.dataset.jkcol === inp.dataset.jkcol; }), at = same.indexOf(inp);
+        var next = at >= 0 && at < same.length - 1 ? same[at + 1] : all[all.indexOf(inp) + 1];
+        if (inp.onchange) inp.onchange();
+        if (next) next.focus();
+      });
+    });
+    jkWireLots(el, jobs);
+    $('#wk-check').onclick = function () { if (!chit.held) check(jobs); };
+  }
+  // A9: the held plan's draft goes over to the day's confirmed chit, man by man and job by job (nothing keyed twice).
+  function jkCarry(c) {
+    var all = EA.local.get(K.draft, {}), pk = Object.keys(all).find(function (k) { var d = all[k]; return d && d.held && d.jk && d.date === c.date && d.estate === c.estate && k !== c.chit; });
+    if (!pk) return null;
+    var od = all[pk], nd = freshDraft(c), sig = {};
+    Object.keys(od.jobSig || {}).forEach(function (k) { sig[od.jobSig[k]] = k; });
+    jobsOf(c).forEach(function (j) {
+      var ok = sig[j.task + '|' + j.block + '|' + j.lots.join(' ') + '|' + (j.mach || '')];
+      if (!ok) return;
+      ['status', 'prog', 'manual', 'dose', 'tlot'].forEach(function (f) { if (od[f] && od[f][ok] != null) { nd[f] = nd[f] || {}; nd[f][j.key] = od[f][ok]; } });
+      if (od.lotwhy && od.lotwhy[ok]) nd.lotwhy[j.key] = od.lotwhy[ok];
+      j.people.forEach(function (w) {
+        if ((od.jobOf || {})[w] !== ok) return;
+        if (od.lines[w]) nd.lines[w] = od.lines[w];
+        if (od.pbags && od.pbags[ok] && od.pbags[ok][w] != null) { nd.pbags[j.key] = nd.pbags[j.key] || {}; nd.pbags[j.key][w] = od.pbags[ok][w]; }
+        if (od.zero && od.zero[w]) { nd.zero = nd.zero || {}; nd.zero[w] = od.zero[w]; }
+      });
+    });
+    delete all[pk]; all[c.chit] = nd; EA.local.set(K.draft, all);
+    return nd;
+  }
+
   function render(container, c) {
     el = container; ctx = c;
+    jk = ctx.user.role === 'Clerk' && !!EA.keraniKerja && EA.keraniKerja(ctx.estate);   // 1.123 Jadual Kerja
     rbRoom(rbOn());
     var testing = !EA.roomLive(ctx.room, ctx.estate);
     var head = '<div class="room-top">' +
@@ -1386,8 +1751,7 @@
         if (changed && el && document.body.contains(el) && !el.hidden && !el.contains(document.activeElement)) render(el, ctx);
       });
     }
-    var clerkTable = ctx.user.role === 'Clerk' && EA.keraniKerja && EA.keraniKerja(ctx.estate);
-    if (!chit && clerkTable) {
+    if (!chit && jk) {
       // v1.122 A2: nothing is saved until the chit has reached the office
       el.innerHTML = head + '<div class="card"><p class="warn"><span class="bm">Chit belum sampai ke pejabat</span><span class="en">The morning chit has not reached the office yet</span></p>' +
         '<p class="hint">' + EA.t('Tiada apa disimpan. Minta Staf bertugas hantar chit (perlu isyarat), kemudian tekan CUBA LAGI.', 'Nothing is saved. Ask the staff in charge to send the chit (needs signal), then tap TRY AGAIN.') + '</p>' +
@@ -1438,6 +1802,7 @@
     if (!canKey(ctx.user)) { el.innerHTML = head + '<div class="card"><p class="hint">' + EA.t('Pandangan pejabat akan datang kemudian.', 'The office view comes later.') + '</p></div>'; wireTop(); return; }
 
     var jobs = jobsOf(chit);
+    if (jk) { jkView(jobs, testing, chooser); return; }
     var rb = rbOn();
     if (rb) {
       rbDefaults(jobs);
@@ -1480,7 +1845,7 @@
   }
 
   function fixBand() {
-    if (chit && chit.fromPlan && !savedFor(chit.chit)) return '<p class="plan-band due" id="wk-planband"><b>' + EA.t('KERJA SEBENAR · ', 'ACTUAL WORK · ') + esc(niceDate(chit.date)) + '</b>' +
+    if (chit && chit.fromPlan && !chit.held && !savedFor(chit.chit)) return '<p class="plan-band due" id="wk-planband"><b>' + EA.t('KERJA SEBENAR · ', 'ACTUAL WORK · ') + esc(niceDate(chit.date)) + '</b>' +
       '<span>' + EA.t('Hari dirancang, chit sudah disahkan. Kunci kerja sebenar hari itu dari kertas; selepas itu chit hari ini dibuka.', 'A planned day, its chit confirmed. Key that day\'s actual work from the paper; then today\'s chit opens.') + '</span></p>';
     if (!past(chit)) return '';
     // v1.75: the number comes from the one window, not from a 3 typed into the sentence. It said "3 days"
@@ -1655,7 +2020,8 @@
       draft = { chit: chit.chit, lines: JSON.parse(JSON.stringify(s.lines)), status: JSON.parse(JSON.stringify(s.status)), checker: s.checker, replacing: s.chit,
                 prog: JSON.parse(JSON.stringify(s.prog || {})), manual: JSON.parse(JSON.stringify(s.manual || {})), bags: JSON.parse(JSON.stringify(s.bags || {})), chitRev: s.chitRev || 1,
                 who: s.who ? JSON.parse(JSON.stringify(s.who)) : null, pbags: JSON.parse(JSON.stringify(s.pbags || {})), dose: JSON.parse(JSON.stringify(s.dose || {})), lotwhy: JSON.parse(JSON.stringify(s.lotwhy || {})),
-                hlot: JSON.parse(JSON.stringify(s.hlot || {})), clot: JSON.parse(JSON.stringify(s.clot || {})), rbTick: JSON.parse(JSON.stringify(s.rbTick || {})), jm: JSON.parse(JSON.stringify(s.jm || {})) };
+                hlot: JSON.parse(JSON.stringify(s.hlot || {})), clot: JSON.parse(JSON.stringify(s.clot || {})), rbTick: JSON.parse(JSON.stringify(s.rbTick || {})), jm: JSON.parse(JSON.stringify(s.jm || {})),
+                tlot: JSON.parse(JSON.stringify(s.tlot || {})), jk: s.jk || 0 };
       normProg(draft);
       if (!draft.who) { draft.who = {}; jobsOf(chit).forEach(function (j) { if (isHa(j)) draft.who[j.key] = allWho(j, draft); }); }
       keepDraft(); render(el, ctx);
@@ -1825,6 +2191,7 @@
   function problems(jobs) {
     var p = [];
     jobs.forEach(syncHaStatus);
+    if (jk) { jobs.forEach(jkSync); jkProblems(jobs).forEach(function (x) { p.push(x); }); }
     if (rbOn()) jobs.forEach(function (j) { if (j.task === 'ITF' || j.task === 'LFF') rbColSync(j); else if (rbHarvest(j)) rbSync(j); });   // v1.95
     jobs.forEach(function (j) {
       var k = kind(j.task, j.block), st = draft.status[j.key] || {};
@@ -1872,9 +2239,9 @@
         var nom = j.people.filter(function (w) { return (draft.lines[w] || []).some(function (l) { return !(hoursOf(l) > 0); }); });
         if (nom.length) p.push([shortName(j.task) + ': isi meter jam mula dan tamat (tamat lebih besar) untuk ' + nom.map(person).join(', '), 'Fill the hour meter at start and end']);
       }
-      if (isHa(j) && !auto(j) && !st.done) p.push([shortName(j.task) + (j.block ? ' Blk ' + j.block : '') + ': ' + (rbOn() ? 'pilih HABIS atau BELUM bagi setiap petak, dengan sebab' : 'pilih SIAP atau BELUM SIAP bagi setiap petak, dengan sebab'), 'Mark each lot done or not done, with the reason']);
-      if (!st.done && !isHa(j)) p.push([shortName(j.task) + (j.block ? ' Blk ' + j.block : '') + (rbOn() ? ': pilih SIAP atau BELUM' : ': pilih SIAP atau BELUM SIAP'), 'Mark the job done or not done']);
-      if (st.done === 'N' && !isHa(j) && String(st.reason || '').trim().length < 5) p.push([shortName(j.task) + ': tulis sebab dan tindakan', 'Write why and what will be done']);
+      if (!jk && isHa(j) && !auto(j) && !st.done) p.push([shortName(j.task) + (j.block ? ' Blk ' + j.block : '') + ': ' + (rbOn() ? 'pilih HABIS atau BELUM bagi setiap petak, dengan sebab' : 'pilih SIAP atau BELUM SIAP bagi setiap petak, dengan sebab'), 'Mark each lot done or not done, with the reason']);
+      if (!jk && !st.done && !isHa(j)) p.push([shortName(j.task) + (j.block ? ' Blk ' + j.block : '') + (rbOn() ? ': pilih SIAP atau BELUM' : ': pilih SIAP atau BELUM SIAP'), 'Mark the job done or not done']);
+      if (!jk && st.done === 'N' && !isHa(j) && String(st.reason || '').trim().length < 5) p.push([shortName(j.task) + ': tulis sebab dan tindakan', 'Write why and what will be done']);
       if (rbOn() && rbType(j) === 'man') rbManProblems(j).forEach(function (x) { p.push(x); });   // v1.94 Membaja
       if (rbOn() && j.task === 'ITF') rbColProblems(j).forEach(function (x) { p.push(x); });     // v1.95 Traktor & pemuat
 
@@ -1930,21 +2297,23 @@
       g.rows.push(m);
     });
     function rowHtml(m) {
-      var a = draft.away[m.w] || '';
+      var a = draft.away[m.w] || '', l0 = (draft.lines[m.w] || [])[0] || {}, cur = jk ? String((m.k === 'bunches' ? l0.bunches : l0.qty) == null ? '' : (m.k === 'bunches' ? l0.bunches : l0.qty)) : '';
       var box = m.k === 'day'
         ? '<div class="seg mx-day"><button type="button" data-mq="' + esc(m.w) + '" data-v="1">1</button><button type="button" data-mq="' + esc(m.w) + '" data-v="0.5">½</button></div><span class="mx-unit">' + EA.t('hari', 'day') + '</span>'
-        : '<input class="text-input mx-qty" inputmode="decimal" data-mq="' + esc(m.w) + '" value="" placeholder=""><span class="mx-unit">' + esc(m.unit) + '</span>';
+        : '<input class="text-input mx-qty" inputmode="decimal" data-mq="' + esc(m.w) + '" value="' + esc(cur) + '" placeholder=""><span class="mx-unit">' + esc(m.unit) + '</span>';
       var z = zeroWhy(m.w);
       return '<div class="mx-row' + (a ? ' done' : '') + '" data-mxrow="' + esc(m.w) + '">' +
         '<div class="mx-name"><b>' + esc(person(m.w)) + '</b></div>' +
         '<div class="mx-q">' + box + '</div>' +
-        '<div class="mx-zero" data-mxzero="' + esc(m.w) + '"' + (z ? '' : ' hidden') + '>' +
+        '<div class="mx-zero" data-mxzero="' + esc(m.w) + '"' + (z || (cur !== '' && num(cur) === 0) ? '' : ' hidden') + '>' +
           '<p class="mx-zh">' + EA.t('Hadir tetapi tiada hasil — kenapa?', 'Present but nothing done — why?') + '</p><div class="picks">' +
           LOW_WHY.map(function (y, i) { return '<button type="button" class="pick" data-mz="' + esc(m.w) + '" data-why="' + i + '" aria-pressed="' + (z === y[0]) + '"><b>' + EA.t(y[0], y[1]) + '</b></button>'; }).join('') +
         '</div></div>' +
+        // 1.123: the clerk does not change the chit; a man who did not come is the staff's correction (BETULKAN on his phone)
+        (jk ? '<p class="hint">' + EA.t('Tidak hadir? Minta Staf betulkan chit.', 'Absent? Ask the staff to fix the chit.') + '</p></div>' :
         '<div class="mx-or"><span class="mx-ortext">' + EA.t('atau', 'or') + '</span>' +
         AWAY_MARKS.map(function (x) { return '<button type="button" class="mx-away" data-mw="' + esc(m.w) + '" data-mk="' + x[0] + '" aria-pressed="' + (a === x[0]) + '">' + x[0] + '<small>' + EA.t(x[1], x[2]) + '</small></button>'; }).join('') +
-        '</div></div>';
+        '</div></div>');
     }
     // Opened from a row, the staff already knows who he means, so the card does not lecture him about blanks.
     var head = one
@@ -2112,10 +2481,11 @@
   // v1.73: why a line is low, or nothing at all. A zero carries its reason the same way an under-target
   // line does, so "present, cut nothing, because rain" is a record and not a blank anybody can read as absent.
   function lineNote(j, w, l, k) {
-    var v = k === 'bunches' ? l.bunches : l.qty;
-    if (String(v == null ? '' : v).trim() !== '' && num(v) === 0 && zeroWhy(w)) return 'Hadir, tiada hasil: ' + zeroWhy(w);
-    if (j.task === EA.lists.HARVEST && draft.low && draft.low[w]) return 'Bawah 80% sasaran: ' + draft.low[w];
-    return '';
+    var v = k === 'bunches' ? l.bunches : l.qty, n = '';
+    if (String(v == null ? '' : v).trim() !== '' && num(v) === 0 && zeroWhy(w)) n = 'Hadir, tiada hasil: ' + zeroWhy(w);
+    else if (j.task === EA.lists.HARVEST && draft.low && draft.low[w]) n = 'Bawah 80% sasaran: ' + draft.low[w];
+    var x = jkNote(j, l);            // 1.123: the lot mark and pump loads of the clerk's table (empty everywhere else)
+    return n && x ? n + ' · ' + x : n || x;
   }
   var LOW_WHY = [['Hujan', 'Rain'], ['Buah kurang di petak', 'Little fruit on the lot'], ['Sakit · balik awal', 'Sick · left early'], ['Penuai baru', 'New harvester'], ['Kerja lain separuh hari', 'Other work half the day']];
   // One record of the day's work: lines per person per lot, and one line per job.
@@ -2246,7 +2616,7 @@
     settled.forEach(function (x) {   // v1.42: the earlier day now carries its share (kept on this phone too)
       var l = x.s.rec.lines[x.i]; l.hist = (l.hist || []).concat([[l.id, l.qty]]); l.id = x.id; l.qty = x.qty; l.settledBy = rec.chit; keepSaved(x.s);
     });
-    keepSaved({ chit: rec.chit, date: rec.date, estate: rec.estate, rec: rec, lines: draft.lines, status: draft.status, prog: draft.prog, manual: draft.manual, bags: draft.bags || {}, who: draft.who || {}, pbags: draft.pbags || {}, dose: draft.dose || {}, lotwhy: draft.lotwhy || {}, checker: draft.checker, rev: old ? (old.rev || 1) + 1 : 1, chitRev: chit.rev || 1, mids: mids || {}, mlot: draft.mlot || {}, mpul: draft.mpul || {}, hlot: draft.hlot || {}, clot: draft.clot || {}, rbTick: draft.rbTick || {}, jm: draft.jm || {} });
+    keepSaved({ chit: rec.chit, date: rec.date, estate: rec.estate, rec: rec, lines: draft.lines, status: draft.status, prog: draft.prog, manual: draft.manual, bags: draft.bags || {}, who: draft.who || {}, pbags: draft.pbags || {}, dose: draft.dose || {}, lotwhy: draft.lotwhy || {}, checker: draft.checker, rev: old ? (old.rev || 1) + 1 : 1, chitRev: chit.rev || 1, mids: mids || {}, mlot: draft.mlot || {}, mpul: draft.mpul || {}, hlot: draft.hlot || {}, clot: draft.clot || {}, rbTick: draft.rbTick || {}, jm: draft.jm || {}, tlot: draft.tlot || {}, jk: draft.jk || 0 });
     dropDraft();
     var moved = autoCollect(rec, at, !!(chit && chit.fromPlan && !old));   // v1.40: only the first save of a planned day
     ui().toast(EA.t('Kerja harian disimpan', 'Day\'s work saved') + (moved ? ' · ' + moved + EA.t(' tandan ke ramp', ' bunches to the ramp') : ''));

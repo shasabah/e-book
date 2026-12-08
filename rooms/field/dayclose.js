@@ -139,7 +139,45 @@
     return EA.fh.allChits().filter(function (c) { return c.estate === estate && c.date === date; })
       .sort(function (a, b) { return (a.confirmedAt || '') < (b.confirmedAt || '') ? 1 : -1; })[0] || null;
   }
-  function workOf(chit) { return chit ? (EA.local.get('fh.work', []).find(function (s) { return s.chit === chit.chit; }) || null) : null; }
+  function workOf(chit) { return chit ? (EA.local.get('fh.work', []).find(function (s) { return s.chit === chit.chit; }) || officeWork(chit)) : null; }
+  // 1.123 A10 (Brief_Kerani_Isi_Kerja_Meliau): where "Kerani isi Kerja" is on, the day's work may have been keyed on the
+  // clerk's device. The close reads it from the office (the chits answer, kept on this phone), whoever keyed it, in the
+  // same shape as this phone's own saved work, so every check below reads it the same way.
+  function officeWork(chit) {
+    if (!(EA.keraniKerja && EA.keraniKerja(chit.estate)) || !EA.fh.officeChits) return null;
+    var oc = EA.fh.officeChits(chit.estate).find(function (x) { return x.chit === chit.chit; });
+    if (!oc || !(oc.work || []).length) return null;
+    var w0 = oc.work[0];
+    return { chit: oc.chit, date: oc.date, estate: oc.estate, office: true, keyedBy: w0.keyedBy, keyedName: w0.keyedName || w0.keyedBy, keyedAt: w0.keyedAt,
+      rec: { lines: oc.work.map(function (l) { return Object.assign({}, l); }),
+             jobs: (oc.jobdays || []).map(function (j) { return { id: j.id, task_code: j.task_code, block: j.block, lots: j.lots, status: j.status, reason: j.reason, progress: j.progress, flags: j.flags || '' }; }) } };
+  }
+  // 1.123 A11: at an estate where the clerk keys the work, what needs a look comes first, before the checks.
+  function exceptions(estate, c, ck) {
+    var w = workOf(c);
+    if (!w || !(EA.keraniKerja && EA.keraniKerja(estate))) return '';
+    var lines = w.rec.lines || [], jobs = w.rec.jobs || [], out = [], per = {}, onChit = {};
+    (c.rows || []).forEach(function (r) { if (r.status !== 'removed' && r.muster === 'H') onChit[r.worker_id] = true; });
+    lines.forEach(function (l) { if (l.task_code === EA.lists.HARVEST) per[l.worker_id] = (per[l.worker_id] || 0) + num(l.bunches); });
+    var low = Object.keys(per).filter(function (k) { return per[k] < 115; });
+    if (low.length) out.push([EA.t('Penuai bawah 115 tandan', 'Harvesters under 115 bunches'), low.map(function (k) { return person(k) + ' ' + per[k]; }).join(', '), 'bad']);
+    var belum = [];
+    jobs.forEach(function (j) { if (j.status === 'not_done') belum.push(shortName(j.task_code) + (j.block ? ' Blk ' + j.block : '') + ': ' + (j.progress ? j.progress.split(', ').filter(function (x) { return / belum/.test(x); }).join(', ') : j.reason)); });
+    if (belum.length) out.push([EA.t('Petak BELUM habis', 'Lots NOT finished'), belum.join(' · '), 'bad']);
+    var beza = lines.filter(function (l) { return /Petak beza dari chit/.test(l.note || ''); });
+    if (beza.length) out.push([EA.t(beza.length + ' baris beza dari chit', beza.length + ' rows differ from the chit'), beza.map(function (l) { var m = /\(chit ([^)]*)\)/.exec(l.note || ''); return person(l.worker_id) + ' ' + l.lot + (m ? ' (chit ' + m[1] + ')' : ''); }).join(', '), 'bad']);
+    var ikut = lines.filter(function (l) { return /Petak ikut chit/.test(l.note || ''); }).length;
+    if (ikut) out.push([EA.t(ikut + ' baris ikut chit', ikut + ' rows as the chit'), EA.t('petak kertas kosong · dikira ikut chit', 'paper lot empty · counted as the chit'), '']);
+    var off = Object.keys(lines.reduce(function (a, l) { if (!onChit[l.worker_id]) a[l.worker_id] = 1; return a; }, {}));
+    if (off.length) out.push([EA.t('Kerja tiada dalam chit', 'Work not on the chit'), off.map(person).join(', '), 'bad']);
+    var cut = 0; Object.keys(per).forEach(function (k) { cut += per[k]; });
+    var c2 = (ck || []).find(function (x) { return x.n === 2; });
+    if (cut) out.push([EA.t('Tandan: ' + cut + ' dituai', 'Bunches: ' + cut + ' cut'), c2 ? EA.t(c2.bm, c2.en) : '', c2 && !c2.ok ? 'bad' : '']);
+    return '<div class="card dc-exc"><h2>' + EA.t('Lihat dulu · ', 'Look first · ') + esc(niceDate(c.date)) + '</h2>' +
+      (w.office ? '<p class="msg ok-msg"><span class="bm">Kerja dikunci oleh ' + esc(w.keyedName || '') + (String(w.keyedAt || '').slice(11, 16) ? ' ' + esc(String(w.keyedAt).slice(11, 16)) : '') + '</span><span class="en">Work keyed on another device</span></p>' : '') +
+      (out.length ? '<ul class="dc-list">' + out.map(function (x) { return '<li class="dc-it ' + (x[2] === 'bad' ? 'dc-warn' : 'dc-ok') + '"><span><b>' + (x[2] === 'bad' ? '⚠ ' : '') + esc(x[0]) + '</b>' + (x[1] ? '<small>' + esc(x[1]) + '</small>' : '') + '</span></li>'; }).join('') + '</ul>'
+        : '<p class="hint">' + EA.t('Tiada perkara luar biasa.', 'Nothing unusual.') + '</p>') + '</div>';
+  }
   function collectsOf(estate, date) { return EA.local.get('fh.collect', []).filter(function (s) { return s.estate === estate && s.date === date; }); }
   // The collections of this day and every later day (v1.87, check 2).
   function collectsFrom(estate, date) { return EA.local.get('fh.collect', []).filter(function (s) { return s.estate === estate && s.date >= date; }); }
@@ -244,7 +282,8 @@
       if (!(l.lot in cutLot)) return;
       gotLot[l.lot] = (gotLot[l.lot] || 0) + num(l.bunches); if (l.cleared === 'Y') habisLot[l.lot] = true; }); });
     Object.keys(cutLot).forEach(function (lot) { col += habisLot[lot] ? cutLot[lot] : Math.min(cutLot[lot], gotLot[lot] || 0); });
-    var fieldLeft = Math.max(0, cut - col), bl = EA.fh.getBacklog ? EA.fh.getBacklog(estate) : null;
+    // 1.123: work keyed on the clerk's device, and her ramp too: this phone's own collections say nothing, the office's field list does
+    var fieldLeft = w && w.office ? 0 : Math.max(0, cut - col), bl = EA.fh.getBacklog ? EA.fh.getBacklog(estate) : null;
     // v1.88: the office's field list is read against what this phone has collected since it came (fieldLeft),
     // so SEMUA KE RAMP pressed on this screen turns the line green at once, signal or not.
     var fl = EA.fh.harvest && EA.fh.harvest.fieldLeft ? EA.fh.harvest.fieldLeft(estate) : null, oldLot = {}, blockOf = {};
@@ -258,7 +297,7 @@
       var n = fl ? Math.min(oldLot[lot], Math.max(0, fl[lot] || 0)) : oldLot[lot];
       fieldOld += n; if (n > 0) fixLots[lot] = true;
     });
-    Object.keys(cutLot).forEach(function (lot) { if (!habisLot[lot] && (gotLot[lot] || 0) < cutLot[lot]) fixLots[lot] = true; });
+    if (!(w && w.office)) Object.keys(cutLot).forEach(function (lot) { if (!habisLot[lot] && (gotLot[lot] || 0) < cutLot[lot]) fixLots[lot] = true; });
     var left = Math.max(fieldLeft, fieldOld);
     var rampLots = Object.keys(fixLots).map(function (lot) {
       var have = fl && fl[lot] > 0 ? fl[lot] : (cutLot[lot] || 0) - (gotLot[lot] || 0);
@@ -416,6 +455,7 @@
             (o.reopened ? EA.t(' · buka semula', ' · reopened') : '') + '</small></button>';
         }).join('') + '</div>' +
         '<p class="hint">' + EA.t('Pilih mana-mana — tidak perlu ikut turutan.', 'Pick any one — they do not have to be in order.') + '</p></div>';
+      html += exceptions(ctx.estate, day.chit, ck);   // 1.123 A11
       if (day.reopened) html += '<p class="warn"><b>' + EA.t('Dibuka semula · ', 'Reopened · ') + esc(niceDate(day.date)) + '</b> <span class="bm">Kerani minta pembetulan. Selepas pembetulan dikunci, tutup hari ini semula.</span></p>';
       if (bad.length) {
         html += '<div class="card dc-miss"><h2>' + EA.t('Belum lengkap · ', 'Not complete · ') + esc(niceDate(day.date)) + '</h2>' +
@@ -451,6 +491,11 @@
     }).join('') + '</details>';
     el.innerHTML = html;
     wire();
+    // 1.123 A10: the clerk's work comes from the office; the screen redraws when it changed
+    if (EA.fh.refreshOfficeChits && EA.keraniKerja && EA.keraniKerja(ctx.estate) && !render.fetching) {
+      render.fetching = true;
+      EA.fh.refreshOfficeChits(ctx.estate).then(function (ch) { render.fetching = false; if (ch && el && /\/close$/.test(location.hash)) render(el, ctx); });
+    }
     // The office's list of open days (and the start date) is asked for once a minute at most; the screen redraws when it arrives.
     var o = EA.local.get(K.office + ctx.estate, null);
     if (EA.fh.refreshDayClose && navigator.onLine && (!o || Date.now() - (o.at || 0) > 60000)) EA.fh.refreshDayClose(ctx.estate).then(function (j) { if (j && el && /\/close$/.test(location.hash)) render(el, ctx); });

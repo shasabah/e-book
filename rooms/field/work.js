@@ -67,7 +67,7 @@
   // its card can say "✓ Hari ditutup"; whether he may change it is workChitOpen's business, asked separately.
   function inWindow(c) { return !!c && c.date <= EA.today() && c.date >= oldestOpen(); }
   function chitsFor(estate) {
-    // v1.122 A1: where "Kerani isi Kerja" is on, the office's chits of the estate come in too (EA.fh.estateChits)
+    // 1.123 A1: where "Kerani isi Kerja" is on, the office's chits of the estate come in too (EA.fh.estateChits)
     var pool = EA.fh.estateChits ? EA.fh.estateChits(estate) : EA.fh.allChits().filter(function (c) { return c.estate === estate; });
     return pool.filter(function (c) { return inWindow(c) || EA.fh.workChitOpen(c); })
       .sort(function (a, b) { return (a.date + a.confirmedAt) < (b.date + b.confirmedAt) ? 1 : -1; });
@@ -1629,7 +1629,8 @@
           if (!f) return;
           var fl = [], v = String(jkVal(j, l) == null ? '' : jkVal(j, l)).trim();
           if (k !== 'ticket' && !isOp(j) && v === '') fl.push(['bad', EA.t('kosong', 'empty')]);
-          if (k === 'bunches' && v !== '' && num(v) > 0 && num(v) < LOW_BUNCHES) fl.push(['', EA.t('bawah ' + LOW_BUNCHES, 'under ' + LOW_BUNCHES)]);
+          var pb = (draft.lines[w] || []).reduce(function (a, x) { return a + num(x.bunches); }, 0);   // the man's day, all his lots
+          if (k === 'bunches' && i === 0 && pb > 0 && pb < LOW_BUNCHES) fl.push(['', EA.t('bawah ' + LOW_BUNCHES, 'under ' + LOW_BUNCHES)]);
           if (v !== '' && num(v) === 0 && k !== 'ticket') fl.push(['', EA.t('0 · sebab ditanya', '0 · reason asked')]);
           var pp = String(l.paper || '').trim();
           if (pp && !EA.lists.lot(ctx.estate, pp)) fl.push(['bad', EA.t('petak tiada di peta', 'not on the map')]);
@@ -1743,7 +1744,7 @@
     var list = chitsFor(ctx.estate);
     var pick = EA.local.get('fh.workchit', '');
     chit = list.find(function (x) { return x.chit === pick; }) || list[0] || null;
-    // v1.122 A1: fetch the estate's chits from the office (switched estates only), and draw again if they changed
+    // 1.123 A1: fetch the estate's chits from the office (switched estates only), and draw again if they changed
     if (EA.fh.refreshOfficeChits && EA.keraniKerja && EA.keraniKerja(ctx.estate) && !render.fetching) {
       render.fetching = true;
       EA.fh.refreshOfficeChits(ctx.estate).then(function (changed) {
@@ -1752,7 +1753,7 @@
       });
     }
     if (!chit && jk) {
-      // v1.122 A2: nothing is saved until the chit has reached the office
+      // 1.123 A2: nothing is saved until the chit has reached the office
       el.innerHTML = head + '<div class="card"><p class="warn"><span class="bm">Chit belum sampai ke pejabat</span><span class="en">The morning chit has not reached the office yet</span></p>' +
         '<p class="hint">' + EA.t('Tiada apa disimpan. Minta Staf bertugas hantar chit (perlu isyarat), kemudian tekan CUBA LAGI.', 'Nothing is saved. Ask the staff in charge to send the chit (needs signal), then tap TRY AGAIN.') + '</p>' +
         '<button type="button" class="btn btn-main" id="wk-retry">TRY AGAIN<small>Cuba lagi</small></button></div>';
@@ -1769,7 +1770,7 @@
       return;
     }
     var done = savedFor(chit.chit);
-    // v1.122 A1: an office chit whose work another phone has already keyed is shown, never keyed a second time here
+    // 1.123 A1: an office chit whose work another phone has already keyed is shown, never keyed a second time here
     if (!done && chit.office && (chit.work || []).length) {
       var kw = chit.work[0], ch1 = list.length > 1 ? '<div class="field"><label for="wk-chit"><span class="bm">Chit</span><span class="en">Which morning chit</span></label><select id="wk-chit" class="text-input">' +
         list.map(function (x) { return '<option value="' + esc(x.chit) + '"' + (x.chit === chit.chit ? ' selected' : '') + '>' + esc(niceDate(x.date) + ' · Chit ' + x.chit.split('-').pop()) + '</option>'; }).join('') + '</select></div>' : '';

@@ -1365,6 +1365,7 @@ table.jk th { font-weight: 600; text-align: left; padding: 6px 8px; border-botto
 table.jk th small, table.jk td small, .jk-sec h2 .en { display: block; font-weight: 400; color: var(--muted); font-size: .78rem; }
 .jk-sec h2 .en { display: inline; }
 table.jk td { padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.jk td.mono { white-space: nowrap; }
 table.jk td.jk-who { min-width: 150px; }
 table.jk .jk-in { font: inherit; width: 100%; min-width: 64px; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: right; }
 table.jk .jk-in.jk-lot { text-align: left; min-width: 72px; }

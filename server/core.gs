@@ -446,13 +446,14 @@ function findUserInSheet_(key) {
 var TICKET_TABS = ['FH_TICKET', 'FH_GRADING', 'FH_TICKET_BLOCK', 'FH_TICKET_HARV'];
 // v1.112 (Brief_Kerani_DN_Meliau): the ramp and DN tabs a Kerani may write at an estate with "Kerani isi DN" on.
 var KERANI_DN_TABS = ['FH_COLLECT', 'FH_DISPATCH', 'FH_DISPATCH_LOT'];
-// v1.122 (Brief_Kerani_Isi_Kerja_Meliau, signed 8 Dec 2026): the work tabs a Kerani may write where "Kerani isi Kerja" is on.
+// 1.123 (Brief_Kerani_Isi_Kerja_Meliau, signed 8 Dec 2026): the work tabs a Kerani may write where "Kerani isi Kerja" is on.
 var KERANI_KERJA_TABS = ['FH_WORK', 'FH_JOBDAY', 'FH_ALERT'];   // FH_ALERT: the "Ya, betul" checks Kerja's save sends the clerk
 function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   var r = user.role;
   if (tab === 'APP_ERROR' || tab === 'CHECK') return true;
   if (r === 'Clerk' && KERANI_DN_TABS.indexOf(tab) >= 0 && row && (keraniDn || switches_().keraniDn || []).indexOf(String(row.estate)) >= 0) return true;
-  if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0) return true;
+  // 1.123: in Latihan (the practice book) at every estate, so it can be tried before the switch (Latihan-first rule, 3 Dec)
+  if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && (isPractice_(user) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
   // v1.49 SEMAK PETAK: the Staf bertugas ticks which lots have had the round (LIST_LOTSTART), for his own estate.
   // It is a record of field work, not a shared list, so the staff may write it; every tick is a new row.
   if (tab === 'LIST_LOTSTART') return r === 'Staff' || r === 'Owner' || r === 'HQ';
@@ -742,7 +743,7 @@ function history_(estate, month) {
            days: Object.keys(days).sort().reverse().map(function (d) { return days[d]; }) };
 }
 // v1.43: the last 14 days with a chit and whether each is closed, for the staff's TUTUP HARI list and Perlu tindakan.
-// v1.122 (Brief_Kerani_Isi_Kerja_Meliau §5, A1): any phone of the estate reads the estate's chits of the last days from the
+// 1.123 (Brief_Kerani_Isi_Kerja_Meliau §5, A1): any phone of the estate reads the estate's chits of the last days from the
 // office (FH_CHIT + FH_MUSTER, the rows that stand), with each chit's work lines (FH_WORK, FH_JOBDAY) and who keyed them.
 // Built once for every estate (Rule 5). Read only: a chit is still corrected on the phone that keyed it. Old data
 // (IMPORT) is left out, as everywhere live work is counted.
@@ -779,7 +780,7 @@ function chitsRead_(estate) {
   standingRows_('FH_JOBDAY', estate).forEach(function (r) {
     var c = out[String(r.chit)];
     if (!c || !live_(r)) return;
-    c.jobdays.push({ task_code: String(r.task_code || ''), block: String(r.block || ''), lots: String(r.lots || ''), status: String(r.job_status || ''), reason: String(r.reason || ''),
+    c.jobdays.push({ id: String(r.id), flags: String(r.flags || ''), task_code: String(r.task_code || ''), block: String(r.block || ''), lots: String(r.lots || ''), status: String(r.job_status || ''), reason: String(r.reason || ''),
       progress: String(r.progress || ''), keyedBy: String(r.keyed_by || ''), keyedName: un[String(r.keyed_by)] || String(r.keyed_by || ''), keyedAt: String(r.keyed_at || '') });
   });
   // 1.123 A9 (Rancang & sahkan): a planned day whose chit the staff has not confirmed yet comes as a held chit. The clerk
@@ -1831,7 +1832,7 @@ function adminSwitch_(user, req) {
       if (on) w.keraniDn.push(ke);
       detail = (on ? 'Kerani isi DN: ' : 'Staf isi DN: ') + ke;
     } else if (which === 'keraniKerja') {
-      // v1.122 (Brief_Kerani_Isi_Kerja_Meliau §5): at this estate the Kerani keys the day's work (Jadual Kerja); the staff still may, and closes.
+      // 1.123 (Brief_Kerani_Isi_Kerja_Meliau §5): at this estate the Kerani keys the day's work (Jadual Kerja); the staff still may, and closes.
       var kk = String(req.estate || '');
       if (ESTATES.indexOf(kk) < 0) return { ok: false, error: 'bad_estates' };
       w.keraniKerja = (w.keraniKerja || []).filter(function (x) { return x !== kk; });

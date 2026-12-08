@@ -113,6 +113,16 @@ const ago = n => { const d = new Date(Date.now() - n * 864e5); return d.getFullY
   check('the job line: 6-6 BELUM with its reason', !!hj && hj.job_status === 'not_done' && /6-6 belum \(hujan petang\)/.test(hj.progress) && /hujan petang/.test(hj.reason), hj && JSON.stringify([hj.job_status, hj.progress, hj.reason]));
   check('after SIMPAN the day shows as saved', /sudah disimpan/.test(await txt()));
 
+  // 9 · the chit fixed at the clerk's request after the close (MINTA BETULKAN CHIT): Kerja opens again on her device
+  state.chits = [Object.assign({}, chitD, { rev: 2 })];
+  await p.evaluate(() => EA.ui.closeSheet());
+  await p.evaluate(() => { localStorage.setItem('fh.offchits', JSON.stringify({})); location.hash = ''; }); await p.waitForTimeout(300); await openWork(); await p.waitForTimeout(600); await openWork();
+  check('chit fixed after saving: the clerk is told to bring the work up to date', !!(await p.$('#wk-chitfixed')) && !!(await p.$('#wk-fix')));
+  await p.click('#wk-fix'); await p.waitForTimeout(800);
+  check('BETULKAN opens the table again with her numbers and marks (the old record stays)', /Membetulkan kerja harian/.test(await txt()) &&
+    await p.$eval('[data-jkv="W-T3|0|bunches"]', i => i.value) === '72' && (await p.innerText('[data-jkm="W-T3|0"]')).trim() === 'beza dari chit' &&
+    await p.$eval('[data-jkl$="|6-6|N"]', b => b.getAttribute('aria-pressed')) === 'true');
+
   // 7 · a planned day: held until SAHKAN, then it counts
   state.chits = [plan];
   await login(['MELU']);

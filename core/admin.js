@@ -222,13 +222,13 @@ EA.roomViews = EA.roomViews || {};
         : t('Staf isi Ramp & lori dan DN · Kerani isi tiket', 'The staff keys Ramp & lorry and the DN · the clerk keys the ticket')) + '</span></div>' + toggle('sw-kdn-' + e, on, true) + '</div>';
     });
     h += '<p class="hint">' + t('Rekod sama. Tutup suis = Kerani kembali ke tiket sahaja, tanpa versi baru.', 'Same records. Switch off = the clerk is back to tickets only, no new version.') + '</p></div>';
-    // v1.122 (Brief_Kerani_Isi_Kerja_Meliau, signed 8 Dec 2026): the Kerani keys the day's work (Jadual Kerja) at this estate.
+    // 1.123 (Brief_Kerani_Isi_Kerja_Meliau, signed 8 Dec 2026): the Kerani keys the day's work (Jadual Kerja) at this estate.
     var kkE = d.keraniKerja || [];
     h += '<div class="card"><h2>' + t('Kerani isi Kerja', 'Clerk keys the work') + '</h2>';
     ctx.user.estates.filter(function (e) { return e !== 'SDK'; }).forEach(function (e) {
       var on = kkE.indexOf(e) >= 0;
       h += '<div class="adm-sw"><div><b>' + t('Kerani isi Kerja: ', 'Clerk keys the work: ') + e + '</b><span>' + (on ? t('Kerani isi Jadual Kerja esok pagi dari kertas · Staf semak & tutup hari', 'The clerk keys the work table next morning from the paper · the staff checks and closes')
-        : t('Staf isi Kerja (kerja demi kerja)', 'The staff keys the work job by job')) + '</span></div>' + toggle('sw-kk-' + e, on, true) + '</div>';
+        : t('Staf isi Kerja (kerja demi kerja) · Latihan: Kerani boleh cuba', 'The staff keys the work job by job · Latihan: the clerk can try it')) + '</span></div>' + toggle('sw-kk-' + e, on, true) + '</div>';
     });
     h += '<p class="hint">' + t('Rekod sama. Tutup suis = Staf isi Kerja seperti biasa, tanpa versi baru.', 'Same records. Switch off = the staff keys the work as before, no new version.') + '</p></div>';
     // v1.113 (Handoff_Jentera_Peringkat_1 §1): the Jentera lines on the chit and in Kerja, by estate, new look only.

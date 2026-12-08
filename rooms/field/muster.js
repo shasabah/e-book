@@ -819,7 +819,7 @@
     if (c.user.role === 'Clerk' && (c.screen === '' || c.screen === 'ticket') && EA.fh.ticket) return EA.fh.ticket.render(container, Object.assign({}, c, { screen: 'ticket' }));
     // v1.112 (Brief_Kerani_DN_Meliau): at an estate with "Kerani isi DN" on, the clerk keys Ramp & lorry and the DN.
     if (c.user.role === 'Clerk' && c.screen === 'collect' && EA.keraniDn && EA.keraniDn(c.estate)) return EA.fh.collect.render(container, c);
-    // v1.122 (Brief_Kerani_Isi_Kerja_Meliau A4): where "Kerani isi Kerja" is on, the clerk keys the day's work (Jadual Kerja).
+    // 1.123 (Brief_Kerani_Isi_Kerja_Meliau A4): where "Kerani isi Kerja" is on, the clerk keys the day's work (Jadual Kerja).
     if (c.user.role === 'Clerk' && c.screen === 'work' && EA.keraniKerja && EA.keraniKerja(c.estate) && EA.fh.work) return EA.fh.work.render(container, c);
     if (viewOnly(c.user) && EA.fh.history) return EA.fh.history.render(container, Object.assign({}, c, { screen: 'history' }));
     if (c.user.role === 'Worker' || c.screen === 'collect') return EA.fh.collect.render(container, c);
@@ -3546,7 +3546,7 @@
         // The day is named on every line now that the card holds more than one: "Chit 1 · Selasa 17 Nov · 06:05".
         return '<div class="list-line"><div><b>Chit ' + esc(c.chit.split('-').pop()) + '</b> · <b>' + esc(dayDm(c.date)) + '</b> · ' + esc(c.confirmedAt) + (c.rev > 1 ? ' · ' + EA.t('dibetulkan', 'corrected') : '') +
           '<span class="en">' + EA.t('Bekerja ', 'Working ') + s.tot(s.worked) + ' · ' + EA.t('Tidak bekerja ', 'Not working ') + s.tot(s.notw) + ' · ' + EA.t('Jumlah ', 'Total ') + s.tot(s.grand) + '</span></div>' +
-          // v1.122 (Brief_Kerani_Isi_Kerja_Meliau A2): where the Kerani keys the work, an unsent chit holds her up, so it shows red.
+          // 1.123 (Brief_Kerani_Isi_Kerja_Meliau A2): where the Kerani keys the work, an unsent chit holds her up, so it shows red.
           '<div class="acts"><span class="pill ' + (waiting ? (EA.keraniKerja && EA.keraniKerja(c.estate) ? 'bad">' + EA.t('Belum dihantar', 'Not sent yet') : 'wait">' + EA.t('Menunggu', 'Waiting')) : 'ok">' + EA.t('Dihantar', 'Sent')) + '</span>' +
           '<button type="button" class="btn btn-ghost" data-view="' + esc(c.chit) + '">VIEW<small>Lihat</small></button>' +
           (canKey(ctx.user) ? '<button type="button" class="btn btn-ghost" data-fix="' + esc(c.chit) + '">CORRECT<small>Betulkan</small></button>' : '') +
@@ -3673,7 +3673,7 @@
   EA.fh = EA.fh || {};
   EA.fh.viewOnly = viewOnly;
   EA.fh.allChits = chits;
-  // v1.122 (Brief_Kerani_Isi_Kerja_Meliau A1): the estate's chits from the office, so a phone that did not key a chit can
+  // 1.123 (Brief_Kerani_Isi_Kerja_Meliau A1): the estate's chits from the office, so a phone that did not key a chit can
   // still key its work. Only where "Kerani isi Kerja" is on (Sugut and Paitan are unchanged). Kept per estate on the phone
   // for no signal. An office chit is read only here: it is corrected on the phone that keyed it (BETULKAN), never here.
   var OFF = 'fh.offchits';

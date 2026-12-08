@@ -228,7 +228,7 @@ EA.roomViews = EA.roomViews || {};
     ctx.user.estates.filter(function (e) { return e !== 'SDK'; }).forEach(function (e) {
       var on = jenE.indexOf(e) >= 0;
       h += '<div class="adm-sw"><div><b>' + t('Jentera: ', 'Machines: ') + e + '</b><span>' + (on ? t('Setiap jentera satu baris dalam chit dan Kerja (rupa baru)', 'Each machine one line on the chit and in Kerja (new look)')
-        : t('Hanya Pemilik nampak (login sendiri dan Latihan)', 'Only the Owner sees it (own login and Latihan)')) + '</span></div>' + toggle('sw-jen-' + e, on, true) + '</div>';
+        : t('Latihan sahaja (dan login Pemilik)', 'Latihan only (and the Owner\'s login)')) + '</span></div>' + toggle('sw-jen-' + e, on, true) + '</div>';
     });
     h += '<p class="hint">' + t('Rupa baru sahaja. Tutup suis = baris Jentera hilang, ITF, OP dan ETF dikunci seperti dulu, tanpa versi baru.', 'New look only. Switch off = the Jentera lines go, ITF, OP and ETF are keyed as before, no new version.') + '</p></div>';
     // 1.119 Ciri baru (YC Lee, 3 Dec 2026 8:46 am): each new piece starts in Latihan; one tap puts it Live at every estate.

@@ -125,6 +125,9 @@ window.EA = window.EA || {};
     if (!EA.rupaBaru() || window.EA_TEST_NOJT) return false;   // EA_TEST_NOJT: set only by the older tests, which check the new look with Jentera off
     var e = est || get('ea.estate', '');
     if (e && ((EA.switches().jentera) || []).indexOf(e) >= 0) return true;
+    // 1.122 (YC Lee, 8 Dec 2026 3:26 pm, "1.122"; the Latihan-first rule of 3 Dec): Latihan has Jentera at every estate,
+    // so the staff can try it before the switch puts it on the real chit.
+    if (EA.practice && EA.practice()) return true;
     return EA.realRole() === 'Owner';
   };
   // 1.119 Ciri baru: Latihan dahulu, kemudian Live (YC Lee, 3 Dec 2026 8:46 am, "ok for 3"). A new piece is on in Latihan

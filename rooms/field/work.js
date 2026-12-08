@@ -2482,11 +2482,14 @@
   // v1.73: why a line is low, or nothing at all. A zero carries its reason the same way an under-target
   // line does, so "present, cut nothing, because rain" is a record and not a blank anybody can read as absent.
   function lineNote(j, w, l, k) {
-    var v = k === 'bunches' ? l.bunches : l.qty, n = '';
-    if (String(v == null ? '' : v).trim() !== '' && num(v) === 0 && zeroWhy(w)) n = 'Hadir, tiada hasil: ' + zeroWhy(w);
-    else if (j.task === EA.lists.HARVEST && draft.low && draft.low[w]) n = 'Bawah 80% sasaran: ' + draft.low[w];
-    var x = jkNote(j, l);            // 1.123: the lot mark and pump loads of the clerk's table (empty everywhere else)
+    var n = whyNote(j, w, l, k), x = jkNote(j, l);   // 1.123: the lot mark and pump loads of the clerk's table (empty everywhere else)
     return n && x ? n + ' · ' + x : n || x;
+  }
+  function whyNote(j, w, l, k) {
+    var v = k === 'bunches' ? l.bunches : l.qty;
+    if (String(v == null ? '' : v).trim() !== '' && num(v) === 0 && zeroWhy(w)) return 'Hadir, tiada hasil: ' + zeroWhy(w);
+    if (j.task === EA.lists.HARVEST && draft.low && draft.low[w]) return 'Bawah 80% sasaran: ' + draft.low[w];
+    return '';
   }
   var LOW_WHY = [['Hujan', 'Rain'], ['Buah kurang di petak', 'Little fruit on the lot'], ['Sakit · balik awal', 'Sick · left early'], ['Penuai baru', 'New harvester'], ['Kerja lain separuh hari', 'Other work half the day']];
   // One record of the day's work: lines per person per lot, and one line per job.

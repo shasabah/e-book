@@ -119,8 +119,10 @@ window.EA = window.EA || {};
   // v1.112 (Brief_Kerani_DN_Meliau): at an estate with "Kerani isi DN" on, the Kerani keys Ramp & lorry and the DN.
   EA.keraniDn = function (est) { return !!est && ((EA.switches().keraniDn) || []).indexOf(est) >= 0; };
   // 1.123 (Brief_Kerani_Isi_Kerja_Meliau): at an estate with "Kerani isi Kerja" on, the Kerani keys the day's work in Jadual Kerja.
-  // 1.123: Latihan has it at every estate (the Latihan-first rule of 3 Dec), so Izza and the staff can try it before the switch.
-  EA.keraniKerja = function (est) { return !!est && (((EA.switches().keraniKerja) || []).indexOf(est) >= 0 || !!(EA.practice && EA.practice())); };
+  // 1.123: Latihan has it at Meliau only (YC Lee 9 Dec: Sugut and Paitan keep the old way), so Izza and the staff can try it
+  // before the switch. The same list is in the office script (KERANI_KERJA_LATIHAN).
+  EA.KERANI_KERJA_LATIHAN = ['MELU'];
+  EA.keraniKerja = function (est) { return !!est && (((EA.switches().keraniKerja) || []).indexOf(est) >= 0 || (!!(EA.practice && EA.practice()) && EA.KERANI_KERJA_LATIHAN.indexOf(est) >= 0)); };
   // v1.113 Jentera peringkat 1 (Handoff_Jentera_Peringkat_1 §1): the machine lines on the chit and in Kerja, new look only.
   // Live where the Owner switched the estate on (Suis → Jentera); otherwise only the Owner sees them, on his own login and
   // in Latihan (LATIH SEBAGAI keeps his real role).

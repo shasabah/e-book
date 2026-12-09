@@ -228,7 +228,7 @@ EA.roomViews = EA.roomViews || {};
     ctx.user.estates.filter(function (e) { return e !== 'SDK'; }).forEach(function (e) {
       var on = kkE.indexOf(e) >= 0;
       h += '<div class="adm-sw"><div><b>' + t('Kerani isi Kerja: ', 'Clerk keys the work: ') + e + '</b><span>' + (on ? t('Kerani isi Jadual Kerja esok pagi dari kertas · Staf semak & tutup hari', 'The clerk keys the work table next morning from the paper · the staff checks and closes')
-        : t('Staf isi Kerja (kerja demi kerja) · Latihan: Kerani boleh cuba', 'The staff keys the work job by job · Latihan: the clerk can try it')) + '</span></div>' + toggle('sw-kk-' + e, on, true) + '</div>';
+        : t('Staf isi Kerja (kerja demi kerja)' + (e === 'MELU' ? ' · Latihan: Kerani boleh cuba' : ''), 'The staff keys the work job by job' + (e === 'MELU' ? ' · Latihan: the clerk can try it' : ''))) + '</span></div>' + toggle('sw-kk-' + e, on, true) + '</div>';
     });
     h += '<p class="hint">' + t('Rekod sama. Tutup suis = Staf isi Kerja seperti biasa, tanpa versi baru.', 'Same records. Switch off = the staff keys the work as before, no new version.') + '</p></div>';
     // v1.113 (Handoff_Jentera_Peringkat_1 §1): the Jentera lines on the chit and in Kerja, by estate, new look only.

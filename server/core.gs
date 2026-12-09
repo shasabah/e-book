@@ -448,12 +448,13 @@ var TICKET_TABS = ['FH_TICKET', 'FH_GRADING', 'FH_TICKET_BLOCK', 'FH_TICKET_HARV
 var KERANI_DN_TABS = ['FH_COLLECT', 'FH_DISPATCH', 'FH_DISPATCH_LOT'];
 // 1.123 (Brief_Kerani_Isi_Kerja_Meliau, signed 8 Dec 2026): the work tabs a Kerani may write where "Kerani isi Kerja" is on.
 var KERANI_KERJA_TABS = ['FH_WORK', 'FH_JOBDAY', 'FH_ALERT'];   // FH_ALERT: the "Ya, betul" checks Kerja's save sends the clerk
+var KERANI_KERJA_LATIHAN = ['MELU'];   // 1.123: Latihan has the clerk's Jadual Kerja at these estates only (same list on the phone)
 function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   var r = user.role;
   if (tab === 'APP_ERROR' || tab === 'CHECK') return true;
   if (r === 'Clerk' && KERANI_DN_TABS.indexOf(tab) >= 0 && row && (keraniDn || switches_().keraniDn || []).indexOf(String(row.estate)) >= 0) return true;
-  // 1.123: in Latihan (the practice book) at every estate, so it can be tried before the switch (Latihan-first rule, 3 Dec)
-  if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && (isPractice_(user) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
+  // 1.123: in Latihan (the practice book) at Meliau only, so it can be tried before the switch (YC Lee 9 Dec)
+  if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && ((isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
   // v1.49 SEMAK PETAK: the Staf bertugas ticks which lots have had the round (LIST_LOTSTART), for his own estate.
   // It is a record of field work, not a shared list, so the staff may write it; every tick is a new row.
   if (tab === 'LIST_LOTSTART') return r === 'Staff' || r === 'Owner' || r === 'HQ';

@@ -49,6 +49,11 @@ const ago = n => { const d = new Date(Date.now() - n * 864e5); return d.getFullY
   await login([]);
   check('switch off: the Kerani has no KERJA on Hari ini', (await screens()).split(',').indexOf('work') < 0, await screens());
 
+  // Latihan: Meliau only; Sugut and Paitan keep the old way (YC Lee 9 Dec)
+  const lat = await p.evaluate(() => { EA.setPractice(true); const o = { melu: EA.keraniKerja('MELU'), ssgt: EA.keraniKerja('SSGT'), ptan: EA.keraniKerja('PTAN') }; EA.setPractice(false); return o; });
+  check('Latihan, switch off: Jadual Kerja at Meliau only, not at Sugut or Paitan', lat.melu === true && lat.ssgt === false && lat.ptan === false, JSON.stringify(lat));
+  check('… and out of Latihan, switch off: nowhere', await p.evaluate(() => !EA.keraniKerja('MELU') && !EA.keraniKerja('SSGT')));
+
   // 2 · no chit at the office yet
   state.chits = [];
   await login(['MELU']);

@@ -77,4 +77,6 @@ ctx.ROWS_MEMO_ = {};
 const j2 = ctx.chitsRead_('MELU');
 ctx.ROWS_MEMO_ = null;
 check('after SAHKAN the held plan is gone and the confirmed chit comes instead', !(j2.chits || []).some(x => x.held) && (j2.chits || []).some(x => x.chit === 'MC-MELU-X-2' && x.fromPlan));
-check('Latihan (practice book): the Kerani may write FH_WORK at any estate, switch or not', (() => { ctx.PRACTICE_ = true; try { return ctx.canWrite_(clerk('SSGT'), 'FH_WORK', row('SSGT')) === true && ctx.canWrite_(clerk('SSGT'), 'FH_MUSTER', row('SSGT')) === false; } finally { ctx.PRACTICE_ = false; } })());
+props.SWITCHES = JSON.stringify({ keraniDn: ['MELU'] });
+check('Latihan (practice book): the Kerani may write FH_WORK at Meliau before the switch', (() => { ctx.PRACTICE_ = true; try { return ctx.canWrite_(clerk('MELU'), 'FH_WORK', row('MELU')) === true && ctx.canWrite_(clerk('MELU'), 'FH_MUSTER', row('MELU')) === false; } finally { ctx.PRACTICE_ = false; } })());
+check('… but not at Sugut or Paitan: they keep the old way, in Latihan too (YC Lee 9 Dec)', (() => { ctx.PRACTICE_ = true; try { return ctx.canWrite_(clerk('SSGT'), 'FH_WORK', row('SSGT')) === false && ctx.canWrite_(clerk('PTAN'), 'FH_WORK', row('PTAN')) === false; } finally { ctx.PRACTICE_ = false; } })());

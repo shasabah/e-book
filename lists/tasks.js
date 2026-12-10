@@ -302,3 +302,7 @@ EA.lists.lostDay = [{ v: 0.25, bm: '¼ hari', en: '¼ day' }, { v: 0.5, bm: '½ 
 EA.lists.workHours = { SSGT: { start: '06:00', rest: ['10:30', '11:00'], end: '13:30' } };
 // Durian job codes count as complete at TUTUP HARI: their work lives in the Sugut DMS until the Durian room joins E-Book.
 EA.lists.DMS_JOBS = ['DF'];
+
+// 1.124 (Brief_Jadual_Kerja_Meliau_Tambahan_1, Yu Chen 10 Dec 2026): the unit loose fruit (LF) is keyed and paid in, where it
+// is not the task list's bag. Meliau weighs every bag: its LF lines carry kg as the quantity and the bags beside it.
+EA.lists.looseFruitUnit = { MELU: 'kg' };

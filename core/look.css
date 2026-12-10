@@ -1381,3 +1381,19 @@ table.jk tr.jk-mdr td { color: var(--muted); }
 .jk-lot1 .seg button { min-width: 72px; }
 .jk-lots .jk-in.jk-why { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; min-width: 180px; background: var(--surface); color: var(--ink); }
 .jk-lh { font-weight: 600; }
+/* 1.124 Jadual Kerja, the format redone (Brief_Jadual_Kerja_Meliau_Tambahan_1): one row per worker, lot from a drop-down */
+table.jk select.jk-in { text-align: left; min-width: 110px; padding: 6px 6px; }
+table.jk select.jk-need { border-color: var(--bad); background: var(--bad-soft); }
+table.jk select.jk-mine { border-color: var(--ok); background: var(--ok-soft); }
+table.jk select.jk-shared { border-color: var(--wait-ink); background: var(--wait-soft); }
+table.jk td.jk-no { color: var(--muted); width: 2.2em; }
+.jk-two { display: flex; gap: 6px; align-items: center; }
+.jk-two .jk-in { min-width: 70px; }
+.jk-add { font: inherit; font-size: .85rem; border: 1px dashed var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+.jk-x { font: inherit; border: 0; background: none; color: var(--bad); font-size: 1.1rem; cursor: pointer; padding: 2px 6px; }
+.jk-all { font: inherit; font-size: .85rem; font-weight: 700; border: 1px solid var(--ok); background: var(--ok-soft); color: var(--ok); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.jk-lot1 small { color: var(--muted); font-size: .78rem; }
+.jk-lot1 small.jk-warn { color: var(--bad); font-weight: 700; }
+.jk-pt { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 2px; }
+.jk-pt .jk-ptin { font: inherit; width: 110px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: right; }
+.jk-mode { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 4px 0 8px; }

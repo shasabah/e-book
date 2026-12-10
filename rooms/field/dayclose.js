@@ -164,10 +164,16 @@
     var belum = [];
     jobs.forEach(function (j) { if (j.status === 'not_done') belum.push(shortName(j.task_code) + (j.block ? ' Blk ' + j.block : '') + ': ' + (j.progress ? j.progress.split(', ').filter(function (x) { return / belum/.test(x); }).join(', ') : j.reason)); });
     if (belum.length) out.push([EA.t('Petak BELUM habis', 'Lots NOT finished'), belum.join(' · '), 'bad']);
-    var beza = lines.filter(function (l) { return /Petak beza dari chit/.test(l.note || ''); });
-    if (beza.length) out.push([EA.t(beza.length + ' baris beza dari chit', beza.length + ' rows differ from the chit'), beza.map(function (l) { var m = /\(chit ([^)]*)\)/.exec(l.note || ''); return person(l.worker_id) + ' ' + l.lot + (m ? ' (chit ' + m[1] + ')' : ''); }).join(', '), 'bad']);
-    var ikut = lines.filter(function (l) { return /Petak ikut chit/.test(l.note || ''); }).length;
-    if (ikut) out.push([EA.t(ikut + ' baris ikut chit', ikut + ' rows as the chit'), EA.t('petak kertas kosong · dikira ikut chit', 'paper lot empty · counted as the chit'), '']);
+    // 1.124 (Brief_Jadual_Kerja_Meliau_Tambahan_1): the lot is picked from the paper, so the chit (plan) is compared with the
+    // lots worked: harvest lots not on the chit, chit lots not harvested, and spray rows outside 12–15 palms a gallon.
+    var H = EA.lists.HARVEST, planned = {}, worked = {};
+    (c.rows || []).forEach(function (r) { if (r.status !== 'removed' && r.muster === 'H' && r.task_code === H) String(r.lots || '').split(' ').forEach(function (x) { if (x) planned[x] = true; }); });
+    lines.forEach(function (l) { if (l.task_code === H && l.lot) worked[l.lot] = (worked[l.lot] || []).concat([person(l.worker_id)]); });
+    var outside = Object.keys(worked).filter(function (x) { return !planned[x]; }), idle = Object.keys(planned).filter(function (x) { return !worked[x]; });
+    if (outside.length) out.push([EA.t('Petak dituai di luar chit', 'Lots harvested that were not on the chit'), outside.map(function (x) { return x + ' (' + worked[x].join(', ') + ')'; }).join(' · '), 'bad']);
+    if (idle.length) out.push([EA.t('Petak chit tidak dituai', 'Chit lots not harvested'), idle.join(', '), '']);
+    var gal = lines.filter(function (l) { var m = /([\d.]+) pokok\/gelen/.exec(l.note || ''); return m && (Number(m[1]) < 12 || Number(m[1]) > 15); });
+    if (gal.length) out.push([EA.t('Racun di luar 12–15 pokok segelen', 'Spraying outside 12–15 palms a gallon'), gal.map(function (l) { return person(l.worker_id) + ' ' + /([\d.]+) pokok\/gelen/.exec(l.note)[1]; }).join(', '), 'bad']);
     var off = Object.keys(lines.reduce(function (a, l) { if (!onChit[l.worker_id]) a[l.worker_id] = 1; return a; }, {}));
     if (off.length) out.push([EA.t('Kerja tiada dalam chit', 'Work not on the chit'), off.map(person).join(', '), 'bad']);
     var cut = 0; Object.keys(per).forEach(function (k) { cut += per[k]; });

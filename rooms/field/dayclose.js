@@ -61,7 +61,7 @@
   function listed(estate) { return (EA.lists.mandorsFor ? EA.lists.mandorsFor(estate) : []).concat(EA.lists.workersFor ? EA.lists.workersFor(estate) : []); }
   // The pay lines of a day: one per person on the day's chits, with the problems that stop the close.
   function payLines(estate, c, lines) {
-    var rows = [], seen = {}, out = { people: [], jobs: [], count: { P: 0, '1': 0, '½': 0, S: 0, L: 0, X: 0 }, missing: [], noLine: [], badDay: [] };
+    var rows = [], seen = {}, out = { people: [], jobs: [], count: { P: 0, '1': 0, '½': 0, S: 0, L: 0, X: 0 }, missing: [], noLine: [], badDay: [], lfWait: [] };
     EA.fh.allChits().filter(function (x) { return x.estate === estate && x.date === c.date; }).forEach(function (x) {
       (x.rows || []).forEach(function (r) { if (r.status !== 'removed' && !seen[r.worker_id]) { seen[r.worker_id] = true; rows.push(r); } });
       // the work lines of the day's other chits too (one gang, one chit)
@@ -82,6 +82,9 @@
       if (!ls.length) {
         var w = EA.lists.worker(r.worker_id);
         if (w && w.mdr) { out.count.P++; out.people.push({ w: r.worker_id, letter: 'P' }); return; }
+        // 1.125 (Brief_Jadual_Kerja_Meliau_Tambahan_2): where the clerk keys the work, loose fruit waits for the mandor's
+        // weighing (up to 3 days). The man is present; his line comes on Buah gugur (timbang). The day still closes.
+        if (r.task_code === 'LF' && EA.keraniKerja && EA.keraniKerja(estate)) { out.lfWait.push(r.worker_id); out.count.P++; out.people.push({ w: r.worker_id, letter: 'P' }); return; }
         out.noLine.push(r.worker_id); return;
       }
       var k = payKind(estate, ls[0]), letter = 'P';
@@ -152,6 +155,23 @@
       rec: { lines: oc.work.map(function (l) { return Object.assign({}, l); }),
              jobs: (oc.jobdays || []).map(function (j) { return { id: j.id, task_code: j.task_code, block: j.block, lots: j.lots, status: j.status, reason: j.reason, progress: j.progress, flags: j.flags || '' }; }) } };
   }
+  // 1.125: who on the chit for loose fruit (present) still has no work line, on a day whose work is keyed: from the day's
+  // work (this phone's or the office's) and the loose fruit keyed later on this phone (fh.lflate).
+  function lfPending(c) {
+    if (!c || !(EA.keraniKerja && EA.keraniKerja(c.estate))) return [];
+    var w = workOf(c);
+    if (!w || !((w.rec && w.rec.lines) || []).length) return [];
+    var has = {}, out = [];
+    w.rec.lines.forEach(function (l) { has[l.worker_id] = 1; });
+    EA.local.get('fh.lflate', []).forEach(function (x) { if (x.chit === c.chit) x.lines.forEach(function (l) { has[l.worker_id] = 1; }); });
+    (c.rows || []).forEach(function (r) {
+      if (r.status === 'removed' || r.muster !== 'H' || r.task_code !== 'LF' || has[r.worker_id] || out.indexOf(r.worker_id) >= 0) return;
+      var wk = EA.lists.worker(r.worker_id); if (wk && wk.mdr) return;
+      out.push(r.worker_id);
+    });
+    return out;
+  }
+  EA.fh.lfPending = lfPending;
   // 1.123 A11: at an estate where the clerk keys the work, what needs a look comes first, before the checks.
   function exceptions(estate, c, ck) {
     var w = workOf(c);
@@ -174,6 +194,12 @@
     if (idle.length) out.push([EA.t('Petak chit tidak dituai', 'Chit lots not harvested'), idle.join(', '), '']);
     var gal = lines.filter(function (l) { var m = /([\d.]+) pokok\/gelen/.exec(l.note || ''); return m && (Number(m[1]) < 12 || Number(m[1]) > 15); });
     if (gal.length) out.push([EA.t('Racun di luar 12–15 pokok segelen', 'Spraying outside 12–15 palms a gallon'), gal.map(function (l) { return person(l.worker_id) + ' ' + /([\d.]+) pokok\/gelen/.exec(l.note)[1]; }).join(', '), 'bad']);
+    var lfw = lfPending(c);   // 1.125
+    if (lfw.length) {
+      var lfLate = EA.today() > addDays(c.date, 3);
+      out.push([EA.t('Buah gugur belum diisi: ' + lfw.length + ' orang', 'Loose fruit not keyed yet: ' + lfw.length), lfw.map(person).join(', ') + ' · ' +
+        (lfLate ? EA.t('lewat 3 hari · Tuan Ramnah isi dari buku mandor', 'over 3 days · the staff keys it from the mandor\'s book') : EA.t('kerani isi sebelum ', 'the clerk keys it by ') + niceDate(addDays(c.date, 3))), lfLate ? 'bad' : '']);
+    }
     var off = Object.keys(lines.reduce(function (a, l) { if (!onChit[l.worker_id]) a[l.worker_id] = 1; return a; }, {}));
     if (off.length) out.push([EA.t('Kerja tiada dalam chit', 'Work not on the chit'), off.map(person).join(', '), 'bad']);
     var cut = 0; Object.keys(per).forEach(function (k) { cut += per[k]; });
@@ -183,6 +209,17 @@
       (w.office ? '<p class="msg ok-msg"><span class="bm">Kerja dikunci oleh ' + esc(w.keyedName || '') + (String(w.keyedAt || '').slice(11, 16) ? ' ' + esc(String(w.keyedAt).slice(11, 16)) : '') + '</span><span class="en">Work keyed on another device</span></p>' : '') +
       (out.length ? '<ul class="dc-list">' + out.map(function (x) { return '<li class="dc-it ' + (x[2] === 'bad' ? 'dc-warn' : 'dc-ok') + '"><span><b>' + (x[2] === 'bad' ? '⚠ ' : '') + esc(x[0]) + '</b>' + (x[1] ? '<small>' + esc(x[1]) + '</small>' : '') + '</span></li>'; }).join('') + '</ul>'
         : '<p class="hint">' + EA.t('Tiada perkara luar biasa.', 'Nothing unusual.') + '</p>') + '</div>';
+  }
+  // 1.125: the loose fruit still waiting, day by day, closed days included (the late figures never reopen a day).
+  function lfChits(estate) {
+    if (!(EA.keraniKerja && EA.keraniKerja(estate))) return [];
+    var seen = {}, since = EA.dayAgo(10);
+    return EA.fh.allChits().filter(function (c) { if (c.estate !== estate || c.date < since || c.held || seen[c.chit]) return false; seen[c.chit] = 1; return true; })
+      .filter(function (c) { return lfPending(c).length; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  }
+  function lfDaysHtml(estate, user) {
+    if (!EA.fh.lfCard) return '';
+    return lfChits(estate).map(function (c) { return EA.fh.lfCard(c, user); }).join('');
   }
   function collectsOf(estate, date) { return EA.local.get('fh.collect', []).filter(function (s) { return s.estate === estate && s.date === date; }); }
   // The collections of this day and every later day (v1.87, check 2).
@@ -442,10 +479,11 @@
       (testing ? '<span class="test-badge">' + EA.t('UJIAN', 'TEST') + '</span>' : '') + '</div>' + (EA.fh.tabs ? EA.fh.tabs('work', ctx.user) : '');
     day = null;
     if (!canClose(ctx.user)) { el.innerHTML = head + '<div class="card"><p class="hint">' + EA.t('Hanya Staf bertugas menutup hari.', 'Only the staff in charge closes the day.') + '</p></div>'; wire(); return; }
+    var lfHtml = lfDaysHtml(ctx.estate, ctx.user);   // 1.125
     var open = openDays(ctx.estate), done = closes().filter(function (s) { return s.estate === ctx.estate; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 7);
     var pick = EA.local.get('fh.daypick', '');
     day = open.find(function (o) { return o.date === pick; }) || open[0] || null;
-    var html = head;
+    var html = head + lfHtml;
     if (!day) {
       html += '<div class="card"><h2>' + EA.t('Semua hari sudah ditutup', 'Every day is closed') + '</h2><p class="hint">' +
         EA.t('Hari dengan chit pagi dari ', 'Days with a morning chit from ') + esc(niceDate(from())) + EA.t(' muncul di sini selepas kerja dikunci. Tutup hari sebelum chit esok pagi.', ' appear here once the work is keyed. Close the day before tomorrow\'s chit.') + '</p></div>';
@@ -497,6 +535,7 @@
     }).join('') + '</details>';
     el.innerHTML = html;
     wire();
+    if (lfHtml && EA.fh.lfWire) EA.fh.lfWire(el, ctx.user, function () { render(el, ctx); }, lfChits(ctx.estate));
     // 1.123 A10: the clerk's work comes from the office; the screen redraws when it changed
     if (EA.fh.refreshOfficeChits && EA.keraniKerja && EA.keraniKerja(ctx.estate) && !render.fetching) {
       render.fetching = true;

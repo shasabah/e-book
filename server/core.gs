@@ -182,10 +182,36 @@ function dayCloses_(estate) {
 function dayLocked_(user, tab, row) {
   if (DAY_LOCK_TABS.indexOf(String(tab)) < 0) return false;
   if (user.role === 'Owner' || user.role === 'HQ') return false;
+  if (lfLateOk_(user, tab, row)) return false;
   var d = String(row.date);
   if (d < dayCloseFrom_()) return false;
   var c = dayCloses_(String(row.estate))[d];
   return !!(c && c.closed && !c.fixOpen);
+}
+// 1.125 (Brief_Jadual_Kerja_Meliau_Tambahan_2, Yu Chen 12 Dec 2026): where the clerk keys the work ("Kerani isi Kerja"; in
+// Latihan, KERANI_KERJA_LATIHAN), loose fruit's bags and kg may come up to 3 days after the day, when the mandor has
+// weighed. A new loose-fruit work line (never a replacement) is taken for a closed day: from the Kerani up to 3 days
+// back, and after that only from the staff or manager, whose keying is the approval (Tuan Ramnah's responsibility).
+var LF_LATE_DAYS = 3;
+function lfLateOk_(user, tab, row) {
+  if (String(tab) !== 'FH_WORK' || String(row.task_code) !== 'LF' || row.replaces) return false;
+  var est = String(row.estate), on = (switches_().keraniKerja || []).indexOf(est) >= 0 || (isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(est) >= 0);
+  if (!on) return false;
+  if (user.role === 'Staff' || user.role === 'Manager') return true;
+  return user.role === 'Clerk' && String(row.date) >= daysAgo_(LF_LATE_DAYS);
+}
+// 1.125: the days whose loose fruit is still not keyed more than LF_LATE_DAYS days after the day: a worker on the chit for
+// loose fruit (present) with no work line at all, on a day whose work is keyed. One entry a day: { date, n }.
+function lfOverdue_(est) {
+  var cut = daysAgo_(LF_LATE_DAYS), out = [];
+  (chitsRead_(est).chits || []).forEach(function (c) {
+    if (c.held || c.date >= cut || !c.work.length) return;
+    var has = {}; c.work.forEach(function (l) { has[l.worker_id] = 1; });
+    var n = 0, seen = {};
+    c.rows.forEach(function (r) { if (r.muster === 'H' && r.task_code === 'LF' && !has[r.worker_id] && !seen[r.worker_id]) { seen[r.worker_id] = 1; n++; } });
+    if (n) out.push({ date: c.date, n: n });
+  });
+  return out;
 }
 // A day-close row: only kind close or reopen; a close needs a chit for that day (the staff cannot close a day that
 // was never started); closing a day already closed is refused unless the row replaces the old close (a correction).
@@ -2717,6 +2743,14 @@ function todo_(user, req) {
       if (r === 'Owner' && age >= 2) add({ id: 'TO:' + x.date, p: 1, ic: '!', bm: 'Tersangkut: hari ' + shortD_(x.date) + ' belum ditutup (' + age + ' hari)', en: 'Stuck: day ' + shortD_(x.date) + ' not closed', sub: 'Staf belum TUTUP HARI · Pengurus sudah diberitahu', go: '' });
     });
   } catch (e) {}
+  // 1.125 (Brief_Jadual_Kerja_Meliau_Tambahan_2): where the clerk keys the work, loose fruit still not keyed 3 days after
+  // the day is red for the staff (he keys it from the mandor's book and his keying is the approval) and the Owner's list.
+  try {
+    if ((r === 'Staff' || r === 'Owner') && (switches_().keraniKerja || []).indexOf(est) >= 0) lfOverdue_(est).forEach(function (x) {
+      add({ id: 'LF:' + x.date, p: 1, ls: dayAdd_(x.date, LF_LATE_DAYS + 1), ic: 'TH', bm: 'Buah gugur ' + shortD_(x.date) + ' belum diisi: ' + x.n + ' orang',
+        en: 'Loose fruit of ' + shortD_(x.date) + ' not keyed: ' + x.n, sub: 'Lewat ' + LF_LATE_DAYS + ' hari · Staf isi dari buku mandor: Tutup hari → ISI BUAH GUGUR', go: r === 'Staff' ? '#field-harvest/close' : '' });
+    });
+  } catch (e) {}
   var nowTxt = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
   // v1.57 The app asks first (Brief_Amaran 0.7 step 1; Yu Chen, 12 Nov 2026 "ok"). A red line of the staff or the
   // clerk carries the reasons to choose from (ask) and its state: new (Baru, not answered), doing (Dalam tindakan,
@@ -2835,7 +2869,8 @@ var LATE_FIX = {
   FO: 'Angkat buah ke ramp → E-Book → Ramp → SEMUA KE RAMP. Belum boleh? Isi sebab dan bila selesai di Pagi',
   RP: 'Panggil lori hari ini. Kurang 8 tan: tanya Pengurus',
   FA: 'Buka E-Book → Perlu tindakan → betulkan chit itu',
-  DN: 'Buka E-Book → Tiket → kunci tiket. Tiada gambar pemandu? Beritahu Pengurus'
+  DN: 'Buka E-Book → Tiket → kunci tiket. Tiada gambar pemandu? Beritahu Pengurus',
+  LF: 'Ambil buku mandor → E-Book → Tutup hari → ISI BUAH GUGUR'
 };
 // The late lines of one estate, each with its owner, his answer, and where it stands with the Pengurus.
 // One place, so HQ's list, the Pengurus's lines and the Owner's can never disagree.
@@ -2900,7 +2935,7 @@ function lateLines_(est, alerts) {
   try { days = dayCloseRead_(est).days || []; hasChit = days.some(function (x) { return x.date === today; }); } catch (e) {}
   var chit = dow === 0 ? 'rest' : hasChit ? 'ok' : hm < CHIT_BY ? 'wait' : 'no';
   if (chit === 'no') push('CH', 'Staff', { id: 'CH:' + today, ls: today, bm: 'Chit muster hari ini belum dibuat', en: 'Today\'s muster chit is not made', sub: 'Had ' + CHIT_BY + ' pagi · sekarang ' + hm });
-  st.forEach(function (i) { var m = /^(TH|FO|RP|FA):/.exec(String(i.id)); if (m && i.p === 1) push(m[1], 'Staff', i); });
+  st.forEach(function (i) { var m = /^(TH|FO|RP|FA|LF):/.exec(String(i.id)); if (m && i.p === 1) push(m[1], 'Staff', i); });
   ck.forEach(function (i) { if (/^DN:/.test(String(i.id)) && i.p === 1) push('DN', 'Clerk', i); });
   // v1.67 (Yu Chen, 16 Nov 2026): is there anything to check at all? Until now the board turned a box green
   // whenever it found no late line, so an estate that had keyed nothing — Paitan on its first morning — showed

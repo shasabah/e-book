@@ -352,6 +352,9 @@
     var planHa = 0; j.lots.forEach(function (n) { var l = EA.lists.lot(ctx.estate, n); if (l) planHa += l.ha; });
     // Against the target: Ha done, or bags used for manuring (targeted in bags), or the unit itself.
     var tg = targetOf(j), actual = null, unit = '';
+    // 1.125: loose fruit waiting for the mandor's weighing is not below target; it is said once, as a note
+    var lfw = jk && jkType(j) === 'lf' ? j.people.filter(function (w) { return jkLfWait(j, w); }).length : 0;
+    if (lfw) { flags.push({ text: 'Buah gugur belum ditimbang: ' + lfw + ' orang (isi dalam 3 hari)', bad: false }); tg = null; }
     if (tg && j.people.length) {
       // Bags not filled in: no below-target flag (an empty box is not 0 bags).
       if (isBagTarget(j)) { actual = gangBags(j); unit = 'beg'; }
@@ -1490,6 +1493,10 @@
   }
   function jkName(w) { return person(realId(w)) + (isK2Id(w) ? EA.t(' (kerja ke-2)', ' (2nd job)') : ''); }
   function jkBlank(v) { return String(v == null ? '' : v).trim() === ''; }
+  // 1.125 (Brief_Jadual_Kerja_Meliau_Tambahan_2): a loose-fruit row with neither bags nor kg waits for the mandor's
+  // weighing; it is keyed within 3 days on "Buah gugur (timbang)" (EA.fh.lfSheet) and is not saved with the day.
+  function jkLfEmpty(l) { return !!l && jkBlank(l.bags) && jkBlank(l.qty); }
+  function jkLfWait(j, w) { return !!draft && !!draft.jk && jkType(j) === 'lf' && (draft.lines[w] || []).every(jkLfEmpty); }
   // One section per paper log sheet: the jobs of the chit with the same code, block and mandor, in the chit's job order.
   function jkSheets(jobs) {
     var out = [];
@@ -1511,6 +1518,7 @@
   function jkSum(sh) {
     var t = jkType(sh.jobs[0]), s = 0;
     if (['harv', 'lf', 'palm', 'man'].indexOf(t) < 0) return null;
+    if (t === 'lf' && sh.jobs.every(function (j) { return j.people.every(function (w) { return jkLfWait(j, w); }); })) return null;   // 1.125
     sh.jobs.forEach(function (j) { j.people.forEach(function (w) {
       if (t === 'man') { s += num(pbags(j)[w]); return; }
       (draft.lines[w] || []).forEach(function (l) { s += num(t === 'harv' ? l.bunches : t === 'palm' ? l.palms : l.qty); });
@@ -1531,6 +1539,7 @@
         ls.forEach(function (l) {
           if (jkOwn(j)) { if (!l.lot) add(nolot, w); else if (seen[l.lot]) add(twice, w); seen[l.lot] = 1; }
           var v = t === 'harv' ? l.bunches : t === 'palm' ? l.palms : l.qty;
+          if (t === 'lf' && jkLfEmpty(l)) return;     // 1.125: waits for the weighing
           if (t !== 'op' && !(t === 'man' && jkMode(j) === 'share') && jkBlank(v)) add(empty, w);
           if (t === 'lf' && jkBlank(l.bags)) add(bags, w);
         });
@@ -1708,7 +1717,8 @@
         } else if (t === 'lf') {
           var kb = num(l.bags) > 0 && !jkBlank(l.qty) ? num(l.qty) / num(l.bags) : 0;
           put('[data-jkkb="' + w + '"]', kb ? kb.toFixed(1) : '');
-          if (jkBlank(l.bags) || jkBlank(l.qty)) fl.push(['bad', EA.t('kosong', 'empty')]);
+          if (jkLfEmpty(l)) fl.push(['', EA.t('belum ditimbang · isi dalam 3 hari', 'not weighed yet · key within 3 days')]);
+          else if (jkBlank(l.bags) || jkBlank(l.qty)) fl.push(['bad', EA.t('isi guni dan kg bersama', 'key bags and kg together')]);
           else if (kb && (kb < KGBAG_MIN || kb > KGBAG_MAX)) fl.push(['bad', kb.toFixed(1) + EA.t(' kg/guni · luar biasa', ' kg/bag · unusual')]);
         } else if (t === 'man') {
           if (jkMode(j) === 'share') put('[data-jkha="' + w + '"]', String(r2(ls.reduce(function (a, x) { return a + num(x.qty); }, 0))));
@@ -1844,6 +1854,108 @@
     return nd;
   }
 
+  // ---------- 1.125 Buah gugur (timbang): loose fruit keyed within 3 days ----------
+  // Brief_Jadual_Kerja_Meliau_Tambahan_2 v1.0 (Yu Chen, 12 Dec 2026, 12:02 pm). Where the clerk keys the work, a day's
+  // loose-fruit rows may wait for the mandor's weighing. This sheet takes each waiting worker's bags and kg together,
+  // from the mandor's book page dated that day, as NEW work lines for that day (Rule 4: nothing replaced). The Kerani
+  // may key up to 3 days after the day; after that only the staff or manager (Tuan Ramnah: his keying is the approval).
+  // The office takes these lines for a closed day under the same rule (server lfLateOk_), so the day is not reopened.
+  var LF_LATE = 3;
+  function lfDue(date) { var d = new Date(date + 'T00:00:00'); d.setDate(d.getDate() + LF_LATE); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function lfMayKey(c, user) { return user.role === 'Staff' || user.role === 'Manager' || (user.role === 'Clerk' && EA.today() <= lfDue(c.date)); }
+  EA.fh.lfDue = lfDue;
+  EA.fh.lfMayKey = lfMayKey;
+  // The card under a saved day (Jadual Kerja) or on the close: who still waits, the due date, the button.
+  EA.fh.lfCard = function (c, user) {
+    var wait = EA.fh.lfPending ? EA.fh.lfPending(c) : [];
+    if (!wait.length) return '';
+    var late = EA.today() > lfDue(c.date), may = lfMayKey(c, user);
+    return '<div class="card lf-card' + (late ? ' lf-late' : '') + '"><p class="' + (late ? 'warn' : 'hint') + '"><b>' + EA.t('Buah gugur belum diisi', 'Loose fruit not keyed yet') + ' · ' + esc(niceDate(c.date)) + ' · ' + wait.length + EA.t(' orang', ' people') + '</b><br>' +
+      esc(wait.slice(0, 5).map(function (w) { return person(w); }).join(', ') + (wait.length > 5 ? ' +' + (wait.length - 5) : '')) + '<br>' +
+      (late ? EA.t('Lewat 3 hari. Tuan Ramnah bertanggungjawab: beliau isi dari buku mandor.', 'Over 3 days. The staff in charge keys it from the mandor\'s book.')
+            : EA.t('Isi guni dan kg dari buku mandor sebelum ', 'Key bags and kg from the mandor\'s book by ') + esc(niceDate(lfDue(c.date))) + '.') + '</p>' +
+      (may ? '<button type="button" class="btn btn-main" data-lfopen="' + esc(c.chit) + '">' + EA.t('ISI BUAH GUGUR', 'KEY LOOSE FRUIT') + '<small>' + EA.t('Buah gugur (timbang)', 'Loose fruit (weighed)') + '</small></button>' : '') + '</div>';
+  };
+  EA.fh.lfWire = function (scope, user, after, pool) {
+    scope.querySelectorAll('[data-lfopen]').forEach(function (b) {
+      b.onclick = function () {
+        var list = pool || (EA.fh.estateChits && ctx ? EA.fh.estateChits(ctx.estate) : EA.fh.allChits());
+        var c = list.find(function (x) { return x.chit === b.dataset.lfopen; });
+        if (c) EA.fh.lfSheet(c, user, after);
+      };
+    });
+  };
+  EA.fh.lfSheet = function (c, user, after) {
+    var wait = EA.fh.lfPending(c), rowsOf = {};
+    (c.rows || []).forEach(function (r) { if (r.status !== 'removed' && r.task_code === 'LF') rowsOf[r.worker_id] = r; });
+    var v = {}, late = EA.today() > lfDue(c.date);
+    function body() {
+      var tot = 0, n = 0, bad = [];
+      wait.forEach(function (w) { var x = v[w] || {}; if (!jkBlank(x.kg)) { tot += num(x.kg); n++; } });
+      return '<h2 id="sheet-title"><span class="bm">Buah gugur (timbang) · ' + esc(niceDate(c.date)) + '</span><span class="en">Loose fruit (weighed)</span></h2>' +
+        '<p class="hint">' + EA.t('Dari muka surat buku mandor bertarikh ', 'From the mandor\'s book page dated ') + esc(niceDate(c.date)) + '. ' +
+        EA.t('Isi guni dan kg bersama. Yang belum ditimbang, biarkan kosong.', 'Key bags and kg together. Leave anyone not weighed yet empty.') + '</p>' +
+        (late ? '<p class="warn">' + EA.t('Lewat 3 hari · diisi oleh ', 'Over 3 days · keyed by ') + esc(user.name || user.code) + EA.t(' sebagai kelulusan.', ' as the approval.') + '</p>' : '') +
+        '<div class="jk-wrap"><table class="jk"><thead><tr><th>Pekerja<small>Worker</small></th><th>Guni<small>Bags</small></th><th>kg<small>ditimbang</small></th><th>kg / guni<small>dikira</small></th></tr></thead><tbody>' +
+        wait.map(function (w) { var x = v[w] || {}, kb = num(x.bags) > 0 && !jkBlank(x.kg) ? num(x.kg) / num(x.bags) : 0;
+          return '<tr><td class="jk-who"><b>' + esc(person(w)) + '</b><small>' + esc(w) + '</small></td>' +
+            '<td><input class="jk-in" inputmode="numeric" data-lfb="' + esc(w) + '" value="' + esc(x.bags || '') + '"></td>' +
+            '<td><input class="jk-in" inputmode="decimal" data-lfk="' + esc(w) + '" value="' + esc(x.kg || '') + '"></td>' +
+            '<td class="mono" data-lfkb="' + esc(w) + '">' + (kb ? kb.toFixed(1) : '') + '</td></tr>'; }).join('') +
+        '</tbody></table></div>' +
+        '<div class="jk-pt"><span class="jk-lh">' + EA.t('Jumlah kg di kaki buku', 'Total kg at the foot of the page') + ':</span><input class="jk-in jk-ptin" inputmode="decimal" id="lf-pt" value="' + esc(v.$pt || '') + '"><span id="lf-pc"></span></div>' +
+        '<p class="warn" id="lf-err" hidden></p>' +
+        '<div class="actions"><button class="btn btn-main" type="button" id="lf-ok">' + EA.t('SIMPAN', 'SAVE') + '<small>' + EA.t('Simpan buah gugur', 'Save loose fruit') + '</small></button>' +
+        '<button class="btn btn-ghost" type="button" id="lf-no">CANCEL<small>BATAL</small></button></div>';
+    }
+    function sum() { return r2(wait.reduce(function (a, w) { var x = v[w] || {}; return a + (jkBlank(x.kg) ? 0 : num(x.kg)); }, 0)); }
+    function paint(s2) {
+      wait.forEach(function (w) { var x = v[w] || {}, kb = num(x.bags) > 0 && !jkBlank(x.kg) ? num(x.kg) / num(x.bags) : 0, n = s2.querySelector('[data-lfkb="' + w + '"]');
+        if (n) n.innerHTML = kb ? (kb < KGBAG_MIN || kb > KGBAG_MAX ? '<span class="jk-fl bad">' + kb.toFixed(1) + '</span>' : kb.toFixed(1)) : ''; });
+      var pc = s2.querySelector('#lf-pc'), pv = String(v.$pt || '').trim(), sm = sum();
+      pc.innerHTML = pv === '' ? '<span class="jk-mk jk-chit">' + EA.t('baris = ', 'rows = ') + sm + '</span>' : num(pv) === sm ? '<span class="jk-mk jk-same">✓ ' + EA.t('sama (', 'same (') + sm + ')</span>' : '<span class="jk-mk jk-diff">✗ ' + EA.t('beza ', 'differs by ') + r2(Math.abs(num(pv) - sm)) + ' kg</span>';
+    }
+    ui().openSheet(body(), function (s2) {
+      s2.querySelectorAll('[data-lfb]').forEach(function (i) { i.oninput = function () { (v[i.dataset.lfb] = v[i.dataset.lfb] || {}).bags = i.value.replace(/\D/g, ''); paint(s2); }; });
+      s2.querySelectorAll('[data-lfk]').forEach(function (i) { i.oninput = function () { (v[i.dataset.lfk] = v[i.dataset.lfk] || {}).kg = i.value.replace(/[^\d.,]/g, '').replace(',', '.'); paint(s2); }; });
+      s2.querySelector('#lf-pt').oninput = function () { v.$pt = this.value.replace(/[^\d.,]/g, '').replace(',', '.'); paint(s2); };
+      s2.querySelector('#lf-no').onclick = function () { ui().closeSheet(); };
+      paint(s2);
+      s2.querySelector('#lf-ok').onclick = function () {
+        var err = [], done = wait.filter(function (w) { var x = v[w] || {}; return !jkBlank(x.bags) || !jkBlank(x.kg); });
+        if (!lfMayKey(c, user)) err.push(EA.t('Lewat 3 hari: hanya Tuan Ramnah boleh isi.', 'Over 3 days: only the staff in charge can key it.'));
+        if (!done.length) err.push(EA.t('Isi sekurang-kurangnya seorang.', 'Key at least one person.'));
+        done.forEach(function (w) { var x = v[w]; if (jkBlank(x.bags) || jkBlank(x.kg)) err.push(person(w) + EA.t(': isi guni dan kg bersama', ': key bags and kg together')); });
+        if (String(v.$pt || '').trim() === '' || num(v.$pt) !== sum()) err.push(EA.t('Jumlah kg di kaki buku mesti sama dengan baris (', 'The page total must match the rows (') + sum() + ').');
+        var e = s2.querySelector('#lf-err');
+        if (err.length) { e.hidden = false; e.innerHTML = err.map(esc).join('<br>'); return; }
+        var at = new Date().toISOString(), stamp = EA.today() + ' ' + EA.ui.hhmm(new Date()), unit = EA.lists.looseFruitUnit && EA.lists.looseFruitUnit[c.estate] === 'kg' ? 'kg' : 'bag', put = [];
+        done.forEach(function (w) {
+          var r = rowsOf[w] || {}, x = v[w];
+          var ln = { worker_id: w, task_code: 'LF', block: r.block || '', lot: String(r.lots || '').trim(), qty: unit === 'kg' ? String(num(x.kg)) : String(num(x.bags)), unit: unit, bunches: '',
+            bags: String(num(x.bags)), note: 'Buah gugur ditimbang kemudian, diisi ' + EA.today() + (late ? ' · lewat 3 hari, diisi ' + (user.name || user.code) : '') + (unit === 'bag' ? ' · ' + num(x.kg) + ' kg' : ''),
+            machine: '', meter_start: '', meter_end: '', hours: '' };
+          ln.id = EA.save(TAB, ROOM, c.estate, { date: c.date, chit: c.chit, worker_id: ln.worker_id, task_code: 'LF', block: ln.block, lot: ln.lot, qty: ln.qty, unit: ln.unit, bunches: '',
+            confirmed_by: user.code, confirmed_at: stamp, note: ln.note, bags: ln.bags, machine: '', meter_start: '', meter_end: '', hours: '',
+            work: '', trips: '', meter_dead: '', meter_old_end: '', meter_new_start: '', broke: '' }).id;
+          put.push(ln);
+        });
+        // kept on this phone: the day's later lines, and (on the device that saved the day) inside its saved record,
+        // so a later BETULKAN carries them as they stand instead of writing them twice
+        var late2 = EA.local.get('fh.lflate', []); late2.push({ chit: c.chit, date: c.date, estate: c.estate, at: at, by: user.code, lines: put }); EA.local.set('fh.lflate', late2.filter(function (x) { return x.date >= daysAgo(40); }));
+        var sv = savedFor(c.chit);
+        if (sv) {
+          put.forEach(function (ln) { sv.rec.lines.push(ln); var dl = (sv.lines || {})[ln.worker_id]; if (dl && dl[0]) { dl[0].bags = ln.bags; dl[0].qty = ln.unit === 'kg' ? ln.qty : String(num(v[ln.worker_id].kg)); } });
+          keepSaved(sv);
+        }
+        if (navigator.onLine && EA.sendLink()) EA.send();
+        ui().closeSheet();
+        if (ui().toast) ui().toast(EA.t('Buah gugur disimpan: ', 'Loose fruit saved: ') + done.length + EA.t(' orang', ' people'));
+        if (after) after();
+      };
+    });
+  };
+
   function render(container, c) {
     el = container; ctx = c;
     jk = ctx.user.role === 'Clerk' && !!EA.keraniKerja && EA.keraniKerja(ctx.estate);   // 1.123 Jadual Kerja
@@ -1899,8 +2011,9 @@
     if (done && !draft.replacing) {
       el.innerHTML = head + chooser +
         fixBand() + '<p class="msg ok-msg"><span class="bm">Kerja harian untuk chit ini sudah disimpan.</span><span class="en">The day\'s work for this chit is saved.</span></p>' +
-        savedCard(done);
+        (jk && EA.fh.lfCard ? EA.fh.lfCard(chit, ctx.user) : '') + savedCard(done);
       wireTop();
+      if (jk && EA.fh.lfWire) EA.fh.lfWire(el, ctx.user, function () { render(el, ctx); });
       return;
     }
     // v1.75: listed but not keyable — the day is closed (and nothing was saved against this chit, e.g. it was
@@ -2393,6 +2506,7 @@
       var k = kind(j.task, j.block);
       j.people.forEach(function (w) {
         if (answered(w, k)) return;
+        if (jk && jkLfWait(j, w)) return;   // 1.125: loose fruit waiting for the weighing is not missing
         out.push(missEntry(j, w));
       });
     });
@@ -2630,6 +2744,7 @@
       j.people.forEach(function (w) {
         if (k === 'ticket') { lines.push({ worker_id: w, task_code: j.task, block: j.block, lot: j.lots.join(' '), qty: '', unit: 'MT', bunches: '', bags: '', machine: '', meter_start: '', meter_end: '', hours: '' }); return; }
         (draft.lines[w] || []).forEach(function (l, i) {
+          if (draft.jk && jkType(j) === 'lf' && jkLfEmpty(l)) return;   // 1.125: keyed later on Buah gugur (timbang)
           var op = isOp(j);
           lines.push({ worker_id: w, task_code: j.task, block: j.block, lot: l.lot || j.lots[0] || '', note: lineNote(j, w, l, k), qty: k === 'bunches' ? '' : String(num(l.qty)),
                        unit: k === 'bunches' ? 'bunch' : k === 'day' ? 'day' : tunit(j.task), bunches: k === 'bunches' ? String(num(l.bunches)) : '',

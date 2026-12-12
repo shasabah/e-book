@@ -72,6 +72,9 @@
     rows.forEach(function (r) {
       if (r.muster !== 'H') { var a = AWAY[r.muster] || 'X'; out.count[a]++; out.people.push({ w: r.worker_id, letter: a }); return; }
       var ls = byW[r.worker_id] || [];
+      // 1.125 (Brief_Jadual_Kerja_Meliau_Tambahan_2): where the clerk keys the work, loose fruit waits for the mandor's
+      // weighing (until D+3). The man is present; his line comes on Buah gugur (timbang). The day still closes.
+      if (!ls.length && r.task_code === 'LF' && EA.keraniKerja && EA.keraniKerja(estate)) { out.lfWait.push(r.worker_id); out.count.P++; out.people.push({ w: r.worker_id, letter: 'P' }); return; }
       // v1.79 (Yu Chen, 20 Nov 2026: "It wouldn't let me close for full this. But I already key all havestor
       // individually different number"). He had. The man with no line was the MANDOR. Kerja has always known
       // a mandor has nothing to key — rooms/field/work.js puts him in j.mandors, not j.people, "a mandor
@@ -82,9 +85,6 @@
       if (!ls.length) {
         var w = EA.lists.worker(r.worker_id);
         if (w && w.mdr) { out.count.P++; out.people.push({ w: r.worker_id, letter: 'P' }); return; }
-        // 1.125 (Brief_Jadual_Kerja_Meliau_Tambahan_2): where the clerk keys the work, loose fruit waits for the mandor's
-        // weighing (up to 3 days). The man is present; his line comes on Buah gugur (timbang). The day still closes.
-        if (r.task_code === 'LF' && EA.keraniKerja && EA.keraniKerja(estate)) { out.lfWait.push(r.worker_id); out.count.P++; out.people.push({ w: r.worker_id, letter: 'P' }); return; }
         out.noLine.push(r.worker_id); return;
       }
       var k = payKind(estate, ls[0]), letter = 'P';
@@ -196,9 +196,9 @@
     if (gal.length) out.push([EA.t('Racun di luar 12–15 pokok segelen', 'Spraying outside 12–15 palms a gallon'), gal.map(function (l) { return person(l.worker_id) + ' ' + /([\d.]+) pokok\/gelen/.exec(l.note)[1]; }).join(', '), 'bad']);
     var lfw = lfPending(c);   // 1.125
     if (lfw.length) {
-      var lfLate = EA.today() > addDays(c.date, 3);
+      var lfN = EA.fh.LF_LATE || 3, lfLate = EA.today() > addDays(c.date, lfN);
       out.push([EA.t('Buah gugur belum diisi: ' + lfw.length + ' orang', 'Loose fruit not keyed yet: ' + lfw.length), lfw.map(person).join(', ') + ' · ' +
-        (lfLate ? EA.t('lewat 3 hari · Tuan Ramnah isi dari buku mandor', 'over 3 days · the staff keys it from the mandor\'s book') : EA.t('kerani isi sebelum ', 'the clerk keys it by ') + niceDate(addDays(c.date, 3))), lfLate ? 'bad' : '']);
+        (lfLate ? EA.t('lewat ' + lfN + ' hari · Tuan Ramnah isi dari buku mandor', 'over ' + lfN + ' days · the staff keys it from the mandor\'s book') : EA.t('kerani isi sebelum ', 'the clerk keys it by ') + niceDate(addDays(c.date, lfN))), lfLate ? 'bad' : '']);
     }
     var off = Object.keys(lines.reduce(function (a, l) { if (!onChit[l.worker_id]) a[l.worker_id] = 1; return a; }, {}));
     if (off.length) out.push([EA.t('Kerja tiada dalam chit', 'Work not on the chit'), off.map(person).join(', '), 'bad']);

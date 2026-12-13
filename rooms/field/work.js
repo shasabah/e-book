@@ -1899,7 +1899,7 @@
         '<p class="hint">' + EA.t('Dari muka surat buku mandor bertarikh ', 'From the mandor\'s book page dated ') + esc(niceDate(c.date)) + '. ' +
         EA.t('Isi guni dan kg bersama. Yang belum ditimbang, biarkan kosong.', 'Key bags and kg together. Leave anyone not weighed yet empty.') + '</p>' +
         (late ? '<p class="warn">' + EA.t('Lewat ' + LF_LATE + ' hari · diisi oleh ', 'Over ' + LF_LATE + ' days · keyed by ') + esc(user.name || user.code) + EA.t(' sebagai kelulusan.', ' as the approval.') + '</p>' : '') +
-        '<div class="jk-wrap"><table class="jk"><thead><tr><th>Pekerja<small>Worker</small></th><th>Guni<small>Bags</small></th><th>kg<small>ditimbang</small></th><th>kg / guni<small>dikira</small></th></tr></thead><tbody>' +
+        '<div class="jk-wrap"><table class="jk lf-tab"><thead><tr><th>Pekerja<small>Worker</small></th><th>Guni<small>Bags</small></th><th>kg<small>ditimbang</small></th><th>kg / guni<small>dikira</small></th></tr></thead><tbody>' +
         wait.map(function (w) { var x = v[w] || {}, kb = num(x.bags) > 0 && !jkBlank(x.kg) ? num(x.kg) / num(x.bags) : 0;
           return '<tr><td class="jk-who"><b>' + esc(person(w)) + '</b><small>' + esc(w) + '</small></td>' +
             '<td><input class="jk-in" inputmode="numeric" data-lfb="' + esc(w) + '" value="' + esc(x.bags || '') + '"></td>' +

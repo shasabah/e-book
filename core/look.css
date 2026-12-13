@@ -1397,3 +1397,10 @@ table.jk td.jk-no { color: var(--muted); width: 2.2em; }
 .jk-pt { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 2px; }
 .jk-pt .jk-ptin { font: inherit; width: 110px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: right; }
 .jk-mode { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 4px 0 8px; }
+
+/* 1.125.1: Buah gugur (timbang) is four narrow columns in a sheet (520px at most): it fits without scrolling sideways,
+   so the worker's name and the kg per bag are always in sight (the work table's 640px minimum is for its wider sheets). */
+table.jk.lf-tab { min-width: 0; }
+table.jk.lf-tab td.jk-who { min-width: 0; }
+table.jk.lf-tab .jk-in { min-width: 0; max-width: 7em; }
+table.jk.lf-tab th, table.jk.lf-tab td { padding-left: 4px; padding-right: 4px; }

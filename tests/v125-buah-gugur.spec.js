@@ -70,6 +70,11 @@ const ago = n => { const d = new Date(Date.now() - n * 864e5); return d.getFullY
   // 2/3 · Buah gugur (timbang): bags and kg together; the page total must match
   await p.click('[data-lfopen="MC-MELU-T-7"]'); await p.waitForTimeout(400);
   check('the small screen opens: Buah gugur (timbang), one row per worker waiting', /Buah gugur \(timbang\)/.test(await p.innerText('.sheet')) && !!(await p.$('[data-lfb="W-T4"]')) && !!(await p.$('[data-lfb="W-T5"]')));
+  const fits = () => p.evaluate(() => { const w = document.querySelector('.sheet .jk-wrap'); return !!w && w.scrollWidth <= w.clientWidth + 1; });
+  check('1.125.1: the sheet\'s table fits without scrolling sideways (names and kg per bag in sight), laptop', await fits());
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300);
+  check('… and on a phone (390 px)', await fits());
+  await p.setViewportSize({ width: 1280, height: 900 }); await p.waitForTimeout(300);
   await p.fill('[data-lfb="W-T4"]', '12'); await p.fill('[data-lfk="W-T4"]', '305'); await p.waitForTimeout(150);
   check('kg per bag worked out (25.4)', (await p.innerText('[data-lfkb="W-T4"]')).trim() === '25.4');
   await p.fill('[data-lfb="W-T5"]', '10'); await p.fill('[data-lfk="W-T5"]', '900'); await p.waitForTimeout(150);

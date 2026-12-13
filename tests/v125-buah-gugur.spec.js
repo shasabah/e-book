@@ -48,6 +48,7 @@ const ago = n => { const d = new Date(Date.now() - n * 864e5); return d.getFullY
   const habis = async n => { if (await p.$('[data-jkall="' + n + '"]')) await p.click('[data-jkall="' + n + '"]'); else for (const x of await p.$$('[data-jkl^="' + n + '|"][data-jkl$="|Y"]')) await x.click(); await p.waitForTimeout(250); };
   await habis(0); await habis(1);
   check('an empty loose-fruit row says "belum ditimbang · isi dalam 3 hari", not red', /belum ditimbang · isi dalam 3 hari/.test(await p.innerText('[data-jkf="W-T4"]')) && !(await p.$('[data-jkf="W-T4"] .bad')), await p.innerText('[data-jkf="W-T4"]'));
+  check('… the loose fruit\'s paper-total box stays on the screen ("belum ditimbang · tiada jumlah lagi")', !!(await p.$('[data-jkpt="1"]')) && /belum ditimbang · tiada jumlah lagi/.test(await p.innerText('[data-jkpc="1"]')), await p.innerText('[data-jkpc="1"]').catch(() => 'no box'));
   // bags without kg is refused: the two come together
   await p.fill('[data-jkv="W-T4|0|bags"]', '12'); await p.waitForTimeout(200);
   check('bags without kg: "isi guni dan kg bersama"', /isi guni dan kg bersama/.test(await p.innerText('[data-jkf="W-T4"]')), await p.innerText('[data-jkf="W-T4"]'));

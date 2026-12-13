@@ -1515,10 +1515,12 @@
     return out;
   }
   // The paper's total at the foot of the sheet, and what the rows add up to (null: this kind of sheet has none).
+  // 1.125: every loose-fruit row of the sheet waits for the weighing: no paper total is asked for yet (the box stays on the
+  // screen, so the total can be keyed as soon as the first row is filled)
+  function jkLfAllWait(sh) { return jkType(sh.jobs[0]) === 'lf' && sh.jobs.every(function (j) { return j.people.every(function (w) { return jkLfWait(j, w); }); }); }
   function jkSum(sh) {
     var t = jkType(sh.jobs[0]), s = 0;
     if (['harv', 'lf', 'palm', 'man'].indexOf(t) < 0) return null;
-    if (t === 'lf' && sh.jobs.every(function (j) { return j.people.every(function (w) { return jkLfWait(j, w); }); })) return null;   // 1.125
     sh.jobs.forEach(function (j) { j.people.forEach(function (w) {
       if (t === 'man') { s += num(pbags(j)[w]); return; }
       (draft.lines[w] || []).forEach(function (l) { s += num(t === 'harv' ? l.bunches : t === 'palm' ? l.palms : l.qty); });
@@ -1556,7 +1558,7 @@
     });
     jkSheets(jobs).forEach(function (sh) {
       var s = jkSum(sh), j = sh.jobs[0], head = shortName(j.task) + (j.block ? ' Blk ' + j.block : '');
-      if (!s) return;
+      if (!s || jkLfAllWait(sh)) return;
       if (jkPaper(sh) === '') p.push([head + ': isi jumlah di kaki kertas (' + s.unit + ')', 'Key the total at the foot of the paper']);
       else if (num(jkPaper(sh)) !== s.sum) p.push([head + ': jumlah baris ' + s.sum + ' ' + s.unit + ' tidak sama dengan kertas ' + num(jkPaper(sh)), 'The rows do not add up to the paper\'s total']);
     });
@@ -1688,7 +1690,7 @@
       var s = jkSum(sh);
       if (!s) return;
       var pv = jkPaper(sh);
-      put('[data-jkpc="' + sh.i + '"]', pv === '' ? '<span class="jk-mk jk-chit">' + EA.t('isi jumlah dari kaki kertas · baris = ', 'key the paper\'s total · rows = ') + s.sum + '</span>'
+      put('[data-jkpc="' + sh.i + '"]', pv === '' && jkLfAllWait(sh) ? '<span class="jk-mk jk-chit">' + EA.t('belum ditimbang · tiada jumlah lagi', 'not weighed yet · no total yet') + '</span>' : pv === '' ? '<span class="jk-mk jk-chit">' + EA.t('isi jumlah dari kaki kertas · baris = ', 'key the paper\'s total · rows = ') + s.sum + '</span>'
         : num(pv) === s.sum ? '<span class="jk-mk jk-same">✓ ' + EA.t('sama dengan jumlah baris (', 'same as the rows (') + s.sum + ')</span>'
         : '<span class="jk-mk jk-diff">✗ ' + EA.t('beza ', 'differs by ') + r2(Math.abs(num(pv) - s.sum)) + ' ' + esc(s.unit) + ' · ' + EA.t('baris = ', 'rows = ') + s.sum + '</span>');
     });

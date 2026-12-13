@@ -1310,8 +1310,19 @@ function forgetCache_(hash) { if (hash) CacheService.getScriptCache().remove('u:
 // make a new one every time someone forgets. Each PIN made or changed from now on is also kept readable in
 // the script's own store (Script Properties), never in a sheet, so a person who can open the sheets cannot read
 // them. PINs made before this version were only ever kept scrambled and cannot be shown.
-function keepPin_(code, pin) { try { PropertiesService.getScriptProperties().setProperty('pin.' + code, String(pin)); } catch (e) {} }
-function pinOf_(code, all) { var v = all['pin.' + code]; return v ? String(v) : ''; }
+// 1.127: a PIN is never kept readable again. A new PIN removes that person's old stored one.
+function keepPin_(code, pin) { try { PropertiesService.getScriptProperties().deleteProperty('pin.' + code); } catch (e) {} }
+// 1.127: wipes every PIN stored readable since v1.53, once. Only the scrambled form (key_hash) is kept, as before v1.53.
+function wipeStoredPins_() {
+  try {
+    var P = PropertiesService.getScriptProperties();
+    if (P.getProperty('PINS_WIPED')) return 0;
+    var all = P.getProperties(), n = 0;
+    Object.keys(all).forEach(function (k) { if (k.indexOf('pin.') === 0) { P.deleteProperty(k); n++; } });
+    P.setProperty('PINS_WIPED', todayKL_());
+    return n;
+  } catch (e) { return 0; }
+}
 
 function cleanEstates_(v) {
   var list = (Array.isArray(v) ? v : String(v || '').split(',')).map(function (s) { return String(s).trim(); }).filter(String);
@@ -1350,20 +1361,12 @@ function usersAction_(user, req) {
   if (req.action === 'users') {
     var L = readUsers_().list, tm = isTestCode_(user.user_code), ho = realOwner_(L);
     if (tm && ho) return { ok: false, error: 'test_user' };
+    if (!tm) { var wiped = wipeStoredPins_(); if (wiped) logUser_(user, 'pins_wiped', { user_code: '-', name: '-' }, wiped + ' PIN'); }
     return { ok: true, users: usersOut_(L), me: String(user.user_code), firstOwner: tm && !ho };
   }
-  // LIHAT PIN (v1.53): the Owner types his own PIN again, so a phone left open does not show everyone's PIN.
-  if (req.action === 'userPins') {
-    if (isTestCode_(user.user_code)) return { ok: false, error: 'test_user' };
-    var LP = readUsers_().list, meP = LP.find(function (u) { return u.user_code === String(user.user_code); });
-    if (!meP || hashKey(String(req.pin || '')) !== String(meP.key_hash)) { logUser_(user, 'pins_wrong', meP || user, ''); return { ok: false, error: 'wrong_pin' }; }
-    var all = PropertiesService.getScriptProperties().getProperties();
-    var rows = LP.filter(function (u) { return u.status === 'active' && !isTestCode_(u.user_code); }).map(function (u) {
-      return { code: u.user_code, name: String(u.name), role: String(u.role), estates: estatesNow_(u), practice: isPracticeCode_(u.user_code), pin: pinOf_(u.user_code, all) };
-    });
-    logUser_(user, 'pins_viewed', meP, rows.filter(function (r) { return r.pin; }).length + ' PIN');
-    return { ok: true, pins: rows };
-  }
+  // 1.127 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): LIHAT PIN is removed. No PIN is kept readable; the ones
+  // stored since v1.53 are wiped the first time the Owner opens Pengguna & PIN after this version.
+  if (req.action === 'userPins') return { ok: false, error: 'removed' };
   var lock = LockService.getScriptLock();
   try { lock.waitLock(15000); } catch (e) { return { ok: false, error: 'busy' }; }
   try {
@@ -1529,16 +1532,8 @@ function usersAction_(user, req) {
       logUser_(user, 'on', t, '');
       return out();
     }
-    if (req.action === 'testOff') {
-      var n2 = 0;
-      list.forEach(function (u) {
-        if (isTestCode_(u.user_code) && u.status === 'active') {
-          sh.getRange(u.row, col('status')).setValue('off'); forgetCache_(String(u.key_hash)); n2++;
-        }
-      });
-      logUser_(user, 'test_off', { user_code: 'T-*', name: 'test PINs' }, n2 + ' off');
-      return out({ switchedOff: n2 });
-    }
+    // 1.127: test PINs go off in one place, Suis step 1 (adminSwitch testPins), which checks everyone has logged in.
+    if (req.action === 'testOff') return { ok: false, error: 'removed' };
     return { ok: false, error: 'unknown_action' };
   } finally { lock.releaseLock(); }
 }
@@ -1829,9 +1824,10 @@ function adminSwitch_(user, req) {
         detail = 'PIN ujian dibuka semula';
       }
     } else if (which === 'testMode') {
-      if (!on && st.testPinsOn) return { ok: false, error: 'order' };
-      w.testModeOff = !on; detail = on ? 'Mod ujian ON' : 'Mod ujian OFF';
-      if (on) w.live = {};
+      // 1.127: test mode goes OFF once. Turning it on again cleared every Live switch (w.live = {}) in one tap.
+      if (on) return { ok: false, error: 'removed' };
+      if (st.testPinsOn) return { ok: false, error: 'order' };
+      w.testModeOff = true; detail = 'Mod ujian OFF';
     } else if (which === 'live') {
       var est = String(req.estate || ''), room = String(req.room || 'field-harvest');
       if (ESTATES.indexOf(est) < 0) return { ok: false, error: 'bad_estates' };

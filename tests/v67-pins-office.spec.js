@@ -22,7 +22,7 @@ const ctx = {
     DigestAlgorithm: { SHA_256: 'sha256' },
     computeDigest: (alg, s) => Array.from(crypto.createHash('sha256').update(s).digest()).map(b => b > 127 ? b - 256 : b)
   },
-  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, getProperties: () => Object.assign({}, props) }) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; }, getProperties: () => Object.assign({}, props) }) },
   CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
   LockService: { getScriptLock: () => ({ waitLock: () => {}, tryLock: () => true, releaseLock: () => {} }) },
   ContentService: { createTextOutput: s => ({ setMimeType: () => s }), MimeType: { JSON: 'json' } },
@@ -47,23 +47,19 @@ const stf = post({ key: OWN, action: 'userAdd', name: 'Staf Contoh', role: 'Staf
 const clk = post({ key: OWN, action: 'userAdd', name: 'Kerani Contoh', role: 'Clerk', estates: ['PTAN'] });
 check('users made, each PIN shown once', stf.ok && clk.ok && /^\d{6}$/.test(stf.pin) && /^\d{6}$/.test(clk.pin));
 check('no PIN is written in any sheet', !Object.values(tabs).some(t => JSON.stringify(t.rows).includes('"' + stf.pin + '"') || JSON.stringify(t.rows).includes('"' + clk.pin + '"')));
-check('the PIN is kept in the script store', props['pin.' + stf.code] === stf.pin && props['pin.' + clk.code] === clk.pin);
+check('1.127: no PIN is kept readable in the script store', !Object.keys(props).some(k => k.indexOf('pin.') === 0), Object.keys(props).join());
 
-// LIHAT PIN
-check('Staff cannot see PINs', post({ key: stf.pin, action: 'userPins', pin: stf.pin }).error === 'not_allowed');
-const bad = post({ key: OWN, action: 'userPins', pin: '000000' });
-check('Owner with a wrong PIN typed again: refused and logged', bad.error === 'wrong_pin' && tabs.USERS_LOG.rows.some(r => r[3] === 'pins_wrong'));
+// 1.127 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): LIHAT PIN is removed
+check('Staff cannot ask for PINs', post({ key: stf.pin, action: 'userPins', pin: stf.pin }).error === 'not_allowed');
 const v = post({ key: OWN, action: 'userPins', pin: OWN });
-const row = c => (v.pins || []).find(r => r.code === c) || {};
-check('Owner sees the Staff and Clerk PINs', v.ok && row(stf.code).pin === stf.pin && row(clk.code).pin === clk.pin, JSON.stringify(v).slice(0, 300));
-check('test users are not listed', !(v.pins || []).some(r => /^T-/.test(r.code)));
-check('the view is logged', tabs.USERS_LOG.rows.some(r => r[3] === 'pins_viewed'));
-// a PIN from before 1.53 (only scrambled): shown as empty
-delete props['pin.' + clk.code];
-const v2 = post({ key: OWN, action: 'userPins', pin: OWN });
-check('a PIN made before 1.53 comes back empty ("PIN lama")', v2.ok && (v2.pins.find(r => r.code === clk.code) || {}).pin === '');
+check('the Owner cannot see PINs either: removed, no list', v.error === 'removed' && !v.pins, JSON.stringify(v));
+// PINs stored readable by 1.53–1.126 are wiped the first time the Owner opens Pengguna & PIN
+delete props.PINS_WIPED; props['pin.' + stf.code] = '111222'; props['pin.' + clk.code] = '333444';
+const ul = post({ key: OWN, action: 'users' });
+check('old stored PINs are wiped once, and the wipe is logged without any PIN', ul.ok && !Object.keys(props).some(k => k.indexOf('pin.') === 0) && !!props.PINS_WIPED &&
+  tabs.USERS_LOG.rows.some(r => r[3] === 'pins_wiped' && /2 PIN/.test(String(r[6]))) && !JSON.stringify(tabs.USERS_LOG.rows).match(/111222|333444/));
 const np = post({ key: OWN, action: 'userPin', code: clk.code });
-check('NEW PIN once: now it shows', np.ok && post({ key: OWN, action: 'userPins', pin: OWN }).pins.find(r => r.code === clk.code).pin === np.pin);
+check('NEW PIN is shown once and not kept', np.ok && /^\d{6}$/.test(np.pin) && !Object.keys(props).some(k => k.indexOf('pin.') === 0));
 
 // Tukar PIN saya, every real user
 check('an easy PIN is refused', post({ key: stf.pin, action: 'myPin', pin: '123456' }).error === 'pick_another');
@@ -74,5 +70,5 @@ let mine = '583920'; if (mine === OWN || mine === np.pin) mine = '583921';
 const ch = post({ key: stf.pin, action: 'myPin', pin: mine });
 check('Staff changes his own PIN', ch.ok === true, JSON.stringify(ch));
 check('the old PIN stops, the new one logs in', post({ key: stf.pin, action: 'login' }).error === 'wrong_key' && post({ key: mine, action: 'login', phone: stf.phone }).ok);
-check('the Owner sees the new PIN; the change is logged', post({ key: OWN, action: 'userPins', pin: OWN }).pins.find(r => r.code === stf.code).pin === mine && tabs.USERS_LOG.rows.some(r => r[3] === 'own_pin_set' && r[4] === stf.code));
+check('the change is logged, and the chosen PIN is kept nowhere readable', tabs.USERS_LOG.rows.some(r => r[3] === 'own_pin_set' && r[4] === stf.code) && !JSON.stringify(props).includes(mine) && !Object.values(tabs).some(t => JSON.stringify(t.rows).includes('"' + mine + '"')));
 check('the same PIN again: told so', post({ key: mine, action: 'myPin', pin: mine }).error === 'same_pin');

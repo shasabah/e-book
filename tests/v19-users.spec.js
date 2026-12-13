@@ -120,9 +120,8 @@ const LINK = 'https://script.google.com/macros/s/TEST-LINK/exec';
   await p.click('#ps-close');
 
   // Test PINs off
-  await p.click('#us-testoff'); await p.click('#to-ok'); await p.waitForTimeout(300);
-  check('test PINs switched off: 3 off, 777777 refused', /3 PIN ujian ditutup/.test(await p.textContent('#toast')) && JSON.parse(office(JSON.stringify({ version: 99, key: '777777', action: 'login' }))).error === 'wrong_key');
-  check('the test card now shows DITUTUP and no button', await p.locator('#us-testoff').count() === 0);
+  check('1.127: no "switch off all test PINs" button here; the card points to Senarai › Suis', await p.locator('#us-testoff').count() === 0 && /Suis/.test(await p.textContent('#us-testhint')));
+  check('1.127: no SHOW PINS button', await p.locator('#us-pins').count() === 0);
 
   // Own new PIN: the phone keeps working
   await p.click('[data-user="OWN-ALL-01"]'); await p.click('#ps-pin'); await p.click('#cp-ok'); await p.waitForSelector('#us-pin');
@@ -170,7 +169,7 @@ const LINK = 'https://script.google.com/macros/s/TEST-LINK/exec';
 
   // Log in the office: one line per change, no PIN in it
   const log = tabs.USERS_LOG.rows.slice(1).map(x => x[3]).join(',');
-  check('office log: add, add, new_pin, off, test_off, new_pin, own_pin_set, new_pin', log === 'add,add,new_pin,off,test_off,new_pin,own_pin_set,new_pin', log);
+  check('office log: add, add, new_pin, off, new_pin, own_pin_set, new_pin', log === 'add,add,new_pin,off,new_pin,own_pin_set,new_pin', log);
   check('no page errors', errs.length === 0, errs.join(' | '));
   await b.close();
 })();

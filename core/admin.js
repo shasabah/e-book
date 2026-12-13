@@ -22,6 +22,7 @@ EA.roomViews = EA.roomViews || {};
     test_user: ['PIN ujian tidak boleh buka Pentadbir. Masuk dengan PIN anda sendiri.', 'A test PIN cannot open Admin. Log in with your own PIN.'],
     not_ready: ['Belum boleh: semua orang sebenar mesti masuk sekali dahulu.', 'Not yet: every real person must log in once first.'],
     order: ['Ikut turutan: 1 → 2 → 3.', 'Follow the order: 1 → 2 → 3.'],
+    removed: ['Ini sudah dibuang demi keselamatan.', 'This was removed for safety.'],
     unknown_action: ['Skrip pejabat belum dikemas kini.', 'The office script is not updated yet.'],
     slow: ['Google lambat menjawab. Cuba lagi sebentar.', 'Google is slow to answer. Try again in a moment.'],
     office_error: ['Pejabat ada masalah. Cuba lagi; jika berulang, beritahu Yu Chen.', 'The office had a problem. Try again; if it keeps happening, tell Yu Chen.']
@@ -198,7 +199,7 @@ EA.roomViews = EA.roomViews || {};
     var h = '<div class="card"><div class="adm-sw"><div><b>1 · ' + t('Tutup PIN ujian', 'Switch off test PINs') + '</b><span>' + t('111111–888888 berhenti di semua telefon', '111111–888888 stop on every phone') + '</span></div>' + toggle('sw-pins', pinsOff, pinsOff || allIn) + '</div>' +
       '<div class="adm-chk">' + (ppl.length ? ppl.map(function (p) { return '<div><i class="' + (p.loggedIn ? 'yes">✓' : 'no">✗') + '</i> ' + esc(p.name) + ' · ' + (p.loggedIn ? t('sudah masuk', 'has logged in') : t('belum pernah masuk', 'never logged in')) + '</div>'; }).join('') :
         '<div><i class="no">✗</i> ' + t('Belum ada Staf, Kerani atau Pengurus sebenar.', 'No real Staff, Clerk or Manager yet.') + '</div>') + '</div></div>';
-    h += '<div class="card"><div class="adm-sw"><div><b>2 · ' + t('Mod ujian OFF', 'Test mode OFF') + '</b><span>' + t('Tiada lagi tanda UJIAN dan PIN contoh', 'No more TEST marks or sample PINs') + '</span></div>' + toggle('sw-mode', modeOff, modeOff || pinsOff) + '</div>';
+    h += '<div class="card"><div class="adm-sw"><div><b>2 · ' + t('Mod ujian OFF', 'Test mode OFF') + '</b><span>' + (modeOff ? t('Sudah OFF · tidak boleh dibuka semula di sini', 'Already OFF · cannot be turned on again here') : t('Tiada lagi tanda UJIAN dan PIN contoh', 'No more TEST marks or sample PINs')) + '</span></div>' + toggle('sw-mode', modeOff, !modeOff && pinsOff) + '</div>';
     ctx.user.estates.forEach(function (e) {
       var on = live.indexOf(e) >= 0;
       h += '<div class="adm-sw"><div><b>3 · ' + t('Buka Kerja Ladang: ', 'Open Field & Harvest: ') + e + '</b><span>' + t('Bilik jadi "Digunakan" untuk ', 'The room becomes "In use" for ') + e + '</span></div>' + toggle('sw-live-' + e, on, on || modeOff) + '</div>';
@@ -302,9 +303,11 @@ EA.roomViews = EA.roomViews || {};
       confirmSwitch('testPins', !off, '', off ? t('Tutup semua PIN ujian?', 'Switch off all test PINs?') : t('Buka semula PIN ujian?', 'Switch test PINs on again?'),
         off ? t('PIN 111111 hingga 888888 tidak boleh masuk lagi di mana-mana telefon.', 'PINs 111111 to 888888 will no longer log in on any phone.') : t('PIN ujian boleh masuk semula.', 'The test PINs can log in again.')); };
     var mode = el.querySelector('#sw-mode');
-    if (mode) mode.onclick = function () { var off = !d.testModeOff;
-      confirmSwitch('testMode', !off, '', off ? t('Mod ujian OFF?', 'Test mode OFF?') : t('Mod ujian ON semula?', 'Test mode ON again?'),
-        off ? t('Tanda UJIAN dan senarai PIN contoh hilang dari semua telefon dalam 30 minit.', 'TEST marks and the sample PIN list go from every phone within 30 minutes.') : t('Semua bilik kembali ke mod ujian.', 'Every room goes back to test mode.')); };
+    // 1.127 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): test mode goes OFF once. Turning it on again wiped every
+    // Live switch in one tap, so that way is closed here and at the office.
+    if (mode) mode.onclick = function () { if (d.testModeOff) return;
+      confirmSwitch('testMode', false, '', t('Mod ujian OFF?', 'Test mode OFF?'),
+        t('Tanda UJIAN dan senarai PIN contoh hilang dari semua telefon dalam 30 minit. Ini tidak boleh dibuka semula.', 'TEST marks and the sample PIN list go from every phone within 30 minutes. This cannot be turned on again.')); };
     (EA.BARU || []).forEach(function (f) {
       var bb = el.querySelector('#sw-baru-' + f.key);
       if (bb) bb.onclick = function () { var liveE = ((d.live || {})['field-harvest'] || []);

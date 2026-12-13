@@ -25,19 +25,10 @@ const { chromium } = require('playwright');
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P20')); localStorage.setItem('ea.sendLink', JSON.stringify('https://script.google.com/macros/s/X/exec')); });
   await p.reload(); await p.fill('#key', '246810'); await p.waitForSelector('#home:not([hidden])');
 
-  // Owner: LIHAT PIN
-  await p.evaluate(() => { location.hash = 'users'; }); await p.waitForSelector('#us-pins');
-  await p.click('#us-pins'); await p.waitForSelector('#pv-pin');
-  await p.fill('#pv-pin', '111222'); await p.click('#pv-ok'); await p.waitForTimeout(300);
-  check('a wrong own PIN: told, no list', /salah|wrong/i.test(await p.innerText('#pv-err')) && !(await p.$('.pv-pin')));
-  await p.fill('#pv-pin', '246810'); await p.click('#pv-ok'); await p.waitForSelector('.pv-pin');
-  const t = await p.innerText('#sheet');
-  check('the list shows the Staff PIN', t.includes('Staf Contoh') && t.includes('583920'));
-  check('a PIN from before 1.53 shows "PIN lama" with how to fix it', /PIN lama|old PIN/.test(t) && /PIN BARU|NEW PIN/.test(t));
-  check('the list says: to that person only, never a group', /grup|group/i.test(t));
+  // 1.127 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): LIHAT PIN is removed from Pengguna & PIN
+  await p.evaluate(() => { location.hash = 'users'; }); await p.waitForSelector('#us-add');
+  check('1.127: Pengguna & PIN has no SHOW PINS button, and the office is never asked for PINs', await p.locator('#us-pins').count() === 0 && !asked.some(a => a.action === 'userPins'));
   await p.screenshot({ path: (process.argv[2] || '/tmp') + '/v68-pins.png' });
-  await p.click('#pv-close'); await p.waitForTimeout(200);
-  check('closed: the PINs are gone from the screen', !(await p.$('.pv-pin')) && !(await p.content()).includes('583920'));
 
   // Staff: tap own name → Tukar PIN saya
   role = 'Staff';

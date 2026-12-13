@@ -91,6 +91,9 @@ check('Suis 1: test PINs off once everyone has logged in; 777777 no longer works
 const a2 = post({ key: OWN, action: 'adminSwitch', which: 'testMode', on: false });
 const a3 = post({ key: OWN, action: 'adminSwitch', which: 'live', on: true, estate: 'SSGT' });
 check('Suis 2 and 3: test mode off, Field & Harvest open for SSGT, both logged', a2.ok && a2.testModeOff && a3.live['field-harvest'].join() === 'SSGT' && a3.log.length >= 3, JSON.stringify(a3.log));
+// 1.127: test mode goes OFF once; turning it on again (which cleared every Live switch) is refused, nothing changes
+const a4 = post({ key: OWN, action: 'adminSwitch', which: 'testMode', on: true });
+check('1.127 Suis: "test mode ON again" is refused and every Live switch stays', a4.error === 'removed' && ctx.switches_().testModeOff === true && ctx.switches_().live['field-harvest'].join() === 'SSGT', JSON.stringify(a4));
 check('the switches reach every phone with the next answer', (j => j.sw.testModeOff === true && j.sw.live['field-harvest'][0] === 'SSGT')(post({ key: f.pin, action: 'switches', phone: f.phone })));
 
 // ---- on the phone ----
@@ -120,6 +123,7 @@ const { chromium } = require('playwright');
     (await p.click('[data-all="1"]'), /not_allowed/.test(await p.locator('#room').innerText())));
   await p.evaluate(() => { location.hash = 'admin/switches'; }); await p.waitForSelector('#sw-pins');
   check('phone: Suis shows the three switches on, in order', await p.getAttribute('#sw-pins', 'aria-pressed') === 'true' && await p.getAttribute('#sw-mode', 'aria-pressed') === 'true' && await p.getAttribute('#sw-live-SSGT', 'aria-pressed') === 'true');
+  check('1.127 phone: the test-mode switch is greyed once OFF and says it cannot be turned on again', await p.isDisabled('#sw-mode') && /tidak boleh dibuka semula|cannot be turned on again/.test(await p.locator('#room').innerText()));
   await p.screenshot({ path: (process.argv[2] || '/tmp') + '/v27-switches.png' });
   // close the room for MELU stays off and disabled? open MELU from the phone
   await p.click('#sw-live-MELU'); await p.waitForSelector('#cs-ok'); await p.click('#cs-ok'); await p.waitForTimeout(400);

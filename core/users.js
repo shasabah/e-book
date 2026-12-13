@@ -2,8 +2,8 @@
 // Who may log in; add a user (the office makes a random PIN, shown here once, with copy and
 // WhatsApp); a new PIN; change role or estates; switch off and on; switch off the test PINs.
 // The office keeps only a scrambled PIN and writes one USERS_LOG line per change. Nothing is deleted.
-// v1.53 (Yu Chen, 11 Nov 2026): LIHAT PIN shows the Owner every PIN made or changed from 1.53 on, after he
-// types his own PIN again; older PINs were only ever kept scrambled ("buat PIN baru sekali").
+// v1.53 LIHAT PIN is gone in 1.127 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): no PIN is kept readable; a
+// forgotten PIN gets PIN BARU, shown once. Test PINs are switched off in Senarai › Suis only.
 window.EA = window.EA || {};
 EA.roomViews = EA.roomViews || {};
 (function () {
@@ -120,7 +120,6 @@ EA.roomViews = EA.roomViews || {};
         '<button class="btn btn-main" type="button" id="us-first">MAKE MY OWNER PIN<small>Buat PIN Pemilik saya</small></button></div>';
     } else {
       h += '<button class="btn us-add" type="button" id="us-add">+ ADD USER<small>+ Tambah pengguna</small></button>';
-      h += '<button class="btn btn-ghost us-pins" type="button" id="us-pins">SHOW PINS<small>Lihat PIN</small></button>';
       h += '<button class="btn us-rupa" type="button" id="us-rupa">NEW LOOK · WHO MAY TRY ›<small>RUPA BARU · SIAPA BOLEH CUBA ›</small></button>';
     }
     // Active real users, grouped: all estates first, then by first estate; then the switched-off ones.
@@ -146,7 +145,7 @@ EA.roomViews = EA.roomViews || {};
       h += '<div class="card"><h2>' + EA.t('PIN ujian', 'Test PINs') + '</h2>' +
         '<div class="hrow"><div><b>' + tests.length + ' ' + EA.t('PIN ujian', 'test PINs') + '</b><span class="s">111111 – 777777 · ' + EA.t('orang rekaan', 'made-up people') + '</span></div>' +
         '<span class="us-tag ' + (testsOn ? 'test' : 'off') + '">' + (testsOn ? EA.t('HIDUP', 'ON') : EA.t('DITUTUP', 'OFF')) + '</span></div>' +
-        (testsOn && !data.firstOwner ? '<button class="btn btn-ghost us-bad" type="button" id="us-testoff">SWITCH OFF ALL TEST PINS<small>Tutup semua PIN ujian</small></button>' : '') + '</div>';
+        (testsOn && !data.firstOwner ? '<p class="hint" id="us-testhint">' + EA.t('Tutup PIN ujian di Senarai › Suis (langkah 1).', 'Switch the test PINs off in Lists › Switches (step 1).') + '</p>' : '') + '</div>';
     }
     h += '<p class="hint">' + EA.t('Tekan nama untuk PIN baru, ubah atau tutup akses. Tiada yang dipadam.', 'Tap a name for a new PIN, a change, or to switch off. Nothing is deleted.') + '</p>';
     return h;
@@ -177,8 +176,6 @@ EA.roomViews = EA.roomViews || {};
     var r = el.querySelector('#us-retry'); if (r) r.onclick = load;
     var a = el.querySelector('#us-add'); if (a) a.onclick = function () { form = { mode: 'add', name: '', role: 'Staff', estates: [ctx.estate] }; draw(); window.scrollTo(0, 0); };
     var f = el.querySelector('#us-first'); if (f) f.onclick = function () { form = { mode: 'add', name: ctx.user.name && !/ujian|test/i.test(ctx.user.name) ? ctx.user.name : '', role: 'Owner', estates: ALLest(), firstOwner: true }; draw(); };
-    var t = el.querySelector('#us-testoff'); if (t) t.onclick = testOffSheet;
-    var pn = el.querySelector('#us-pins'); if (pn) pn.onclick = pinsAsk;
     var rb = el.querySelector('#us-rupa'); if (rb) rb.onclick = function () { form = { mode: 'rupa', codes: ((EA.switches().rupaBaru) || []).slice(), err: '' }; draw(); window.scrollTo(0, 0); };
     el.querySelectorAll('[data-user]').forEach(function (x) { x.onclick = function () { personSheet(x.dataset.user); }; });
   }
@@ -523,44 +520,8 @@ EA.roomViews = EA.roomViews || {};
         };
       });
   }
-  // ---------- v1.53 LIHAT PIN ----------
-  // The Owner types his own PIN again; the list shows only in this sheet and is forgotten when it closes.
-  function pinsAsk() {
-    ui().openSheet('<h2 id="sheet-title">' + EA.t('Lihat PIN', 'Show PINs') + '</h2>' +
-      '<p>' + EA.t('Taip PIN anda sendiri dahulu.', 'Type your own PIN first.') + '</p>' +
-      '<div class="field"><input id="pv-pin" class="key-input" type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="······" aria-label="PIN"></div>' +
-      '<p class="msg" id="pv-err" hidden></p>' +
-      '<div class="actions"><button class="btn btn-ghost btn-back" type="button" id="pv-back">‹ BACK<small>‹ BALIK</small></button>' +
-      '<button class="btn btn-main" type="button" id="pv-ok">SHOW<small>Lihat</small></button></div>',
-      function (s) {
-        var a = s.querySelector('#pv-pin'), m = s.querySelector('#pv-err');
-        a.oninput = function () { a.value = a.value.replace(/\D/g, '').slice(0, 6); m.hidden = true; };
-        s.querySelector('#pv-back').onclick = ui().closeSheet;
-        s.querySelector('#pv-ok').onclick = async function () {
-          if (!/^\d{6}$/.test(a.value)) { m.textContent = errText('bad_pin'); m.hidden = false; return; }
-          this.disabled = true;
-          var j = await EA.askFull('userPins', { pin: a.value });
-          a.value = '';
-          if (!j || !j.ok) { this.disabled = false; m.textContent = errText((j && j.error) || 'busy'); m.hidden = false; return; }
-          pinsList(j.pins || []);
-        };
-      });
-  }
-  function pinsList(rows) {
-    var real = rows.filter(function (r) { return !r.practice; }), prac = rows.filter(function (r) { return r.practice; });
-    var line = function (r) {
-      return '<div class="hrow pv-row"><div><b>' + esc(r.name) + '</b><span class="s">' + esc(roleName(r.role)) + ' · ' + esc((r.estates || []).join(', ')) + ' · ' + esc(r.code) + '</span></div>' +
-        (r.pin ? '<span class="mono pv-pin">' + esc(r.pin) + '</span>' : '<span class="pv-none">' + EA.t('PIN lama', 'old PIN') + '</span>') + '</div>';
-    };
-    var none = rows.filter(function (r) { return !r.pin; }).length;
-    ui().openSheet('<h2 id="sheet-title">' + EA.t('PIN pengguna', 'Users\' PINs') + '</h2>' +
-      real.map(line).join('') +
-      (prac.length ? '<h3>' + EA.t('Pengguna latihan', 'Practice users') + '</h3>' + prac.map(line).join('') : '') +
-      (none ? '<p class="hint">' + EA.t('"PIN lama" dibuat sebelum versi 1.53 dan tidak boleh dilihat. Tekan nama orang itu → PIN BARU sekali, kemudian ia ada di sini.', '"old PIN" was made before version 1.53 and cannot be shown. Tap that person → NEW PIN once; after that it shows here.') + '</p>' : '') +
-      '<p class="warn">' + EA.t('Hantar PIN kepada orang itu sahaja, jangan ke grup. Senarai ini hilang bila ditutup.', 'Send a PIN to that person only, never to a group. This list is gone once closed.') + '</p>' +
-      '<div class="actions"><button class="btn btn-main" type="button" id="pv-close">CLOSE<small>Tutup</small></button></div>',
-      function (s) { s.querySelector('#pv-close').onclick = ui().closeSheet; });
-  }
+  // 1.127 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): LIHAT PIN is gone. No PIN is kept readable anywhere;
+  // a forgotten PIN gets PIN BARU, shown once.
   function confirmOff(u) {
     var why = '';
     ui().openSheet('<h2 id="sheet-title">' + EA.t('Tutup akses ' + u.name + '?', 'Switch off ' + u.name + '?') + '</h2>' +
@@ -587,22 +548,7 @@ EA.roomViews = EA.roomViews || {};
     if (!j.ok) { ui().toast(errText(j.error), 'bad'); return; }
     draw(); ui().toast(okText);
   }
-  function testOffSheet() {
-    ui().openSheet('<h2 id="sheet-title">' + EA.t('Tutup semua PIN ujian?', 'Switch off all test PINs?') + '</h2>' +
-      '<p>' + EA.t('PIN 111111 hingga 777777 tidak boleh masuk lagi, di semua telefon. Pastikan Staf dan Kerani sudah ada PIN sendiri.', 'PINs 111111 to 777777 will no longer log in, on every phone. Make sure the staff and the clerk have their own PINs first.') + '</p>' +
-      '<p class="msg" id="to-err" hidden></p>' +
-      '<div class="actions"><button class="btn btn-ghost btn-back" type="button" id="to-back">‹ BACK<small>‹ BALIK</small></button>' +
-      '<button class="btn btn-main us-badfill" type="button" id="to-ok">SWITCH OFF<small>Tutup semua</small></button></div>',
-      function (s) {
-        s.querySelector('#to-back').onclick = ui().closeSheet;
-        s.querySelector('#to-ok').onclick = async function () {
-          this.disabled = true;
-          var j = await call('testOff');
-          if (!j.ok) { this.disabled = false; var m = s.querySelector('#to-err'); m.textContent = errText(j.error); m.hidden = false; return; }
-          ui().closeSheet(); draw(); ui().toast(j.switchedOff + EA.t(' PIN ujian ditutup', ' test PINs switched off'));
-        };
-      });
-  }
+  // 1.127: test PINs are switched off in one place only, Senarai › Suis (it checks everyone has logged in first).
 
   EA.roomViews.users = {
     render: function (container, c) {

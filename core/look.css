@@ -1015,10 +1015,6 @@ div.td-it { cursor: default; }
 .pick.lot-round[aria-pressed="true"] { background: var(--wait-soft, #fff1d6); border-color: var(--wait, #c77700); color: #7a4a00; }
 /* v1.53: tap your own name to change your PIN; the Owner's PIN list */
 #who-name { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
-.us-pins { margin-top: 8px; }
-.pv-row { align-items: center; }
-.pv-pin { font-size: 1.15em; font-weight: 800; letter-spacing: .12em; }
-.pv-none { font-size: .85em; opacity: .65; }
 /* v1.54: fruit in the field past or at its deadline; a harvester under 80% of target */
 .list-line.fld-late b { color: var(--bad); }
 .list-line.fld-due b { color: #8a5200; }

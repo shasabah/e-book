@@ -102,12 +102,12 @@ check('test users cannot be changed one by one (only all off together)', post({ 
 
 // 7. Test PINs off
 const to = post({ key: OWN3, action: 'testOff' });
-check('switch off all test PINs: 4 switched off, 777777 and 111111 refused, real PINs still work',
-  to.ok && to.switchedOff === 4 && post({ key: '777777', action: 'login' }).error === 'wrong_key' && post({ key: '111111', action: 'login' }).error === 'wrong_key' && post({ key: OWN3, action: 'login' }).ok);
+check('1.127: "switch off all test PINs" from Pengguna & PIN is removed (one place only: Suis step 1); nothing changes',
+  to.error === 'removed' && post({ key: '777777', action: 'login' }).ok && post({ key: OWN3, action: 'login' }).ok, JSON.stringify(to));
 check('nothing deleted: every user row still in the sheet', tabs.USERS.rows.length === 1 + 4 + 5);
 
 // 8. Record of every change
 const log = tabs.USERS_LOG.rows;
 const acts = log.slice(1).map(x => x[3]).join(',');
-check('USERS_LOG has one line per change, with who did it', acts === 'add,add,add,add,add,new_pin,new_pin,own_pin_set,change,off,on,test_off' && log[2][1] === 'OWN-ALL-01' && log[1][1] === 'T-OWN', acts);
+check('USERS_LOG has one line per change, with who did it', acts === 'add,add,add,add,add,new_pin,new_pin,own_pin_set,change,off,on' && log[2][1] === 'OWN-ALL-01' && log[1][1] === 'T-OWN', acts);
 check('no PIN is ever written in the log', !JSON.stringify(log).match(new RegExp([OWN, OWN3, f.pin, np.pin, r.pin].join('|'))));

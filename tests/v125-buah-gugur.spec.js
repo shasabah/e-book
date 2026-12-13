@@ -71,7 +71,7 @@ const ago = n => { const d = new Date(Date.now() - n * 864e5); return d.getFullY
   await p.click('[data-lfopen="MC-MELU-T-7"]'); await p.waitForTimeout(400);
   check('the small screen opens: Buah gugur (timbang), one row per worker waiting', /Buah gugur \(timbang\)/.test(await p.innerText('.sheet')) && !!(await p.$('[data-lfb="W-T4"]')) && !!(await p.$('[data-lfb="W-T5"]')));
   const fits = () => p.evaluate(() => { const w = document.querySelector('.sheet .jk-wrap'); return !!w && w.scrollWidth <= w.clientWidth + 1; });
-  check('1.125.1: the sheet\'s table fits without scrolling sideways (names and kg per bag in sight), laptop', await fits());
+  check('1.126: the sheet\'s table fits without scrolling sideways (names and kg per bag in sight), laptop', await fits());
   await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300);
   check('… and on a phone (390 px)', await fits());
   await p.setViewportSize({ width: 1280, height: 900 }); await p.waitForTimeout(300);

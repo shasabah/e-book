@@ -593,9 +593,10 @@
     if ((owner || keeper) && EA.sendLink() && navigator.onLine) [['problems', 'adminProblems'], ['phones', 'adminPhones']].forEach(function (x) {
       if (x[0] === 'problems' && !owner) return;
       var k = 'ea.admin.' + x[0] + '.' + u.code, c = EA.local.get(k, null);
-      if (mkAsking[k] || (c && Date.now() - (c.loadedAt || 0) < 30 * 60000)) return;
+      if (mkAsking[k] || (c && Date.now() - Math.max(c.loadedAt || 0, c.peekAt || 0) < 30 * 60000)) return;
       mkAsking[k] = true;
-      EA.askFull(x[1], {}).then(function (j) { mkAsking[k] = false; if (j && j.ok) { j.loadedAt = Date.now(); EA.local.set(k, j); if (!location.hash && pane() === 'lists') renderSenarai(u, estate); } });
+      // peekAt, not loadedAt: opening Masalah or Telefon still fetches fresh at once
+      EA.askFull(x[1], {}).then(function (j) { mkAsking[k] = false; if (j && j.ok) { j.peekAt = Date.now(); EA.local.set(k, j); if (!location.hash && pane() === 'lists') renderSenarai(u, estate); } });
     });
     var rows = [];
     if (owner || (keeper && !(EA.practice && EA.practice()))) {

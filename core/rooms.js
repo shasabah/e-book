@@ -54,7 +54,7 @@ EA.rooms = [
   { id: 'users', mark: 'PIN', bm: 'Pengguna & PIN', en: 'Users & PIN',
     state: 'live', when: 'Pemilik sahaja · Owner only',
     note: { bm: 'Tambah pengguna, buat PIN baru, tutup akses.', en: 'Add users, make a new PIN, switch people off.' },
-    roles: ['Owner'] }
+    roles: ['Owner', 'HQ'] }   // 1.128: HQ only when the Owner names her User keeper (EA.userKeeper, roomsFor)
 ];
 
 // Milestones from the Growth Plan, shown to Owner and HQ.
@@ -88,6 +88,7 @@ EA.roleNames = {
 EA.roomsFor = function (user, estate) {
   return EA.rooms.filter(function (r) {
     if (r.roles.indexOf(user.role) < 0) return false;
+    if (r.id === 'users' && user.role === 'HQ' && !(EA.userKeeper && EA.userKeeper(user))) return false;
     if (r.estates && user.role !== 'Owner' && user.role !== 'HQ' && r.estates.indexOf(estate) < 0) return false;
     return true;
   });

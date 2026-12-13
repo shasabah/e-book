@@ -86,7 +86,9 @@
   });
 
   EA.ui = { toast: toast, openSheet: openSheet, closeSheet: closeSheet, esc: esc, copy: copy, help: help, stepper: stepper, undo: undo,
-            dayBm: DAY_BM, dayEn: DAY_EN, monBm: MON_BM, monEn: MON_EN, hhmm: hhmm };
+            dayBm: DAY_BM, dayEn: DAY_EN, monBm: MON_BM, monEn: MON_EN, hhmm: hhmm,
+            // 1.128: "13 Dis" from 2026-12-13 (built once here)
+            dShort: function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? Number(m[3]) + ' ' + EA.t(MON_BM, MON_EN)[Number(m[2]) - 1] : String(iso || ''); } };
   $('sheet-back').addEventListener('click', function (e) { if (e.target === $('sheet-back')) closeSheet(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('sheet-back').hidden) closeSheet(); });
 
@@ -275,6 +277,7 @@
     $('tiles-lists').querySelectorAll('[data-adm]').forEach(function (b) { b.onclick = function () { location.hash = 'admin/' + b.dataset.adm; }; });
     renderRef(u, estate);
     [$('tiles'), $('tiles-lists')].forEach(function (box) { wireTiles(box, estate); });
+    renderSenarai(u, estate);
   }
   // v1.65 (Brief_Susun_Atur 4): the lists that seldom change, for everyone to look at — lot map, workers, job codes,
   // rates, holidays. View only: nothing is keyed here. All from the shared lists already on the phone.
@@ -390,11 +393,15 @@
       }, jobs: function () {
         openSheet('<h2 id="sheet-title">' + EA.t('Kod kerja · ', 'Job codes · ') + esc(name) + '</h2><p class="hint">' + EA.t('Kerja utama ladang ini. Kerja lain: minta lulus di chit.', 'This estate\'s main jobs. Other work: ask for approval on the chit.') + '</p><ul class="ref-list">' +
           jobs.map(function (c) { var t = L.task(c) || { bm: c, en: c, unit: '' }; return '<li><b class="mono">' + esc(c) + '</b> ' + esc(EA.t(t.bm, t.en)) + (t.unit ? ' <small>' + esc(t.unit) + '</small>' : '') + '</li>'; }).join('') + '</ul>');
-      }, rates: function () {
+      }, rates: function (missing) {
         // v1.70 (Yu Chen, 17 Nov 2026: "owner and hq"): the Owner and HQ see the estate's rate list, asked from the
         // office each time and never kept on the phone. Every other position still reads "ask HQ".
         var askHq = '<p>' + EA.t('Kadar disimpan di pejabat sahaja, bukan di telefon. Ada soalan tentang kadar? Tanya Ibu Pejabat Sandakan.', 'Rates are kept at the office only, not on the phone. A question about a rate? Ask Sandakan HQ.') + '</p>';
         var title = '<h2 id="sheet-title">' + EA.t('Kadar', 'Piece rates') + (isHQ(u) ? ' · ' + esc(name) : '') + '</h2>';
+        // 1.128 Senarai: the jobs keyed this month that have no rate come first (the count only; amounts stay with Owner and HQ).
+        if (missing && missing.length) title += '<div class="card sn-miss"><b>' + EA.t('Kerja tiada kadar bulan ini', 'Jobs keyed this month with no rate') + '</b><ul class="ref-list">' +
+          missing.map(function (x) { var t = L.task(x.task) || { bm: x.task, en: x.task }; return '<li class="sn-badrow"><b class="mono">' + esc(x.task) + '</b> ' + esc(EA.t(t.bm, t.en)) + ' <small>' + x.n + EA.t(' kali sejak ', ' times since ') + esc(EA.ui.dShort(x.first)) + '</small></li>'; }).join('') +
+          '</ul><p class="hint">' + EA.t('Kadar diisi oleh Pemilik di senarai kadar pejabat (LIST_RATES).', 'Rates are keyed by the Owner in the office rate list (LIST_RATES).') + '</p></div>';
         if (!isHQ(u)) { openSheet(title + askHq); return; }
         openSheet(title + '<p class="hint" id="rates-box">' + EA.t('Memuat dari pejabat…', 'Loading from the office…') + '</p>');
         EA.askFull('rates', { estate: estate }).then(function (j) {
@@ -446,6 +453,174 @@
         openSheet(h);
       } };
     box.querySelectorAll('[data-ref]').forEach(function (b) { b.onclick = function () { show[b.dataset.ref](); }; });
+    refShow = show;
+    refInfo = { blocks: blocks.length, lots: lots.length, ha: blocks.reduce(function (a, b) { return a + (Number(b.ha) || 0); }, 0), people: people.length,
+      jobs: jobs.length, hol: hol.length, cal: !!(L.calendarFor && L.calendarFor(estate)) };
+  }
+  var refShow = {}, refInfo = {};
+  // 1.128 Laporkan masalah: everyone can report. The app adds the screen they were on, the phone and the version by
+  // itself. It is a record like any other (tab APP_ERROR, where "lapor: …"), kept on the phone and sent when there is
+  // signal (Rule 5: the one sending queue). The sender sees each report's step: Baru → Dilihat → Dibaiki (versi).
+  var lastScreen = '';
+  window.addEventListener('hashchange', function (e) { try { var o = String(e.oldURL || '').split('#')[1] || ''; if (o) lastScreen = o; } catch (x) {} });
+  function screenName(h) {
+    var p = String(h || '').split('/'), n = { 'field-harvest': 'Kerja Ladang', workers: 'Pekerja', mills: 'Kilang', users: 'Pengguna & PIN', admin: 'Pentadbir' }[p[0]] || p[0] || 'Senarai';
+    var sub = { '': p[0] === 'field-harvest' ? 'Chit pagi' : '', work: 'Kerja', collect: 'Ramp & lori', ticket: 'Tiket', close: 'Tutup hari', history: 'Rekod', program: 'Program' }[p[1] || ''];
+    return n + (sub ? ' › ' + sub : (p[1] ? ' › ' + p[1] : ''));
+  }
+  EA.reportProblem = function (u, estate) {
+    var scr = screenName(lastScreen);
+    var st = function (r) { return r.state === 'fixed' ? '<span class="pb-st ok">' + EA.t('DIBAIKI', 'FIXED') + (r.fixedIn ? ' ' + esc(r.fixedIn) : '') + '</span>' : r.state === 'seen' ? '<span class="pb-st warn">' + EA.t('DILIHAT', 'SEEN') + '</span>' : '<span class="pb-st bad">' + EA.t('BARU', 'NEW') + '</span>'; };
+    openSheet('<h2 id="sheet-title">' + EA.t('Laporkan masalah', 'Report a problem') + '</h2>' +
+      '<div class="pb-auto"><b>' + EA.t('Ditambah oleh app:', 'Added by the app:') + '</b> ' + esc(scr) + ' · ' + esc(EA.phone() || '—') + ' · v' + esc(EA.RELEASE) + '</div>' +
+      '<div class="field"><label for="pb-text">' + EA.t('Apa yang salah? Skrin mana?', 'What went wrong? Which screen?') + '</label><textarea id="pb-text" class="text-input" rows="4" maxlength="300" placeholder="' + EA.t('cth Tiada butang tutup ladang ke ramp', 'e.g. No button to close field to ramp') + '"></textarea></div>' +
+      '<p class="msg" id="pb-err" hidden></p><div class="actions"><button class="btn btn-main" type="button" id="pb-send">SEND<small>Hantar</small></button></div>' +
+      '<div id="pb-mine"><p class="hint">' + EA.t('Memuat laporan anda…', 'Loading your reports…') + '</p></div>',
+      function (sh) {
+        var box = sh.querySelector('#pb-mine');
+        EA.askFull('myReports', {}).then(function (j) {
+          if (!sh.contains(box)) return;
+          var rs = (j && j.ok && j.reports) || [];
+          box.innerHTML = rs.length ? '<h3 class="ref-h">' + EA.t('Laporan saya', 'My reports') + '</h3><ul class="ref-list pb-mine">' + rs.map(function (r) { return '<li><span>' + esc(r.message) + '<small>' + esc(r.where) + ' · ' + esc(EA.ui.dShort(r.at)) + '</small></span>' + st(r) + '</li>'; }).join('') + '</ul>'
+            : (j && j.ok ? '' : '<p class="hint">' + EA.t('Laporan lama dilihat bila ada isyarat.', 'Earlier reports show when there is signal.') + '</p>');
+        });
+        sh.querySelector('#pb-send').onclick = function () {
+          var t = sh.querySelector('#pb-text').value.replace(/\s+/g, ' ').trim();
+          if (t.length < 5) { var m1 = sh.querySelector('#pb-err'); m1.textContent = EA.t('Tulis sedikit lagi (sekurang-kurangnya 5 huruf).', 'Write a little more (at least 5 letters).'); m1.hidden = false; return; }
+          EA.save('APP_ERROR', 'EA', estate, { where: 'lapor: ' + scr, message: t, stack: '', version: String(EA.VERSION), agent: 'v' + EA.RELEASE + ' · ' + navigator.userAgent.slice(0, 160) });
+          closeSheet(); toast(EA.t('Laporan disimpan · dihantar bila ada isyarat', 'Report saved · sent when there is signal'));
+          if (navigator.onLine && EA.send) EA.send();
+        };
+      });
+  };
+
+  // ---------- 1.128 Senarai, the new Lists page (Brief_Senarai_Susun_Semula, signed by YC Lee 13 Dec 2026 11:26 am) ----------
+  // Three groups: the estate's lists (the ones needing work first, each naming who fixes it and how old it is), Laporkan
+  // masalah for everyone, and Pentadbiran folded. Behind "Ciri baru · senarai" (Latihan and the Owner first). The marks
+  // come from the office (listMarks), kept on the phone so they show with no signal, with the time they were fetched.
+  var MK = 'ea.lmarks.', mkAsking = {};
+  var POS = { Clerk: ['Kerani', 'Clerk'], Manager: ['Pengurus', 'Manager'], Owner: ['Pemilik', 'Owner'], HQ: ['HQ', 'HQ'], Staff: ['Staf', 'Staff'] };
+  function marks(u, est) { var c = EA.local.get(MK + est, null); return c && c.code === u.code ? c : null; }
+  function marksPeek(u, est) {
+    if (!/^(Owner|HQ|Clerk|Manager)$/.test(u.role) || mkAsking[est] || !EA.sendLink() || !navigator.onLine) return;
+    var c = marks(u, est); if (c && Date.now() - c.got < 10 * 60000) return;
+    mkAsking[est] = true;
+    EA.askFull('listMarks', { estate: est }).then(function (j) {
+      mkAsking[est] = false;
+      if (!j || !j.ok) return;
+      j.got = Date.now(); j.code = u.code;
+      try { EA.local.set(MK + est, j); } catch (e) {}
+      if (!location.hash && pane() === 'lists') render();
+    });
+  }
+  EA.senaraiMarks = function (u, est) { return marks(u, est); };
+  function dAge(n) { return n >= 60 ? EA.t('lebih 60 hari', 'over 60 days') : n + EA.t(' hari', n === 1 ? ' day' : ' days'); }
+  function senaraiItems(u, estate) {
+    var L = EA.lists, info = refInfo, m = marks(u, estate), out = [], yr = EA.today().slice(0, 4), mon = Number(EA.today().slice(5, 7));
+    var staff = !/^(Owner|HQ|Clerk|Manager)$/.test(u.role);
+    var it = function (o) { out.push(o); };
+    if (info.lots) it({ k: 'map', ic: 'TP', bm: 'Tanah & peta', en: 'Land & map', count: info.blocks + EA.t(' blok · ', ' blocks · ') + info.lots + EA.t(' petak · ', ' lots · ') + f2(info.ha) + ' Ha', go: function () { refShow.map(); } });
+    var nW = staff ? info.people : ((L.workersFor ? L.workersFor(estate) : []) || []).length, w = m && m.workers;
+    var wk = { k: 'workers', ic: 'PK', bm: 'Pekerja', en: 'Workers', count: nW + EA.t(' orang', ' people'), go: staff ? function () { refShow.people && refShow.people(); } : function () { location.hash = 'workers/list'; } };
+    if (w && w.noChit) { wk.c = 'bad'; wk.prob = [EA.t('Tiada chit sejak ', 'No chit since ') + (w.noChit.since ? EA.ui.dShort(w.noChit.since) : '—'), '']; wk.age = dAge(w.noChit.days); wk.who = 'Manager'; wk.btn = EA.t('Lihat', 'Look'); }
+    else if (w && w.notSeen.length) { wk.c = 'bad'; wk.prob = [w.notSeen.length + EA.t(' tidak bekerja ' + 7 + ' hari', ' not at work for 7 days')]; wk.age = EA.t('paling lama ', 'oldest ') + dAge(w.notSeen[0].days); wk.who = 'Clerk'; wk.btn = EA.t('Semak', 'Check them'); wk.go = function () { location.hash = 'workers/list'; EA.local.set('ea.wkFocus', 'notseen'); }; }
+    else if (w && w.waiting.length) { wk.c = 'warn'; wk.prob = [w.waiting.length + EA.t(' perubahan menunggu lulus', ' changes waiting for approval')]; wk.age = dAge(w.waiting.reduce(function (a, x) { return Math.max(a, x.days); }, 0)); wk.who = 'Manager'; wk.btn = EA.t('Buka', 'Open'); wk.go = function () { location.hash = 'workers/changes'; }; }
+    if (nW || !staff) it(wk);
+    if (info.jobs) it({ k: 'jobs', ic: 'KK', bm: 'Kod kerja', en: 'Job codes', count: info.jobs + EA.t(' kerja utama', ' main jobs'), go: function () { refShow.jobs(); } });
+    if (info.lots || isHQ(u)) {
+      var rt = { k: 'rates', ic: 'KD', bm: 'Kadar borong', en: 'Piece rates', count: isHQ(u) ? EA.t('Senarai kadar ladang', 'The estate\'s rate list') : EA.t('Dari pejabat', 'From the office'), go: function () { refShow.rates(m && m.rates ? m.rates.missing : []); } };
+      if (m && m.rates && m.rates.missing.length) { var r0 = m.rates.missing.reduce(function (a, x) { return x.first < a ? x.first : a; }, '9999'); rt.c = 'warn'; rt.prob = [m.rates.missing.length + EA.t(' kerja tiada kadar', ' keyed jobs have no rate')]; rt.age = EA.t('sejak ', 'since ') + EA.ui.dShort(r0); rt.who = 'Owner'; rt.btn = EA.t('Lihat', 'Look'); }
+      it(rt);
+    }
+    var units = EA.jt && EA.jt.units ? EA.jt.units(estate) : [], nd = m && m.machines ? m.machines.noDriver : [];
+    if (units.length || nd.length) {
+      var mc = { k: 'machines', ic: 'JT', bm: 'Jentera', en: 'Machines', count: units.length ? units.length + EA.t(' jentera', ' machines') : '', go: function () { machinesSheet(u, estate, units, nd); } };
+      if (nd.length) { mc.c = 'bad'; mc.prob = [nd.length === 1 ? EA.t(nd[0].kind + ' ' + nd[0].reg + ' tiada pemandu', nd[0].kind + ' ' + nd[0].reg + ' has no driver') : nd.length + EA.t(' jentera tiada pemandu', ' machines have no driver')]; mc.age = dAge(nd.reduce(function (a, x) { return Math.max(a, x.days); }, 0)); mc.who = 'Manager'; mc.btn = EA.t('Lihat', 'Look'); }
+      it(mc);
+    }
+    if (!staff) {
+      var ml = (L.millsFor ? L.millsFor(estate) : []) || [], mw = m && m.mills ? m.mills.waiting : [];
+      var mi = { k: 'mills', ic: 'KL', bm: 'Kilang & pusat kutipan', en: 'Mills & collecting centres', count: ml.length + EA.t(' kilang', ' mills'), go: function () { location.hash = 'mills'; } };
+      if (mw.length) { mi.c = 'warn'; mi.prob = [mw.length + EA.t(' permintaan menunggu', ' requests waiting')]; mi.age = dAge(mw.reduce(function (a, x) { return Math.max(a, x.days); }, 0)); mi.who = 'HQ'; mi.btn = EA.t('Buka', 'Open'); }
+      it(mi);
+    }
+    if (info.lots || info.cal) {
+      var nextYr = String(Number(yr) + 1), hasNext = (L.holidays || []).some(function (d) { return d.slice(0, 4) === nextYr; });
+      var ho = { k: 'hol', ic: 'CU', bm: 'Cuti umum', en: 'Public holidays', count: info.hol + EA.t(' hari · ', ' days · ') + yr, go: function () { refShow.hol(); } };
+      if (!info.hol) { ho.c = 'bad'; ho.prob = [EA.t('Cuti ' + yr + ' belum dimuat naik', yr + ' holidays not loaded')]; ho.age = ''; ho.who = 'Owner'; ho.btn = EA.t('Lihat', 'Look'); }
+      else if (mon === 12 && !hasNext) { var left = Math.round((new Date(nextYr + '-01-01T00:00:00') - new Date(EA.today() + 'T00:00:00')) / 864e5); ho.c = 'warn'; ho.prob = [EA.t('Cuti ' + nextYr + ' belum dimuat naik', nextYr + ' holidays not loaded')]; ho.age = left + EA.t(' hari ke 1 Jan', ' days to 1 Jan'); ho.who = 'Owner'; ho.btn = EA.t('Lihat', 'Look'); }
+      it(ho);
+    }
+    return { items: out, m: m };
+  }
+  // The machines and their last day (from the chit), view only. Kept by HQ in LIST_MACHINES; Liew only looks.
+  function machinesSheet(u, estate, units, nd) {
+    var wn = function (id) { var w = ((EA.lists.workersFor ? EA.lists.workersFor(estate) : []) || []).find(function (x) { return x.id === id; }); return w ? w.name : id; };
+    var bad = {}; nd.forEach(function (x) { bad[x.reg] = x; });
+    var rows = units.length ? units.map(function (x) {
+      var L1 = x.last, st = !L1 ? EA.t('belum ada rekod', 'no record yet') : L1.st === 'W' ? EA.t('kerja · ', 'working · ') + (L1.drv ? wn(L1.drv) : '') : L1.st === 'B' ? EA.t('ROSAK · ', 'BROKEN · ') + (L1.why || '') :
+        L1.st === 'S' ? EA.t('standby', 'standby') : L1.st === 'N' ? EA.t('tiada pemandu', 'no driver') : L1.st;
+      return '<li class="' + (bad[x.reg] ? 'sn-badrow' : '') + '"><b>' + esc((EA.jt.title ? EA.jt.title(x) : x.reg)) + '</b><small>' + esc(st) + (L1 ? ' · ' + esc(EA.ui.dShort(L1.date)) : '') + (bad[x.reg] ? ' · ' + dAge(bad[x.reg].days) : '') + '</small></li>';
+    }).join('') : nd.map(function (x) { return '<li class="sn-badrow"><b>' + esc(x.kind + ' · ' + x.reg) + '</b><small>' + EA.t('tiada pemandu · ', 'no driver · ') + dAge(x.days) + '</small></li>'; }).join('');
+    openSheet('<h2 id="sheet-title">' + EA.t('Jentera · ', 'Machines · ') + esc(estName(estate)) + '</h2><p class="hint">' + EA.t('Dari chit pagi. Senarai jentera dijaga HQ; Liew melihat sahaja. Lihat sahaja.', 'From the morning chit. The machine list is kept by HQ; Liew only looks. View only.') + '</p><ul class="ref-list sn-mach">' + rows + '</ul>');
+  }
+  function senaraiOn(u, estate) { return !!(EA.baru && EA.baru('senarai', estate)); }
+  function renderSenarai(u, estate) {
+    var box = $('senarai'), on = senaraiOn(u, estate);
+    ['tiles-ref', 'tiles-lists', 'tiles-phone'].forEach(function (id) { if ($(id)) $(id).style.display = on ? 'none' : ''; });
+    if (!box) return;
+    box.hidden = !on;
+    if (!on) { box.innerHTML = ''; return; }
+    marksPeek(u, estate);
+    var S = senaraiItems(u, estate), its = S.items, m = S.m;
+    var fix = its.filter(function (x) { return x.c; }).sort(function (a, b) { return (a.c === 'bad' ? 0 : 1) - (b.c === 'bad' ? 0 : 1); }), ok = its.filter(function (x) { return !x.c; });
+    var who = function (r) { var p = POS[r] || [r, r]; return EA.t(p[0], p[1]); };
+    var h = '<p class="sn-key"><span><span class="sn-dot sn-r"></span>' + EA.t('Merah: menghalang kerja atau gaji salah', 'Red: blocks keying or makes pay wrong') + '</span><span><span class="sn-dot sn-a"></span>' + EA.t('Kuning: baiki minggu ini', 'Amber: fix this week') + '</span></p>';
+    if (fix.length) h += '<h3 class="sn-h">' + EA.t('Perlu dibaiki', 'To fix') + ' <small>' + fix.length + '</small></h3>' + fix.map(function (x, i) {
+      return '<div class="sn-fix sn-' + x.c + '" data-sn="' + x.k + '" role="button" tabindex="0"><div class="sn-top"><b>' + esc(EA.t(x.bm, x.en)) + '</b><span>' + esc(x.count || '') + '</span></div>' +
+        '<div class="sn-prob">' + esc(x.prob[0]) + (x.age ? ' · ' + esc(x.age) : '') + '</div>' +
+        '<div class="sn-act"><span class="sn-who">→ ' + esc(who(x.who)) + '</span><span class="sn-go">' + esc(x.btn || EA.t('Buka', 'Open')) + ' ›</span></div></div>';
+    }).join('');
+    h += '<h3 class="sn-h">' + (fix.length ? EA.t('Lengkap', 'Complete') : EA.t('Senarai ladang', 'Estate lists')) + '</h3><div class="card sn-oklist">' + ok.map(function (x) {
+      return '<button type="button" class="sn-ok" data-sn="' + x.k + '"><span><b>' + esc(EA.t(x.bm, x.en)) + '</b><small>' + esc(x.count || '') + '</small></span><i>✓</i></button>';
+    }).join('') + '</div>';
+    if (m && m.at) h += '<p class="hint sn-at">' + EA.t('Tanda dari pejabat ', 'Marks from the office ') + esc(String(m.at).slice(11, 16)) + (EA.today() !== String(m.at).slice(0, 10) ? ' ' + esc(EA.ui.dShort(String(m.at).slice(0, 10))) : '') + '</p>';
+    else if (/^(Owner|HQ|Clerk|Manager)$/.test(u.role)) h += '<p class="hint sn-at">' + EA.t('Tanda belum dimuat dari pejabat (perlu isyarat).', 'Marks not loaded from the office yet (needs signal).') + '</p>';
+    h += '<button type="button" class="btn btn-ghost sn-report" id="sn-report">REPORT A PROBLEM<small>Laporkan masalah</small></button>';
+    // Pentadbiran: folded; a red count shows on the fold.
+    var keeper = EA.userKeeper && EA.userKeeper(u), owner = u.role === 'Owner' && !(EA.practice && EA.practice());
+    // the fold's red count: problems and phones, fetched now and then for the Owner (and phones for the keeper)
+    if ((owner || keeper) && EA.sendLink() && navigator.onLine) [['problems', 'adminProblems'], ['phones', 'adminPhones']].forEach(function (x) {
+      if (x[0] === 'problems' && !owner) return;
+      var k = 'ea.admin.' + x[0] + '.' + u.code, c = EA.local.get(k, null);
+      if (mkAsking[k] || (c && Date.now() - (c.loadedAt || 0) < 30 * 60000)) return;
+      mkAsking[k] = true;
+      EA.askFull(x[1], {}).then(function (j) { mkAsking[k] = false; if (j && j.ok) { j.loadedAt = Date.now(); EA.local.set(k, j); if (!location.hash && pane() === 'lists') renderSenarai(u, estate); } });
+    });
+    var rows = [];
+    if (owner || (keeper && !(EA.practice && EA.practice()))) {
+      var pc = 0, pr = EA.local.get('ea.admin.problems.' + u.code, null), ph = EA.local.get('ea.admin.phones.' + u.code, null), now = Date.now();
+      var phBad = ph && ph.phones ? ph.phones.filter(function (p) { var s1 = p.seen; if (!s1 || s1.other) return false; var age = now - new Date(String(s1.at).replace(' ', 'T') + ':00+08:00').getTime(); return age > 4 * 864e5 || (s1.v && Number(s1.v) < EA.VERSION); }).length : 0;
+      pc = (owner && pr ? (pr.fresh || 0) : 0) + phBad;
+      rows.push(['users', EA.t('Pengguna & PIN', 'Users & PIN'), keeper && !owner ? EA.t('Sebagai penjaga pengguna', 'As User keeper') : EA.t('Log masuk, PIN, peranti', 'Logins, PINs, devices'), '', '#users']);
+      rows.push(['phones', EA.t('Telefon', 'Phones'), EA.t('Kali terakhir dilihat, versi', 'Last seen, version'), phBad ? phBad + ' ⚠' : '', '#admin/phones']);
+      if (owner) {
+        rows.push(['switches', EA.t('Suis', 'Switches'), EA.t('Live · Latihan · Tutup, ikut ladang', 'Live · Latihan · Off, by estate'), '', '#admin/switches']);
+        rows.push(['problems', EA.t('Masalah', 'Problems'), EA.t('Laporan & ralat telefon', 'Reports & phone errors'), pr && pr.fresh ? pr.fresh + EA.t(' baru', ' new') : '', '#admin/problems']);
+        rows.push(['log', EA.t('Rekod perubahan', 'Change log'), EA.t('Siapa ubah apa, bila', 'Who changed what, when'), '', '#admin/log']);
+      }
+      rows.push(['share', EA.t('Kongsi app', 'Share the app'), EA.t('QR untuk diimbas bersemuka', 'QR to scan face to face'), '', '']);
+      var open = EA.local.get('ea.snAdm', false);
+      h += '<div class="card sn-adm"><button type="button" class="sn-fold" id="sn-fold" aria-expanded="' + !!open + '"><b>' + EA.t('Pentadbiran', 'Admin') + '</b>' + (pc ? '<span class="sn-cnt">' + pc + ' ⚠</span>' : '') + '<i>' + (open ? '−' : '+') + '</i></button>' +
+        (open ? rows.map(function (r) { return '<button type="button" class="sn-row" data-adm2="' + r[0] + '" data-go="' + r[4] + '"><span><b>' + esc(r[1]) + '</b><small>' + esc(r[2]) + '</small></span>' + (r[3] ? '<em>' + esc(r[3]) + '</em>' : '<i>›</i>') + '</button>'; }).join('') : '') + '</div>';
+    } else if (isHQ(u)) h += '<button type="button" class="btn btn-ghost" id="sn-share">SHARE THE APP<small>Kongsi app</small></button>';
+    box.innerHTML = h;
+    var byK = {}; its.forEach(function (x) { byK[x.k] = x; });
+    box.querySelectorAll('[data-sn]').forEach(function (b) { b.onclick = function () { byK[b.dataset.sn].go(); }; });
+    var f = $('sn-fold'); if (f) f.onclick = function () { EA.local.set('ea.snAdm', !EA.local.get('ea.snAdm', false)); renderSenarai(u, estate); };
+    box.querySelectorAll('[data-adm2]').forEach(function (b) { b.onclick = function () { if (b.dataset.adm2 === 'share') shareApp(); else location.hash = b.dataset.go.slice(1); }; });
+    var sh = $('sn-share'); if (sh) sh.onclick = shareApp;
+    $('sn-report').onclick = function () { EA.reportProblem(u, estate); };
   }
   function tilesHtml(rooms, u, estate) {
     return rooms.map(function (r) {
@@ -536,10 +711,13 @@
           '<button type="button" class="btn" data-rec="">OPEN DAY BY DAY<small>BUKA HARI DEMI HARI</small></button></div>' +
           '<div class="card"><h2><span class="bm">Bulanan</span><span class="en">Monthly</span></h2><p class="hint">' + EA.t('Laporan bulan (2 muka A4, ditandatangani Kerani, Staf, Pengurus). Cetak di komputer pejabat.', 'The month report (2 A4 pages, signed by Clerk, Staff, Manager). Print on the office computer.') + '</p>' +
           '<button type="button" class="btn" data-rec="">MONTH REPORT<small>LAPORAN BULAN</small></button></div>' : '') +
+        (isHQ(u) && senaraiOn(u, estate) ? '<div class="card"><h2><span class="bm">Ringkasan ladang</span><span class="en">Estate summary</span></h2><p class="hint">' + EA.t('Semua ladang: chit, kerja, tandan, MT, ABW, lori tanpa tiket, amaran. Dipindah dari Senarai.', 'All estates: chit, work, bunches, MT, ABW, lorries without a ticket, alerts. Moved here from Lists.') + '</p>' +
+          '<button type="button" class="btn" id="lp-sum">OPEN ESTATE SUMMARY<small>BUKA RINGKASAN LADANG</small></button></div>' : '') +
         '<div class="card"><h2><span class="bm">Akan datang</span><span class="en">Coming</span></h2><ul class="lp-list">' +
           soon('Minit mesyuarat mingguan', 'Weekly meeting minutes', 'Mesyuarat Jumaat · minit sebelum Sabtu 11 pagi', 'Meeting Friday · minutes before Saturday 11 am') +
           soon('Laporan Kemajuan Bulanan', 'Monthly Progress Report', '19 muka, diisi dari rekod', '19 pages, filled from the records') +
           soon('Pek gaji', 'Pay pack', 'Bila bilik Gaji dibuka', 'When the Pay room opens') + '</ul></div>';
+      if ($('lp-sum')) $('lp-sum').onclick = function () { location.hash = 'admin'; };
       $('pane-laporan').querySelectorAll('[data-rec]').forEach(function (b) {
         b.onclick = function () { if (EA.fh && EA.fh.recView) EA.fh.recView(''); if (EA.fh && EA.fh.history && EA.fh.history.reset) EA.fh.history.reset(); location.hash = 'field-harvest/history'; };
       });

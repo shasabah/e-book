@@ -112,7 +112,7 @@ check('not your estate is refused', post({ key: ck.pin, action: 'workers', phone
 
 const { chromium } = require('playwright');
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 380, height: 800 } });
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 380, height: 800 } }); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   let role = 'Staff';
   const wdata = { ok: true, estate: 'SSGT', at: today + ' 08:00', people: [{ id: 'W-SSGT-007', name: 'Pekerja Contoh 7', gang: 'Rawatan', state: 'absconded', pending: true, onMuster: true, day: ago(3) }, { id: 'W-SSGT-008', name: 'Pekerja Contoh 8', gang: 'Rawatan', state: '', onMuster: true }],

@@ -108,8 +108,17 @@ EA.roomViews = EA.roomViews || {};
   function draw() {
     if (!el) return;
     if (form) return drawForm();
-    var h = top(EA.t('Pekerja masuk & keluar', 'Worker changes'));
+    // 1.128 Senarai (Brief_Senarai_Susun_Semula): one Workers tile — the full list with search, and the changes in a
+    // second tab. Behind "Ciri baru · senarai"; without it the screen is as before.
+    var tabs = !!(EA.baru && EA.baru('senarai', ctx.estate));
+    var h = top(tabs ? EA.t('Pekerja', 'Workers') : EA.t('Pekerja masuk & keluar', 'Worker changes'));
     var d = data;
+    if (tabs && d) {
+      var tab = tabNow(d);
+      h += '<div class="us-pills wk-tabs"><button type="button" data-wtab="list" aria-pressed="' + (tab === 'list') + '">' + EA.t('Senarai', 'List') + ' · ' + roster(d).length + '</button>' +
+        '<button type="button" data-wtab="changes" aria-pressed="' + (tab === 'changes') + '">' + EA.t('Perubahan', 'Changes') + (waitingN(d) ? ' <b class="wk-cnt">' + waitingN(d) + '</b>' : '') + '</button></div>';
+      if (tab === 'list') { el.innerHTML = '<div class="us wk">' + h + listHtml(d) + '</div>'; wireListTab(); return; }
+    }
     if (loading && !d) h += '<div class="card"><p class="hint">' + EA.t('Memuat dari pejabat…', 'Loading from the office…') + '</p></div>';
     else if (failed && !d) h += '<div class="card"><p class="msg">' + esc(errText(failed)) + '</p><div class="actions"><button class="btn btn-main" type="button" id="wk-retry">TRY AGAIN<small>Cuba lagi</small></button></div></div>';
     if (d) {
@@ -169,6 +178,7 @@ EA.roomViews = EA.roomViews || {};
     }
     el.innerHTML = '<div class="us wk">' + h + '</div>';
     el.querySelector('#wk-back').onclick = function () { location.hash = ''; };
+    el.querySelectorAll('[data-wtab]').forEach(function (b) { b.onclick = function () { location.hash = 'workers/' + b.dataset.wtab; }; });
     var r = el.querySelector('#wk-retry'); if (r) r.onclick = load;
     el.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { form = { kind: b.dataset.go, sex: 'M', day: EA.today() }; draw(); window.scrollTo(0, 0); }; });
     el.querySelectorAll('[data-flag]').forEach(function (b) { b.onclick = function () {
@@ -179,6 +189,52 @@ EA.roomViews = EA.roomViews || {};
     el.querySelectorAll('[data-fixok]').forEach(function (b) { b.onclick = function () { fixAnswer(b.dataset.fixok, true, '', b); }; });
     el.querySelectorAll('[data-fixno]').forEach(function (b) { b.onclick = function () { fixRejectSheet(b.dataset.fixno); }; });
     el.querySelectorAll('[data-back]').forEach(function (b) { b.onclick = function () { backSheet(b.dataset.back); }; });
+  }
+  // ---------- 1.128 the full list (Senarai tab) ----------
+  var q = '', gang = '', focus = false;
+  function roster(d) { return (d.people || []).filter(function (p) { return p.onMuster; }); }
+  function waitingN(d) { var r = ctx.user.role; return r === 'Manager' ? (d.pending || []).length : r === 'Clerk' ? (d.flags || []).length : r === 'HQ' ? (d.hq || []).length + (d.fixes || []).length : (d.pending || []).length + (d.hq || []).length + (d.fixes || []).length; }
+  function tabNow(d) { var sc = ctx.screen; return sc === 'list' || sc === 'changes' ? sc : waitingN(d) ? 'changes' : 'list'; }
+  function notSeen() { var m = EA.senaraiMarks ? EA.senaraiMarks(ctx.user, ctx.estate) : null, o = {}; ((m && m.workers && m.workers.notSeen) || []).forEach(function (x) { o[x.id] = x; }); return o; }
+  function rows(d) {
+    var ns = notSeen(), qq = q.toLowerCase();
+    return roster(d).filter(function (p) {
+      if (focus && !ns[p.id]) return false;
+      if (gang && p.gang !== gang) return false;
+      return !qq || String(p.name).toLowerCase().indexOf(qq) >= 0 || String(p.id).toLowerCase().indexOf(qq) >= 0;
+    }).sort(function (a, b) { return (ns[b.id] ? ns[b.id].days : -1) - (ns[a.id] ? ns[a.id].days : -1) || String(a.name).localeCompare(String(b.name)); });
+  }
+  function rowsHtml(d) {
+    var ns = notSeen(), can = d.can || {}, rs = rows(d);
+    if (!rs.length) return '<p class="hint">' + EA.t('Tiada nama dijumpai.', 'No one found.') + '</p>';
+    return rs.map(function (p) {
+      var x = ns[p.id], tag = p.pending ? '<span class="wk-tag w">' + esc(EA.t(stateLabel(p)[0], stateLabel(p)[1])) + '</span>' : '';
+      var sub = esc(p.id) + (p.gang ? ' · ' + esc(p.gang) : '') + ' · ' + (x ? '<b class="wk-red">' + EA.t('tidak bekerja ', 'not at work ') + x.days + EA.t(' hari', ' days') + '</b>' : p.last ? EA.t('terakhir bekerja ', 'last at work ') + esc(day(p.last)) : EA.t('belum bekerja', 'not at work yet'));
+      return '<div class="hrow wk-row' + (x ? ' bad' : '') + '"><div><b>' + esc(p.name) + '</b> ' + tag + '<span class="s">' + sub + '</span></div>' +
+        (x && can.key && !p.pending ? '<span class="wk-acts"><button class="btn btn-ghost" type="button" data-wgo="resigned" data-ww="' + esc(p.id) + '">RESIGNED<small>Berhenti</small></button>' +
+          '<button class="btn btn-ghost wk-red-t" type="button" data-wgo="absconded" data-ww="' + esc(p.id) + '">ABSCONDED<small>Lari</small></button></span>' : '') + '</div>';
+    }).join('');
+  }
+  function listHtml(d) {
+    if (EA.local.get('ea.wkFocus', '') === 'notseen') { focus = true; EA.local.set('ea.wkFocus', ''); }
+    var gs = d.gangs || [], n = Object.keys(notSeen()).length;
+    return '<div class="card wk-list"><input id="wk-q" class="text-input" type="search" placeholder="' + EA.t('Cari nama atau kod…', 'Search a name or code…') + '" value="' + esc(q) + '" autocomplete="off">' +
+      '<div class="us-pills wk-gangs"><button type="button" data-wg="" aria-pressed="' + (!gang) + '">' + EA.t('Semua', 'All') + '</button>' + gs.map(function (g) { return '<button type="button" data-wg="' + esc(g) + '" aria-pressed="' + (gang === g) + '">' + esc(g) + '</button>'; }).join('') + '</div>' +
+      (n ? '<button type="button" class="btn btn-ghost wk-focus" id="wk-focus">' + (focus ? EA.t('TUNJUK SEMUA', 'SHOW EVERYONE') + '<small>' + EA.t('Kini: ' + n + ' tidak bekerja 7 hari', 'Now: ' + n + ' not at work 7 days') + '</small>' : EA.t('SEMAK ' + n + ' YANG TIDAK BEKERJA', 'CHECK THE ' + n + ' NOT AT WORK') + '<small>' + EA.t('7 hari atau lebih', '7 days or more') + '</small>') + '</button>' : '') +
+      '<div id="wk-rows">' + rowsHtml(d) + '</div></div>' +
+      '<p class="hint">' + EA.t('Pekerja baru, berhenti atau lari: tab Perubahan. Tiada IC, bank atau gaji di sini.', 'New, resigned or absconded: the Changes tab. No IC, bank or pay here.') + '</p>';
+  }
+  function wireRows() {
+    el.querySelectorAll('[data-wgo]').forEach(function (b) { b.onclick = function () { form = { kind: b.dataset.wgo, worker: b.dataset.ww, day: EA.today() }; location.hash = 'workers/changes'; }; });
+  }
+  function wireListTab() {
+    el.querySelector('#wk-back').onclick = function () { location.hash = ''; };
+    el.querySelectorAll('[data-wtab]').forEach(function (b) { b.onclick = function () { location.hash = 'workers/' + b.dataset.wtab; }; });
+    var qi = el.querySelector('#wk-q');
+    qi.oninput = function () { q = qi.value; el.querySelector('#wk-rows').innerHTML = rowsHtml(data); wireRows(); };
+    el.querySelectorAll('[data-wg]').forEach(function (b) { b.onclick = function () { gang = b.dataset.wg; draw(); }; });
+    var fb = el.querySelector('#wk-focus'); if (fb) fb.onclick = function () { focus = !focus; draw(); };
+    wireRows();
   }
   function sx(v) { return v === 'F' ? EA.t('P', 'F') : v === 'M' ? EA.t('L', 'M') : v; }
   function tDays(detail) {
@@ -355,10 +411,10 @@ EA.roomViews = EA.roomViews || {};
     render: function (container, c) {
       var first = el !== container || !ctx || ctx.user.code !== c.user.code || ctx.estate !== c.estate;
       el = container; ctx = c;
-      if (first) { data = null; form = null; }
+      if (first) { data = null; form = null; q = ''; gang = ''; focus = false; }
       if (form) { draw(); return; }
       if (!loading) load(); else draw();
     }
   };
-  window.addEventListener('hashchange', function () { if (location.hash.replace('#', '').split('/')[0] !== 'workers') form = null; });
+  window.addEventListener('hashchange', function () { if (location.hash.replace('#', '').split('/')[0] !== 'workers') { form = null; focus = false; } });
 })();

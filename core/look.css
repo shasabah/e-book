@@ -1400,3 +1400,64 @@ table.jk.lf-tab { min-width: 0; }
 table.jk.lf-tab td.jk-who { min-width: 0; }
 table.jk.lf-tab .jk-in { min-width: 0; max-width: 7em; }
 table.jk.lf-tab th, table.jk.lf-tab td { padding-left: 4px; padding-right: 4px; }
+
+/* ---------- 1.128 Senarai, the new Lists page (Brief_Senarai_Susun_Semula, signed 13 Dec 2026) ---------- */
+.sn-key { font-size: .8rem; color: var(--muted); margin: 2px 0 10px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.sn-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.sn-dot.sn-r { background: var(--bad); } .sn-dot.sn-a { background: var(--wait); }
+.sn-h { font-size: 1rem; margin: 14px 0 8px; } .sn-h small { color: var(--muted); font-weight: 600; }
+.sn-fix { background: var(--surface); border-radius: var(--card-r); box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 10px; border-left: 7px solid var(--bad); cursor: pointer; }
+.sn-fix.sn-warn { border-left-color: var(--wait); }
+.sn-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.sn-top b { font-size: 1.05rem; } .sn-top span { font-size: .8rem; color: var(--muted); text-align: right; }
+.sn-prob { font-weight: 700; margin-top: 4px; color: var(--bad); }
+.sn-fix.sn-warn .sn-prob { color: var(--wait-ink); }
+.sn-act { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px; }
+.sn-who { background: var(--paper); border-radius: 999px; padding: 4px 11px; font-size: .8rem; font-weight: 700; }
+.sn-go { background: var(--ok); color: #fff; border-radius: 10px; padding: 8px 14px; font-weight: 800; font-size: .9rem; }
+.sn-oklist { padding: 4px 14px; }
+.sn-ok { display: flex; width: 100%; justify-content: space-between; align-items: center; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 0; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.sn-ok:last-child { border-bottom: 0; }
+.sn-ok b { display: block; } .sn-ok small { color: var(--muted); font-size: .8rem; }
+.sn-ok i { font-style: normal; background: var(--ok-soft); color: var(--ok); border-radius: 8px; padding: 2px 8px; font-weight: 800; }
+.sn-at { margin: 2px 0 10px; }
+.sn-report { width: 100%; margin: 6px 0 12px; }
+.sn-adm { padding: 4px 14px; }
+.sn-fold { display: flex; width: 100%; align-items: center; gap: 8px; background: none; border: 0; padding: 12px 0; font: inherit; color: var(--ink); cursor: pointer; }
+.sn-fold b { flex: 1; text-align: left; font-size: 1rem; } .sn-fold i { font-style: normal; color: var(--muted); font-size: 1.3rem; }
+.sn-cnt { background: var(--bad-soft); color: var(--bad); border-radius: 8px; padding: 2px 8px; font-weight: 800; font-size: .8rem; }
+.sn-row { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 8px; background: none; border: 0; border-top: 1px solid var(--line); padding: 11px 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.sn-row b { display: block; font-weight: 600; } .sn-row small { color: var(--muted); font-size: .78rem; }
+.sn-row em { font-style: normal; background: var(--bad-soft); color: var(--bad); border-radius: 8px; padding: 2px 8px; font-weight: 800; font-size: .78rem; white-space: nowrap; }
+.sn-row i { font-style: normal; color: var(--muted); }
+.ref-list li.sn-badrow, .sn-badrow b, .sn-badrow small { color: var(--bad); }
+.sn-miss { border-left: 6px solid var(--wait); margin: 8px 0; }
+.pb-auto { background: var(--paper); border-radius: 12px; padding: 8px 12px; font-size: .85rem; margin: 8px 0; }
+.pb-st { font-style: normal; display: inline-block; border-radius: 8px; padding: 2px 7px; font-size: .7rem; font-weight: 800; white-space: nowrap; margin-left: 4px; }
+.pb-st.ok { background: var(--ok-soft); color: var(--ok); } .pb-st.warn { background: var(--wait-soft); color: var(--wait-ink); } .pb-st.bad { background: var(--bad-soft); color: var(--bad); }
+.pb-mine li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.pb-mine small { display: block; color: var(--muted); font-size: .75rem; }
+.adm-pb.rep { border-left: 4px solid var(--hq); padding-left: 8px; }
+.pb-acts { display: flex !important; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.pb-acts .btn { min-height: 0; padding: 6px 10px; font-size: .8rem; }
+.wk-tabs { margin: 4px 0 10px; } .wk-cnt { background: var(--bad); color: #fff; border-radius: 999px; padding: 0 7px; font-size: .75rem; margin-left: 4px; }
+.wk-list .text-input { width: 100%; margin-bottom: 8px; }
+.wk-gangs { margin-bottom: 8px; flex-wrap: wrap; }
+.wk-focus { width: 100%; margin-bottom: 8px; }
+.wk-row.bad b { color: var(--bad); } .wk-red { color: var(--bad); }
+.wk-acts { display: flex; gap: 6px; flex-wrap: wrap; } .wk-acts .btn { min-height: 0; padding: 6px 10px; font-size: .78rem; }
+.sw-wrap { overflow-x: auto; }
+.sw-tab { border-collapse: collapse; width: 100%; font-size: .85rem; }
+.sw-tab th { text-align: left; padding: 6px 4px; font-weight: 600; vertical-align: middle; }
+.sw-tab thead th { text-align: center; font-size: .75rem; color: var(--muted); }
+.sw-tab th small { display: block; font-size: .68rem; color: var(--muted); font-weight: 500; }
+.sw-tab td { padding: 4px; text-align: center; border-top: 1px solid var(--line); }
+.sw-cell { border: 2px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 9px; padding: 6px 4px; min-width: 62px; font: inherit; font-size: .72rem; font-weight: 800; cursor: pointer; }
+.sw-cell.on { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.sw-cell.prac { background: var(--wait-soft); border-color: var(--wait); color: var(--wait-ink); }
+.sw-cell[disabled] { opacity: .45; cursor: default; }
+.sw-all .btn { min-height: 0; padding: 6px 10px; font-size: .78rem; width: 100%; }
+.tag-keeper { font-size: .7rem; font-weight: 800; background: var(--hq-soft); color: var(--hq); border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; }
+.us-unl { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.lg-user, .lg-switch, .lg-worker, .lg-mill { font-style: normal; font-size: .7rem; font-weight: 800; border-radius: 6px; padding: 1px 6px; background: var(--paper); }
+.lg-switch { background: var(--hq-soft); color: var(--hq); } .lg-worker { background: var(--ok-soft); color: var(--ok); } .lg-mill { background: var(--wait-soft); color: var(--wait-ink); }

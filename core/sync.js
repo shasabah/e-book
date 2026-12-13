@@ -68,7 +68,7 @@ window.EA = window.EA || {};
   EA.switches = function () { return get('ea.switches', { testModeOff: false, live: {} }) || { testModeOff: false, live: {} }; };
   EA.setSwitches = function (sw) {
     if (!sw || typeof sw !== 'object') return;
-    set('ea.switches', { testModeOff: !!sw.testModeOff, live: sw.live || {}, rupaBaru: Array.isArray(sw.rupaBaru) ? sw.rupaBaru : [], rupaEstates: Array.isArray(sw.rupaEstates) ? sw.rupaEstates : [], keraniDn: Array.isArray(sw.keraniDn) ? sw.keraniDn : [], keraniKerja: Array.isArray(sw.keraniKerja) ? sw.keraniKerja : [], jentera: Array.isArray(sw.jentera) ? sw.jentera : [], at: Date.now() });
+    set('ea.switches', { testModeOff: !!sw.testModeOff, live: sw.live || {}, rupaBaru: Array.isArray(sw.rupaBaru) ? sw.rupaBaru : [], rupaEstates: Array.isArray(sw.rupaEstates) ? sw.rupaEstates : [], keraniDn: Array.isArray(sw.keraniDn) ? sw.keraniDn : [], keraniKerja: Array.isArray(sw.keraniKerja) ? sw.keraniKerja : [], jentera: Array.isArray(sw.jentera) ? sw.jentera : [], at: Date.now() , userKeeper: Array.isArray(sw.userKeeper) ? sw.userKeeper : [] });
     if (sw.cleanFrom && !practiceNow() && get('ea.cleanDone', '') !== sw.cleanFrom) EA.cleanBefore(sw.cleanFrom);
   };
 
@@ -144,8 +144,15 @@ window.EA = window.EA || {};
     // 1.121 (Brief_Dua_Kerja_Sehari 1.0, YC Lee 5 Dec 2026 7:49 am "Sign dua kerja"): one man, two jobs on the chit
     { key: 'duakerja', bm: 'Dua kerja sehari', en: 'Two jobs a day',
     nbm: 'Di chit, tekan nama orang yang sudah ada kerja: PINDAH atau TAMBAH KERJA KEDUA. Dikira sekali; dua kerja harian ½ + ½.',
-    nen: 'On the chit, tap a man already on a job: MOVE or ADD AS 2ND JOB. Counted once; two day jobs ½ + ½.' }];
+    nen: 'On the chit, tap a man already on a job: MOVE or ADD AS 2ND JOB. Counted once; two day jobs ½ + ½.' },
+    // 1.128 (Brief_Senarai_Susun_Semula, signed by YC Lee 13 Dec 2026 11:26 am): the new Lists page
+    { key: 'senarai', bm: 'Senarai baru', en: 'New Lists page',
+    nbm: 'Senarai yang perlu dibaiki dahulu, siapa bertindak dan berapa lama; senarai pekerja penuh dengan carian; Jentera; Laporkan masalah; Pentadbiran dilipat.',
+    nen: 'Lists needing work first, who acts and how long; the full worker list with search; Machines; Report a problem; Admin folded.' }];
+  // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
+  EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {
+    if (window['EA_TEST_NOBARU_' + key]) return false;   // 1.128: a test of the old screens keeps them (as estates have them before Live)
     var e = est || get('ea.estate', ''), l = (EA.switches().live || {})['baru:' + key] || [];
     if (e && l.indexOf(e) >= 0) return true;
     if (EA.testMode()) return !!window['EA_TEST_BARU_' + key];   // the test copy: only tests that ask for it

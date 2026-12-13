@@ -34,7 +34,7 @@ const LINK = 'https://script.google.com/macros/s/TEST-LINK/exec';
   const office = body => { const o = JSON.parse(body); if (o.action === 'login' && !o.phone && !o.__app) { const u = ctx.findUser(o.key); if (u && u.phones) o.phone = String(u.phones).split(',')[0]; body = JSON.stringify(o); } return ctx.doPost({ postData: { contents: body } }); };
 
   // ---- phone ----
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   const opened = [];
   await p.route(LINK, route => route.fulfill({ status: 200, contentType: 'application/json', body: office(route.request().postData()) }));

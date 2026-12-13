@@ -67,7 +67,7 @@ check('switched off: no login on any of that person\'s codes', post({ key: OWN, 
 // ---- on the phone ----
 const { chromium } = require('playwright');
 (async () => {
-  const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 360, height: 740 } });
+  const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 360, height: 740 } }); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.exposeFunction('office', body => ctx.doPost({ postData: { contents: body } }));
   await p.route('https://script.google.com/**', async r => r.fulfill({ status: 200, contentType: 'application/json', body: await p.evaluate(b => window.office(b), r.request().postData()) }));

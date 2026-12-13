@@ -98,7 +98,7 @@ check('nothing is deleted: each step is a new line', M.rows.length === 1 + 8, St
 
 const { chromium } = require('playwright');
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 380, height: 800 } });
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 380, height: 800 } }); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   let role = 'Clerk', pos = ''; const sent = [];
   const base = { ok: true, estate: 'SSGT', mills: [{ name: 'Boustead (BOU)', kind: 'mill' }, { name: 'Kilang Contoh', kind: 'mill', location: 'Beluran' }],

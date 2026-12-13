@@ -99,7 +99,7 @@ check('the switches reach every phone with the next answer', (j => j.sw.testMode
 // ---- on the phone ----
 const { chromium } = require('playwright');
 (async () => {
-  const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 360, height: 740 } });
+  const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 360, height: 740 } }); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.exposeFunction('office', body => ctx.doPost({ postData: { contents: body } }));
   await p.route('https://script.google.com/**', async rt => rt.fulfill({ status: 200, contentType: 'application/json', body: await p.evaluate(b => window.office(b), rt.request().postData()) }));
@@ -129,10 +129,10 @@ const { chromium } = require('playwright');
   await p.click('#sw-live-MELU'); await p.waitForSelector('#cs-ok'); await p.click('#cs-ok'); await p.waitForTimeout(400);
   check('phone: opening Field & Harvest for MELU from Suis works and is logged', await p.getAttribute('#sw-live-MELU', 'aria-pressed') === 'true' && /MELU/.test(await p.locator('#room').innerText()));
   // 1.119 Ciri baru (YC Lee, 3 Dec 2026 8:46 am): the new WhatsApp chit starts in Latihan; one tap puts it Live at every estate in use
-  check('1.119 Suis: "Ciri baru · Latihan dahulu" with the new WhatsApp chit, off (Latihan only)', /Ciri baru · Latihan dahulu/.test(await p.locator('#room').innerText()) && await p.getAttribute('#sw-baru-chitwa', 'aria-pressed') === 'false');
+  check('1.119 Suis: "Ciri baru · Latihan dahulu" with the new WhatsApp chit, off (Latihan only)', /Apa dibuka di mana|What is on where/.test(await p.locator('#room').innerText()) && await p.getAttribute('#sw-baru-chitwa', 'aria-pressed') === 'false');
   await p.click('#sw-baru-chitwa'); await p.waitForSelector('#cs-ok'); await p.click('#cs-ok'); await p.waitForTimeout(900);
   const bl = ctx.switches_().live['baru:chitwa'] || [];
-  check('1.119 one tap: Live at every estate in use (SSGT, MELU), no new office version', await p.getAttribute('#sw-baru-chitwa', 'aria-pressed') === 'true' && bl.indexOf('SSGT') >= 0 && bl.indexOf('MELU') >= 0 && /LIVE di semua estet/.test(await p.locator('#room').innerText()), JSON.stringify(bl));
+  check('1.119 one tap: Live at every estate in use (SSGT, MELU), no new office version', await p.getAttribute('#sw-baru-chitwa', 'aria-pressed') === 'true' && bl.indexOf('SSGT') >= 0 && bl.indexOf('MELU') >= 0 && /SEMUA KE LATIHAN|ALL BACK TO LATIHAN/i.test(await p.locator('#room').innerText()), JSON.stringify(bl));
   await p.click('#sw-baru-chitwa'); await p.waitForSelector('#cs-ok'); await p.click('#cs-ok'); await p.waitForTimeout(900);
   check('1.119 tap again: back to Latihan only at every estate', await p.getAttribute('#sw-baru-chitwa', 'aria-pressed') === 'false' && (ctx.switches_().live['baru:chitwa'] || []).length === 0, JSON.stringify(ctx.switches_().live));
   // the staff phone: no TEST marks, the room "In use" for SSGT

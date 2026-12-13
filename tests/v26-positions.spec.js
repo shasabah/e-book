@@ -77,7 +77,7 @@ check('only the Owner may transfer or rename', post({ key: f.pin, action: 'userM
 // ---- on the phone ----
 const { chromium } = require('playwright');
 (async () => {
-  const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 360, height: 740 } });
+  const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 360, height: 740 } }); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.exposeFunction('office', body => ctx.doPost({ postData: { contents: body } }));
   await p.route('https://script.google.com/**', async rt => rt.fulfill({ status: 200, contentType: 'application/json', body: await p.evaluate(b => window.office(b), rt.request().postData()) }));

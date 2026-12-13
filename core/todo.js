@@ -45,6 +45,15 @@ window.EA = window.EA || {};
         });
       } catch (e) {}
     }
+    // 1.128 Senarai (Brief_Senarai_Susun_Semula §3): next year's public holidays not loaded by December go to the Owner.
+    if (u.role === 'Owner' && EA.lists && EA.lists.holidays) {
+      var yr = Number(EA.today().slice(0, 4)), hasY = function (y) { return EA.lists.holidays.some(function (d) { return d.slice(0, 4) === String(y); }); };
+      if (!hasY(yr)) out.push({ id: 'HOL:' + yr, p: 1, ic: 'CU', bm: 'Cuti umum ' + yr + ' belum dimuat naik', en: yr + ' public holidays not loaded', sub: EA.t('Kerja hari cuti dan gaji perlukannya', 'Holiday work and pay need it'), go: '' });
+      else if (EA.today().slice(5, 7) === '12' && !hasY(yr + 1)) {
+        var left = Math.round((new Date((yr + 1) + '-01-01T00:00:00') - new Date(EA.today() + 'T00:00:00')) / 864e5);
+        out.push({ id: 'HOL:' + (yr + 1), p: 2, ic: 'CU', bm: 'Cuti umum ' + (yr + 1) + ' belum dimuat naik · ' + left + ' hari lagi', en: (yr + 1) + ' public holidays not loaded · ' + left + ' days left', sub: EA.t('Perlu sebelum 1 Jan', 'Needed before 1 Jan'), go: '' });
+      }
+    }
     var n = EA.waitingMine ? EA.waitingMine() : 0, old = EA.oldestWaiting ? EA.oldestWaiting() : 0;
     if (n && old && Date.now() - old > 30 * 60000) out.push({ id: 'Q', p: 3, ic: '↑', bm: n + ' rekod belum dihantar ke pejabat', en: n + ' records not sent to the office', sub: EA.t('Cari isyarat, tekan di sini untuk HANTAR', 'Find signal, tap here to SEND'), go: 'send' });
     return out;

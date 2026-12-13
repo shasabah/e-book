@@ -6,7 +6,7 @@ window.EA = window.EA || {};
 EA.roomViews = EA.roomViews || {};
 (function () {
   var el = null, ctx = null, busy = {}, err = {}, month = false;
-  var PARTS = { summary: 'adminSummary', phones: 'adminPhones', problems: 'adminProblems', switches: 'adminSwitches' };
+  var PARTS = { summary: 'adminSummary', phones: 'adminPhones', problems: 'adminProblems', switches: 'adminSwitches', log: 'adminLog' };
   var ICON = {
     summary: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     phones: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
@@ -31,7 +31,9 @@ EA.roomViews = EA.roomViews || {};
   function t(bm, en) { return EA.t(bm, en); }
   function errText(e) { var m = ERR[e] || ['Pejabat menolak: ' + e, 'Office refused: ' + e]; return t(m[0], m[1]); }
   function owner() { return ctx && ctx.user.role === 'Owner'; }
-  function part() { var s = ctx.screen || 'summary'; return owner() && PARTS[s] ? s : 'summary'; }
+  // 1.128: the User keeper (an HQ login the Owner names) also opens Telefon.
+  function keeper() { return !!(ctx && EA.userKeeper && EA.userKeeper(ctx.user)); }
+  function part() { var s = ctx.screen || 'summary'; return owner() && PARTS[s] ? s : keeper() && s === 'phones' ? s : 'summary'; }
   function cacheKey(p) { return 'ea.admin.' + p + '.' + ctx.user.code; }
   function cached(p) { return EA.local.get(cacheKey(p), null); }
   function hhmm(s) { return String(s || '').slice(11, 16); }
@@ -64,7 +66,7 @@ EA.roomViews = EA.roomViews || {};
       }).join('') + '</nav>';
   }
   function top(p) {
-    var names = { summary: t('Ringkasan', 'Summary'), phones: t('Telefon', 'Phones'), problems: t('Masalah', 'Problems'), switches: t('Suis percubaan', 'Trial switches') };
+    var names = { summary: t('Ringkasan', 'Summary'), phones: t('Telefon', 'Phones'), problems: t('Masalah', 'Problems'), switches: t('Suis', 'Switches'), log: t('Rekod perubahan', 'Change log') };
     var c = cached(p), line = names[p] + (busy[p] ? ' · ' + t('memuat…', 'loading…') : c && c.at ? ' · ' + t('dimuat ', 'loaded ') + hhmm(c.at) : '');
     return '<div class="room-top"><button type="button" class="back-btn" id="ad-back">‹ BACK<small>‹ BALIK</small></button>' +
       '<div class="grow"><h1>' + t('Pentadbir', 'Admin') + '</h1><span class="brand-sub">' + esc(line) + '</span></div>' +
@@ -121,7 +123,7 @@ EA.roomViews = EA.roomViews || {};
       var s = p.seen, cls = 'r2', txt = t('belum pernah masuk', 'never logged in');
       if (s && !s.other) {
         var age = now - new Date(String(s.at).replace(' ', 'T') + ':00+08:00').getTime();
-        cls = age > 86400000 ? 'r2' : age > 6 * 3600000 ? 'a2' : 'g2';
+        cls = age > 4 * 86400000 ? 'r2' : age > 86400000 ? 'a2' : 'g2';   // 1.128: red after 4 days (Brief_Senarai_Susun_Semula), amber after 1 day
         txt = when(s.at) + ' · ' + (s.w === '' ? '–' : s.w);
       } else if (s && s.other) { cls = 'a2'; txt = t('dipakai ', 'used by ') + s.other; }
       var old = s && s.v && Number(s.v) < EA.VERSION;
@@ -148,8 +150,8 @@ EA.roomViews = EA.roomViews || {};
           '<i class="tag-practice">' + (s ? esc(when(s.at)) + ' · ' + esc(s.phone) : t('belum guna', 'not used yet')) + '</i></div>';
       });
     }
-    h += '</div><p class="hint">' + t('Masa = kali terakhir sampai ke pejabat · nombor = rekod menunggu di telefon itu. Merah: tiada lebih 1 hari, atau belum pernah masuk. Versi lama: minta tekan LOAD IT. Tekan satu peranti untuk beri nama.',
-      'Time = last reached the office · number = records waiting on that phone. Red: nothing for over a day, or never logged in. Old version: ask them to tap LOAD IT. Tap a device to name it.') + '</p>';
+    h += '</div><p class="hint">' + t('Masa = kali terakhir sampai ke pejabat · nombor = rekod menunggu di telefon itu. Merah: tiada 4 hari, atau belum pernah masuk; kuning: lebih 1 hari. Versi lama: minta tekan LOAD IT. Tekan satu peranti untuk beri nama.',
+      'Time = last reached the office · number = records waiting on that phone. Red: nothing for 4 days, or never logged in; amber: over a day. Old version: ask them to tap LOAD IT. Tap a device to name it.') + '</p>';
     return h;
   }
   function nameDevice(p) {
@@ -158,8 +160,18 @@ EA.roomViews = EA.roomViews || {};
     EA.ui.openSheet('<h2 id="sheet-title">' + esc(x.phone) + ' · ' + esc(x.name) + '</h2>' +
       '<div class="field"><label for="dn-label">' + t('Nama peranti', 'Device name') + '</label><input id="dn-label" class="text-input" maxlength="40" value="' + esc(x.label || '') + '" placeholder="' + t('cth Telefon syarikat Sugut', 'e.g. Sugut company phone') + '"></div>' +
       '<p class="msg" id="dn-err" hidden></p><div class="actions"><button class="btn btn-ghost btn-back" type="button" id="dn-back">‹ BACK<small>‹ BALIK</small></button>' +
-      '<button class="btn btn-main" type="button" id="dn-save">SAVE<small>Simpan</small></button></div>', function (s) {
+      '<button class="btn btn-main" type="button" id="dn-save">SAVE<small>Simpan</small></button></div>' +
+      (x.role === 'Owner' || (x.role === 'HQ' && !owner()) ? '' : '<div class="actions"><button class="btn btn-ghost us-bad" type="button" id="dn-unlink">UNLINK THIS PHONE<small>Buang peranti ini</small></button></div>' +
+        '<p class="hint">' + t('Telefon hilang atau diganti: kod ini tidak boleh masuk lagi. Peranti lain orang ini terus berfungsi. Dicatat dalam log.', 'Lost or replaced phone: this code can no longer log in. The person\'s other devices keep working. Logged.') + '</p>'), function (s) {
         s.querySelector('#dn-back').onclick = EA.ui.closeSheet;
+        var ul = s.querySelector('#dn-unlink');
+        if (ul) ul.onclick = async function () {
+          if (!ul.dataset.sure) { ul.dataset.sure = '1'; ul.innerHTML = 'YES, UNLINK ' + esc(x.phone) + '<small>Ya, buang ' + esc(x.phone) + '</small>'; return; }
+          ul.disabled = true;
+          var j = await EA.askFull('userUnlink', { code: x.code, device: x.phone, reason: 'Telefon' });
+          if (!j || !j.ok) { ul.disabled = false; var m = s.querySelector('#dn-err'); m.textContent = errText((j && j.error) || 'busy'); m.hidden = false; return; }
+          EA.ui.closeSheet(); EA.ui.toast(t('Peranti dibuang', 'Phone unlinked')); load('phones');
+        };
         s.querySelector('#dn-save').onclick = async function () {
           this.disabled = true;
           var j = await load('phones', 'adminPhoneName', { device: x.phone, label: s.querySelector('#dn-label').value });
@@ -179,13 +191,17 @@ EA.roomViews = EA.roomViews || {};
       '<button type="button" data-all="1" aria-pressed="' + showAll + '">' + t('Semua', 'All') + '</button></div><div class="card">';
     if (!list.length) h += '<p class="hint">' + t('Tiada masalah baru.', 'No new problems.') + '</p>';
     list.forEach(function (x) {
-      var head = x.kind === 'refused' ? t('Ditolak pejabat: ', 'Refused by the office: ') + esc(x.message) : t('Ralat di telefon: ', 'Error on a phone: ') + esc(x.where);
-      h += '<div class="adm-pb' + (x.seen ? ' seen' : '') + '"><b>' + head + '</b>' + (x.kind === 'refused' ? esc(x.where) : esc(x.message)) +
-        '<span>' + esc(x.who) + ' · ' + esc(x.phone) + ' · ' + esc(when(x.at)) + (x.version ? ' · v' + esc(x.version) : '') + (x.seen ? ' · ' + t('sudah tengok', 'seen') : '') + '</span></div>';
+      // 1.128: a person's own report first; each problem moves Baru → Dilihat → Dibaiki (versi), and the sender sees it.
+      var head = x.kind === 'report' ? t('Laporan: ', 'Report: ') + esc(x.message) : x.kind === 'refused' ? t('Ditolak pejabat: ', 'Refused by the office: ') + esc(x.message) : t('Ralat di telefon: ', 'Error on a phone: ') + esc(x.where);
+      var st = x.state === 'fixed' ? '<i class="pb-st ok">' + t('DIBAIKI', 'FIXED') + (x.fixedIn ? ' ' + esc(x.fixedIn) : '') + '</i>' : x.state === 'seen' || x.seen ? '<i class="pb-st warn">' + t('DILIHAT', 'SEEN') + '</i>' : '<i class="pb-st bad">' + t('BARU', 'NEW') + '</i>';
+      h += '<div class="adm-pb' + (x.seen ? ' seen' : '') + (x.kind === 'report' ? ' rep' : '') + '"><b>' + head + ' ' + st + '</b>' + (x.kind === 'refused' || x.kind === 'report' ? esc(x.where) : esc(x.message)) +
+        '<span>' + esc(x.who) + ' · ' + esc(x.phone) + ' · ' + esc(when(x.at)) + (x.version ? ' · v' + esc(x.version) : '') + '</span>' +
+        (x.state !== 'fixed' ? '<span class="pb-acts">' + (!x.seen ? '<button type="button" class="btn btn-ghost" data-pbs="' + esc(x.id) + '">SEEN<small>Dilihat</small></button>' : '') +
+          '<button type="button" class="btn btn-ghost" data-pbf="' + esc(x.id) + '">FIXED IN…<small>Dibaiki dalam…</small></button></span>' : '') + '</div>';
     });
     h += '</div>';
     if (d.fresh) h += '<div class="actions"><button class="btn btn-main" type="button" id="pb-seen">ALL SEEN<small>Sudah tengok semua</small></button></div>';
-    h += '<p class="hint">' + t('Yang sudah tengok kekal dalam Semua. Tiada yang dipadam.', 'Seen ones stay under All. Nothing is deleted.') + '</p>';
+    h += '<p class="hint">' + t('Laporan dari orang dahulu. Yang menghantar nampak langkahnya. Tiada yang dipadam.', 'People\'s reports first. The sender sees each step. Nothing is deleted.') + '</p>';
     return h;
   }
 
@@ -200,55 +216,29 @@ EA.roomViews = EA.roomViews || {};
       '<div class="adm-chk">' + (ppl.length ? ppl.map(function (p) { return '<div><i class="' + (p.loggedIn ? 'yes">✓' : 'no">✗') + '</i> ' + esc(p.name) + ' · ' + (p.loggedIn ? t('sudah masuk', 'has logged in') : t('belum pernah masuk', 'never logged in')) + '</div>'; }).join('') :
         '<div><i class="no">✗</i> ' + t('Belum ada Staf, Kerani atau Pengurus sebenar.', 'No real Staff, Clerk or Manager yet.') + '</div>') + '</div></div>';
     h += '<div class="card"><div class="adm-sw"><div><b>2 · ' + t('Mod ujian OFF', 'Test mode OFF') + '</b><span>' + (modeOff ? t('Sudah OFF · tidak boleh dibuka semula di sini', 'Already OFF · cannot be turned on again here') : t('Tiada lagi tanda UJIAN dan PIN contoh', 'No more TEST marks or sample PINs')) + '</span></div>' + toggle('sw-mode', modeOff, !modeOff && pinsOff) + '</div>';
-    ctx.user.estates.forEach(function (e) {
-      var on = live.indexOf(e) >= 0;
-      h += '<div class="adm-sw"><div><b>3 · ' + t('Buka Kerja Ladang: ', 'Open Field & Harvest: ') + e + '</b><span>' + t('Bilik jadi "Digunakan" untuk ', 'The room becomes "In use" for ') + e + '</span></div>' + toggle('sw-live-' + e, on, on || modeOff) + '</div>';
-    });
-    h += '<p class="hint">' + t('Ikut turutan 1 → 2 → 3. Suis yang kelabu menunggu langkah sebelumnya. Setiap suis = satu baris dalam log.', 'Follow the order 1 → 2 → 3. A grey switch waits for the step before. Each switch is one line in the log.') + '</p></div>';
-    // v1.111 (Brief_Meliau_Mula §1, Yu Chen 27 Nov "sign 1"): the new look for everyone at one estate, no choice on the phone.
-    var rupaE = d.rupaEstates || [];
-    h += '<div class="card"><h2>' + t('Rupa Baru untuk semua', 'New look for everyone') + '</h2>';
-    ctx.user.estates.filter(function (e) { return e !== 'SDK'; }).forEach(function (e) {
-      var on = rupaE.indexOf(e) >= 0;
-      h += '<div class="adm-sw"><div><b>' + t('Rupa Baru: ', 'New look: ') + e + '</b><span>' + (on ? t('Semua di ' + e + ' guna rupa baru · tiada pilihan di telefon', 'Everyone at ' + e + ' uses the new look · no choice on the phone')
-        : t('Rupa lama · yang ditanda boleh cuba sendiri', 'Old look · ticked people may try it')) + '</span></div>' + toggle('sw-rupa-' + e, on, true) + '</div>';
-    });
-    h += '<p class="hint">' + t('Rekod sama dalam kedua-dua rupa. Tutup suis = semua kembali ke rupa lama serta-merta, tanpa versi baru.', 'Same records in both looks. Switch off = everyone back on the old look at once, no new version.') + '</p></div>';
-    // v1.112 (Brief_Kerani_DN_Meliau, signed 28 Nov 2026): the Kerani keys Ramp & lorry and the DN at this estate.
-    var keraniE = d.keraniDn || [];
-    h += '<div class="card"><h2>' + t('Kerani isi DN', 'Clerk keys the DN') + '</h2>';
-    ctx.user.estates.filter(function (e) { return e !== 'SDK'; }).forEach(function (e) {
-      var on = keraniE.indexOf(e) >= 0;
-      h += '<div class="adm-sw"><div><b>' + t('Kerani isi DN: ', 'Clerk keys the DN: ') + e + '</b><span>' + (on ? t('Kerani isi Ramp & lori dan DN · Staf masih boleh · Staf tutup hari', 'The clerk keys Ramp & lorry and the DN · the staff still can · the staff closes the day')
-        : t('Staf isi Ramp & lori dan DN · Kerani isi tiket', 'The staff keys Ramp & lorry and the DN · the clerk keys the ticket')) + '</span></div>' + toggle('sw-kdn-' + e, on, true) + '</div>';
-    });
-    h += '<p class="hint">' + t('Rekod sama. Tutup suis = Kerani kembali ke tiket sahaja, tanpa versi baru.', 'Same records. Switch off = the clerk is back to tickets only, no new version.') + '</p></div>';
-    // 1.123 (Brief_Kerani_Isi_Kerja_Meliau, signed 8 Dec 2026): the Kerani keys the day's work (Jadual Kerja) at this estate.
-    var kkE = d.keraniKerja || [];
-    h += '<div class="card"><h2>' + t('Kerani isi Kerja', 'Clerk keys the work') + '</h2>';
-    ctx.user.estates.filter(function (e) { return e !== 'SDK'; }).forEach(function (e) {
-      var on = kkE.indexOf(e) >= 0;
-      h += '<div class="adm-sw"><div><b>' + t('Kerani isi Kerja: ', 'Clerk keys the work: ') + e + '</b><span>' + (on ? t('Kerani isi Jadual Kerja esok pagi dari kertas · Staf semak & tutup hari', 'The clerk keys the work table next morning from the paper · the staff checks and closes')
-        : t('Staf isi Kerja (kerja demi kerja)' + (e === 'MELU' ? ' · Latihan: Kerani boleh cuba' : ''), 'The staff keys the work job by job' + (e === 'MELU' ? ' · Latihan: the clerk can try it' : ''))) + '</span></div>' + toggle('sw-kk-' + e, on, true) + '</div>';
-    });
-    h += '<p class="hint">' + t('Rekod sama. Tutup suis = Staf isi Kerja seperti biasa, tanpa versi baru.', 'Same records. Switch off = the staff keys the work as before, no new version.') + '</p></div>';
-    // v1.113 (Handoff_Jentera_Peringkat_1 §1): the Jentera lines on the chit and in Kerja, by estate, new look only.
-    var jenE = d.jentera || [];
-    h += '<div class="card"><h2>' + t('Jentera', 'Machines') + '</h2>';
-    ctx.user.estates.filter(function (e) { return e !== 'SDK'; }).forEach(function (e) {
-      var on = jenE.indexOf(e) >= 0;
-      h += '<div class="adm-sw"><div><b>' + t('Jentera: ', 'Machines: ') + e + '</b><span>' + (on ? t('Setiap jentera satu baris dalam chit dan Kerja (rupa baru)', 'Each machine one line on the chit and in Kerja (new look)')
-        : t('Latihan sahaja (dan login Pemilik)', 'Latihan only (and the Owner\'s login)')) + '</span></div>' + toggle('sw-jen-' + e, on, true) + '</div>';
-    });
-    h += '<p class="hint">' + t('Rupa baru sahaja. Tutup suis = baris Jentera hilang, ITF, OP dan ETF dikunci seperti dulu, tanpa versi baru.', 'New look only. Switch off = the Jentera lines go, ITF, OP and ETF are keyed as before, no new version.') + '</p></div>';
-    // 1.119 Ciri baru (YC Lee, 3 Dec 2026 8:46 am): each new piece starts in Latihan; one tap puts it Live at every estate.
-    var liveE = ((d.live || {})['field-harvest'] || []);
-    h += '<div class="card"><h2>' + t('Ciri baru · Latihan dahulu', 'New pieces · Latihan first') + '</h2>';
-    (EA.BARU || []).forEach(function (f) {
-      var on = liveE.length > 0 && liveE.every(function (e) { return ((d.live || {})['baru:' + f.key] || []).indexOf(e) >= 0; });
-      h += '<div class="adm-sw"><div><b>' + esc(t(f.bm, f.en)) + '</b><span>' + (on ? t('LIVE di semua estet: ', 'LIVE at every estate: ') + esc(liveE.join(', ')) : t('Latihan sahaja (dan login Pemilik)', 'Latihan only (and the Owner\'s login)')) + '</span><span>' + esc(t(f.nbm, f.nen)) + '</span></div>' + toggle('sw-baru-' + f.key, on, true) + '</div>';
-    });
-    h += '<p class="hint">' + t('Buka = semua estet guna mulai sekarang. Tutup = kembali ke Latihan sahaja. Tiada versi baru, tiada rekod hilang.', 'On = every estate uses it from now. Off = back to Latihan only. No new version, no record lost.') + '</p></div>';
+    h += '<p class="hint">' + t('Ikut turutan 1 → 2. Suis yang kelabu menunggu langkah sebelumnya. Setiap suis = satu baris dalam log.', 'Follow the order 1 → 2. A grey switch waits for the step before. Each switch is one line in the log.') + '</p></div>';
+    // 1.128 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): one table instead of many toggles — what is on where, feature
+    // down, estate across. Tap a cell; it always asks "Ya?" and writes a line in the log. No SDK column (HQ keys no field work).
+    var ests = ctx.user.estates.filter(function (e) { return e !== 'SDK'; });
+    var rows = [['live', t('Kerja Ladang', 'Field & Harvest'), live, modeOff], ['rupa', t('Rupa Baru', 'New look'), d.rupaEstates || [], true],
+      ['kdn', t('Kerani isi DN', 'Clerk keys the DN'), d.keraniDn || [], true], ['kk', t('Kerani isi Kerja', 'Clerk keys the work'), d.keraniKerja || [], true],
+      ['jen', t('Jentera', 'Machines'), d.jentera || [], true]];
+    (EA.BARU || []).forEach(function (f) { rows.push(['baru-' + f.key, t(f.bm, f.en), (d.live || {})['baru:' + f.key] || [], true, f]); });
+    h += '<div class="card"><h2>' + t('Apa dibuka di mana', 'What is on where') + '</h2><div class="sw-wrap"><table class="sw-tab"><thead><tr><th></th>' + ests.map(function (e) { return '<th>' + esc(e) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r) {
+        var isBaru = r[0].indexOf('baru-') === 0;
+        return '<tr><th scope="row">' + esc(r[1]) + (isBaru ? '<small>' + t('Ciri baru', 'New piece') + '</small>' : '') + '</th>' + ests.map(function (e) {
+          var on = r[2].indexOf(e) >= 0, lbl = on ? (isBaru ? 'LIVE' : t('BUKA', 'ON')) : (isBaru ? t('LATIHAN', 'LATIHAN') : t('TUTUP', 'OFF'));
+          var id = { live: 'sw-live-', rupa: 'sw-rupa-', kdn: 'sw-kdn-', kk: 'sw-kk-', jen: 'sw-jen-' }[r[0]];
+          return '<td><button type="button" class="sw-cell' + (on ? ' on' : isBaru ? ' prac' : '') + '" id="' + (id ? id + e : 'sw-' + r[0] + '-' + e) + '" data-swc="' + r[0] + '" data-est="' + e + '" aria-pressed="' + on + '"' + (r[3] ? '' : ' disabled') + '>' + lbl + '</button></td>';
+        }).join('') + '</tr>' + (isBaru && live.length ? (function () {
+          // "All": every estate where Kerja Ladang is in use, in one request (all or none).
+          var allOn = live.every(function (e) { return r[2].indexOf(e) >= 0; });
+          return '<tr class="sw-all"><th></th><td colspan="' + ests.length + '"><button type="button" class="btn btn-ghost" id="sw-baru-' + r[4].key + '" aria-pressed="' + allOn + '">' +
+            (allOn ? 'ALL BACK TO LATIHAN<small>Semua ke Latihan · ' + esc(live.join(', ')) + '</small>' : 'LIVE AT EVERY ESTATE IN USE<small>Live di ' + esc(live.join(', ')) + '</small>') + '</button></td></tr>';
+        })() : '');
+      }).join('') + '</tbody></table></div>' +
+      '<p class="hint">' + t('Rekod sama. Tutup = kembali seperti dulu serta-merta, tanpa versi baru. Ciri baru: Latihan dahulu, Live bila Pemilik setuju. "Semua" berlaku di semua ladang atau tiada langsung.', 'Same records. Off = back as before at once, no new version. New pieces: Latihan first, Live on the Owner\'s OK. "All" happens at every estate or at none.') + '</p></div>';
     h += '<div class="card"><h2>' + t('Log suis', 'Switch log') + '</h2>' + ((d.log || []).length ? d.log.map(function (l) { return '<div class="us-logline"><b>' + esc(l.at) + ' · ' + esc(l.by) + '</b><br>' + esc(l.detail) + '</div>'; }).join('') : '<p class="hint">' + t('Belum ada.', 'Nothing yet.') + '</p>') + '</div>';
     return h;
   }
@@ -260,15 +250,61 @@ EA.roomViews = EA.roomViews || {};
       '<button class="btn btn-main" type="button" id="cs-ok">YES<small>Ya</small></button></div>', function (s) {
         s.querySelector('#cs-back').onclick = EA.ui.closeSheet;
         s.querySelector('#cs-ok').onclick = async function () {
-          this.disabled = true; var j = null;
-          for (var i = 0; i < estates.length; i++) {
-            j = await load('switches', 'adminSwitch', { which: 'live', on: on, estate: estates[i], room: 'baru:' + f.key });
-            if (!j || !j.ok) break;
-          }
+          this.disabled = true;
+          // 1.128: every estate in one request, all or none (the office checks them all before changing any).
+          var j = await load('switches', 'adminSwitch', { which: 'live', on: on, estates: estates, estate: estates[0], room: 'baru:' + f.key });
           if (!j || !j.ok) { this.disabled = false; var m = s.querySelector('#cs-err'); m.textContent = errText((j && j.error) || 'busy'); m.hidden = false; return; }
           EA.ask('switches'); EA.ui.closeSheet(); EA.ui.toast(t('Suis disimpan', 'Switch saved'));
         };
       });
+  }
+  // 1.128: one cell of the table for a new piece: Live (or back to Latihan) at one estate.
+  function cellSwitch(kind, est) {
+    if (kind.indexOf('baru-') !== 0) return;
+    var key = kind.slice(5), f = (EA.BARU || []).find(function (x) { return x.key === key; }); if (!f) return;
+    var d = cached('switches') || {}, on = (((d.live || {})['baru:' + key]) || []).indexOf(est) < 0;
+    EA.ui.openSheet('<h2 id="sheet-title">' + esc(on ? t('Live di ' + est + ': ' + f.bm + '?', 'Live at ' + est + ': ' + f.en + '?') : t('Kembali ke Latihan di ' + est + ': ' + f.bm + '?', 'Back to Latihan at ' + est + ': ' + f.en + '?')) + '</h2><p>' +
+      esc(on ? t('Semua di ' + est + ' guna ini mulai sekarang, dalam 30 minit.', 'Everyone at ' + est + ' uses it from now, within 30 minutes.') : t('Di ' + est + ': hanya Latihan dan login Pemilik.', 'At ' + est + ': only Latihan and the Owner\'s login.')) + '</p><p class="msg" id="cs-err" hidden></p>' +
+      '<div class="actions"><button class="btn btn-ghost btn-back" type="button" id="cs-back">‹ BACK<small>‹ BALIK</small></button><button class="btn btn-main" type="button" id="cs-ok">YES<small>Ya</small></button></div>', function (sh) {
+        sh.querySelector('#cs-back').onclick = EA.ui.closeSheet;
+        sh.querySelector('#cs-ok').onclick = async function () {
+          this.disabled = true;
+          var j = await load('switches', 'adminSwitch', { which: 'live', on: on, estate: est, room: 'baru:' + key });
+          if (!j || !j.ok) { this.disabled = false; var m = sh.querySelector('#cs-err'); m.textContent = errText((j && j.error) || 'busy'); m.hidden = false; return; }
+          EA.ask('switches'); EA.ui.closeSheet(); EA.ui.toast(t('Suis disimpan', 'Switch saved'));
+        };
+      });
+  }
+  // 1.128: a problem fixed, and in which release (the sender sees it).
+  function fixedSheet(id) {
+    EA.ui.openSheet('<h2 id="sheet-title">' + t('Dibaiki dalam versi?', 'Fixed in which version?') + '</h2>' +
+      '<div class="field"><input id="pf-ver" class="text-input" inputmode="decimal" maxlength="10" value="' + esc(EA.RELEASE) + '"></div><p class="msg" id="pf-err" hidden></p>' +
+      '<div class="actions"><button class="btn btn-ghost btn-back" type="button" id="pf-back">‹ BACK<small>‹ BALIK</small></button><button class="btn btn-main" type="button" id="pf-ok">SAVE<small>Simpan</small></button></div>', function (sh) {
+        sh.querySelector('#pf-back').onclick = EA.ui.closeSheet;
+        sh.querySelector('#pf-ok').onclick = async function () {
+          var v = sh.querySelector('#pf-ver').value.trim();
+          if (!/^\d+(\.\d+){1,2}$/.test(v)) { var m = sh.querySelector('#pf-err'); m.textContent = t('Tulis versi, cth 1.128', 'Write the version, e.g. 1.128'); m.hidden = false; return; }
+          this.disabled = true;
+          var j = await load('problems', 'adminProblemState', { state: 'fixed', fixedIn: v, ids: [id] });
+          if (!j || !j.ok) { this.disabled = false; var m2 = sh.querySelector('#pf-err'); m2.textContent = errText((j && j.error) || 'busy'); m2.hidden = false; return; }
+          EA.ui.closeSheet(); EA.ui.toast(t('Disimpan', 'Saved'));
+        };
+      });
+  }
+  // ---------- 1.128 Rekod perubahan · Change log (read only) ----------
+  var logWhat = '', logPage = 0;
+  function logHtml() {
+    var d = cached('log');
+    var pills = [['', t('Semua', 'All')], ['user', t('Pengguna', 'Users')], ['switch', t('Suis', 'Switches')], ['worker', t('Pekerja', 'Workers')], ['mill', t('Kilang', 'Mills')]];
+    var h = '<div class="us-pills adm-pills">' + pills.map(function (x) { return '<button type="button" data-lw="' + x[0] + '" aria-pressed="' + (logWhat === x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>';
+    if (!d) return h + (busy.log ? '<div class="card"><p class="hint">' + t('Memuat dari pejabat…', 'Loading from the office…') + '</p></div>' : '');
+    var W = { user: t('Pengguna', 'User'), switch: t('Suis', 'Switch'), worker: t('Pekerja', 'Worker'), mill: t('Kilang', 'Mill') };
+    h += '<div class="card">' + ((d.lines || []).length ? d.lines.map(function (l) {
+      return '<div class="us-logline"><b>' + esc(when(l.at)) + ' · ' + esc(l.by) + '</b> <i class="lg-' + esc(l.what) + '">' + esc(W[l.what] || l.what) + '</i><br>' + esc(l.act) + (l.who && l.who !== '-' ? ' · ' + esc(l.who) : '') + (l.detail ? ' · ' + esc(l.detail) : '') + '</div>';
+    }).join('') : '<p class="hint">' + t('Belum ada.', 'Nothing yet.') + '</p>') + '</div>';
+    if ((d.page + 1) * 100 < d.total) h += '<div class="actions"><button class="btn btn-ghost" type="button" id="log-more">OLDER ›<small>Lebih lama</small></button></div>';
+    h += '<p class="hint">' + t('Lihat sahaja. Setiap perubahan kepada pengguna, suis, pekerja dan kilang, terbaru dahulu. ', 'View only. Every change to users, switches, workers and mills, newest first. ') + (d.total ? d.total + t(' baris', ' lines') : '') + '</p>';
+    return h;
   }
   function confirmSwitch(which, on, estate, title, body) {
     EA.ui.openSheet('<h2 id="sheet-title">' + esc(title) + '</h2><p>' + esc(body) + '</p><p class="msg" id="cs-err" hidden></p>' +
@@ -288,15 +324,20 @@ EA.roomViews = EA.roomViews || {};
   function draw() {
     if (!el || location.hash.replace('#', '').split('/')[0] !== 'admin') return;
     var p = part();
-    var body = p === 'phones' ? phonesHtml() : p === 'problems' ? problemsHtml() : p === 'switches' ? switchesHtml() : summaryHtml();
+    var body = p === 'phones' ? phonesHtml() : p === 'problems' ? problemsHtml() : p === 'switches' ? switchesHtml() : p === 'log' ? logHtml() : summaryHtml();
     el.innerHTML = '<div class="us adm">' + top(p) + note(p) + body + bar(p) + '</div>';
     el.querySelector('#ad-back').onclick = function () { location.hash = ''; };
-    el.querySelector('#ad-reload').onclick = function () { load(p); };
+    el.querySelector('#ad-reload').onclick = function () { if (p === 'log') load('log', 'adminLog', { what: logWhat, page: 0 }); else load(p); };
     el.querySelectorAll('[data-month]').forEach(function (b) { b.onclick = function () { month = b.dataset.month === '1'; draw(); }; });
     el.querySelectorAll('[data-all]').forEach(function (b) { b.onclick = function () { showAll = b.dataset.all === '1'; draw(); }; });
     el.querySelectorAll('[data-phone]').forEach(function (b) { b.onclick = function () { nameDevice(b.dataset.phone); }; });
     var ps = el.querySelector('#pb-seen');
-    if (ps) ps.onclick = function () { var d = cached('problems') || {}; load('problems', 'adminSeen', { ids: (d.problems || []).filter(function (x) { return !x.seen; }).map(function (x) { return x.id; }) }); };
+    if (ps) ps.onclick = function () { var d = cached('problems') || {}; load('problems', 'adminProblemState', { state: 'seen', ids: (d.problems || []).filter(function (x) { return !x.seen; }).map(function (x) { return x.id; }) }); };
+    el.querySelectorAll('[data-pbs]').forEach(function (b) { b.onclick = function () { load('problems', 'adminProblemState', { state: 'seen', ids: [b.dataset.pbs] }); }; });
+    el.querySelectorAll('[data-pbf]').forEach(function (b) { b.onclick = function () { fixedSheet(b.dataset.pbf); }; });
+    el.querySelectorAll('[data-lw]').forEach(function (b) { b.onclick = function () { logWhat = b.dataset.lw; logPage = 0; load('log', 'adminLog', { what: logWhat, page: 0 }); }; });
+    var lm = el.querySelector('#log-more'); if (lm) lm.onclick = function () { logPage++; load('log', 'adminLog', { what: logWhat, page: logPage }); };
+    el.querySelectorAll('[data-swc]').forEach(function (b) { b.onclick = function () { cellSwitch(b.dataset.swc, b.dataset.est); }; });
     var d = cached('switches') || {};
     var pins = el.querySelector('#sw-pins');
     if (pins) pins.onclick = function () { var off = !!d.testPinsOn;
@@ -349,7 +390,7 @@ EA.roomViews = EA.roomViews || {};
       var p = part();
       draw();
       var have = cached(p);
-      if (!busy[p] && (!have || Date.now() - (have.loadedAt || 0) > 60000)) load(p);
+      if (!busy[p] && (!have || Date.now() - (have.loadedAt || 0) > 60000)) { if (p === 'log') load('log', 'adminLog', { what: logWhat, page: logPage }); else load(p); }
       if (owner() && p !== 'problems' && !busy.problems && !cached('problems')) load('problems');
     }
   };

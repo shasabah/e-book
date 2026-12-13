@@ -9,7 +9,7 @@
 const check = (name, ok, detail) => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' — ' + detail : '')); if (!ok) process.exitCode = 1; };
 const { chromium } = require('playwright');
 (async () => {
-  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const p = await ctx.newPage();
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const p = await ctx.newPage(); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */
   const errs = [], calls = []; p.on('pageerror', e => errs.push(e.message));
   let online = true;
   await ctx.route('https://script.google.com/**', async rt => {
@@ -97,7 +97,7 @@ const { chromium } = require('playwright');
   check('outside Latihan a stored position does nothing', await p.evaluate(() => { sessionStorage.setItem('ea.latihanRole', 'Staff'); const r = EA.currentUser().role; sessionStorage.removeItem('ea.latihanRole'); return r === 'Owner'; }));
   await p.evaluate(() => { EA.setPractice(true); EA.setLatihanRole(''); location.reload(); }); await p.waitForSelector('#home:not([hidden])');
   // a new opening of the app (a new tab = new sessionStorage) starts real
-  const p2 = await ctx.newPage(); await p2.goto('http://localhost:8765/index.html'); await p2.waitForSelector('#home:not([hidden])');
+  const p2 = await ctx.newPage(); await p2.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */ await p2.goto('http://localhost:8765/index.html'); await p2.waitForSelector('#home:not([hidden])');
   check('closing and opening the app again starts real (Latihan is for one opening only)', await p2.evaluate(() => !EA.practice() && document.getElementById('practice-band').hidden));
   // log out ends Latihan
   await p.evaluate(() => { EA.logout(); }); 

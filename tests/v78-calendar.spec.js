@@ -9,7 +9,7 @@ check('the calendar file holds dates only: no RM, no names', !/RM|rate|wage|gaji
 check('the calendar is on the page and kept for no signal', /lists\/calendar\.js/.test(fs.readFileSync(path.join(root, 'index.html'), 'utf8')) && /lists\/calendar\.js/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')));
 const { chromium } = require('playwright');
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.route('https://script.google.com/**', rt => { const bd = JSON.parse(rt.request().postData() || '{}'); const sw = { testModeOff: true, live: { 'field-harvest': ['SSGT', 'PTAN'] }, cleanFrom: '' };
     rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bd.action === 'login' ? { ok: true, user: { code: 'STF-SSGT-01', name: 'Staf Contoh', role: 'Staff', estates: ['SSGT'] }, sw } : bd.action === 'todo' ? { ok: true, estate: 'SSGT', items: [] } : { ok: false, error: 'busy' }) }); });

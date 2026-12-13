@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch();
   async function session(est, name) {
     const cx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Kuching' });
-    const p = await cx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); const sent = [];
+    const p = await cx.newPage(); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */ const errs = []; p.on('pageerror', e => errs.push(e.message)); const sent = [];
     await p.route('https://script.google.com/**', async rt => {
       const bd = JSON.parse(rt.request().postData() || '{}'); const sw = { testModeOff: true, live: { 'field-harvest': ['SSGT', 'PTAN', 'MELU'] }, cleanFrom: '' };
       let o = { ok: true, sw };

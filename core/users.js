@@ -85,7 +85,7 @@ EA.roomViews = EA.roomViews || {};
   // ---------- drawing ----------
   function top(title, back) {
     return '<div class="room-top"><button type="button" class="back-btn" id="us-back">‹ BACK<small>‹ BALIK</small></button>' +
-      '<div class="grow"><h1>' + title + '</h1><span class="brand-sub">' + EA.t('Pemilik sahaja · perlu isyarat', 'Owner only · needs signal') + '</span></div></div>';
+      '<div class="grow"><h1>' + title + '</h1><span class="brand-sub">' + (iAmKeeper() ? EA.t('Penjaga pengguna · perlu isyarat', 'User keeper · needs signal') : EA.t('Pemilik sahaja · perlu isyarat', 'Owner only · needs signal')) + '</span></div></div>';
   }
   function draw() {
     if (!el) return;
@@ -120,7 +120,7 @@ EA.roomViews = EA.roomViews || {};
         '<button class="btn btn-main" type="button" id="us-first">MAKE MY OWNER PIN<small>Buat PIN Pemilik saya</small></button></div>';
     } else {
       h += '<button class="btn us-add" type="button" id="us-add">+ ADD USER<small>+ Tambah pengguna</small></button>';
-      h += '<button class="btn us-rupa" type="button" id="us-rupa">NEW LOOK · WHO MAY TRY ›<small>RUPA BARU · SIAPA BOLEH CUBA ›</small></button>';
+      // 1.128 (Brief_Senarai_Susun_Semula): "Rupa Baru · siapa boleh cuba" is gone; the new look is set per estate in Suis.
     }
     // Active real users, grouped: all estates first, then by first estate; then the switched-off ones.
     var groups = {}, order = [];
@@ -156,7 +156,7 @@ EA.roomViews = EA.roomViews || {};
       '<span class="s">' + esc(u.position ? posShort(u.position) : roleName(u.role)) + ' · ' + esc(allEst(u.estates) ? EA.t('semua ladang', 'all estates') : u.estates.join(', ')) +
       (u.move ? ' · ' + EA.t('pindah ke ', 'moving to ') + esc(u.move.estates.join(', ')) + ' ' + esc(shortDate(u.move.date)) : '') +
       (u.added ? ' · ' + EA.t('sejak ', 'since ') + esc(shortDate(u.added)) : '') + '</span>' + phonesHtml(u) + '</div>' +
-      (rupaOn(u) && on ? '<span class="tag-rupa">' + EA.t('RUPA BARU', 'NEW LOOK') + '</span>' : '') +
+      (isKeeper(u) && on ? '<span class="tag-keeper">' + EA.t('PENJAGA', 'KEEPER') + '</span>' : '') +
       (u.practice && on ? '<span class="tag-practice">' + EA.t('LATIHAN', 'PRACTICE') + '</span>' :
       '<span class="us-tag ' + (on ? 'on' : 'off') + '">' + (on ? EA.t('AKTIF', 'ACTIVE') : EA.t('DITUTUP', 'OFF')) + '</span>') + '</button>';
   }
@@ -193,6 +193,7 @@ EA.roomViews = EA.roomViews || {};
       return '<button type="button" data-pos="' + esc(q[0]) + '" aria-pressed="' + (f.position === q[0]) + '">' + esc(posShort(q[0])) + '</button>';
     }).join('') + '</div></div>';
     var roles = f.firstOwner ? ['Owner'] : (f.self ? ['Owner'] : f.practice ? ['Staff', 'Clerk', 'Manager'] : ROLES);
+    if (iAmKeeper()) roles = roles.filter(function (r) { return !topRole(r); });
     h += '<div class="field"><label>' + EA.t('Akses app · App access', 'App access · Akses app') + '</label><div class="us-pills" id="us-roles">' + roles.map(function (r) {
       return '<button type="button" data-role="' + r + '" aria-pressed="' + (f.role === r) + '">' + esc(roleName(r)) + '</button>';
     }).join('') + '</div>' + (f.firstOwner || f.self ? '' : '<p class="hint">' + EA.t('Diisi sendiri dari jawatan. Tukar hanya jika orang ini berbeza.', 'Filled in from the position. Change it only for an exception.') + '</p>') + '</div>';
@@ -304,6 +305,9 @@ EA.roomViews = EA.roomViews || {};
     var u = (data.users || []).find(function (x) { return x.code === code; });
     if (!u) return;
     var self = u.code === data.me, on = u.status === 'active';
+    if (iAmKeeper() && (topRole(u.role) || self)) { ui().openSheet('<h2 id="sheet-title">' + esc(u.name) + '</h2><p class="hint">' + esc(roleName(u.role)) + ' · ' + esc(u.code) + '</p><p>' +
+      EA.t('Hanya Pemilik boleh ubah login Pemilik, HQ dan penjaga sendiri.', 'Only the Owner can change Owner, HQ and the keeper\'s own login.') + '</p><div class="actions"><button class="btn btn-ghost btn-back" type="button" id="ps-close">‹ BACK<small>‹ BALIK</small></button></div>',
+      function (s) { s.querySelector('#ps-close').onclick = ui().closeSheet; }); return; }
     var h = '<h2 id="sheet-title">' + esc(u.name) + '</h2>' +
       '<p class="hint">' + (u.position ? esc(u.position) + ' · ' : '') + esc(roleName(u.role)) + ' · ' + esc(u.estates.join(', ')) + ' · ' + EA.t('kod ', 'code ') + esc(u.code) + (u.added ? ' · ' + EA.t('ditambah ', 'added ') + esc(shortDate(u.added)) : '') + '</p>' + phonesHtml(u);
     if (on) {
@@ -313,6 +317,10 @@ EA.roomViews = EA.roomViews || {};
           '<p class="hint">' + EA.t('Taip PIN 6 digit pilihan anda sendiri.', 'Type a 6-digit PIN of your own choice.') + '</p>' : '') +
         '<button class="btn btn-main" type="button" id="ps-dev">+ DEVICE<small>+ Peranti</small></button>' +
         '<p class="hint">' + EA.t('Satu kod telefon lagi untuk orang yang sama (laptop, telefon kedua). PIN tidak berubah.', 'One more phone code for the same person (a laptop, a second phone). The PIN stays the same.') + '</p>' +
+        ((u.phones || []).length ? '<div class="us-unl">' + u.phones.map(function (p) { return '<button class="btn btn-ghost us-bad" type="button" data-unl="' + esc(p) + '">− ' + esc(p) + '<small>' + EA.t('Buang peranti', 'Remove device') + '</small></button>'; }).join('') + '</div>' +
+          '<p class="hint">' + EA.t('Telefon hilang: buang kod itu sahaja. Peranti lain terus berfungsi.', 'Lost phone: remove that code only. The other devices keep working.') + '</p>' : '') +
+        (!iAmKeeper() && u.role === 'HQ' && !u.practice ? '<button class="btn ' + (isKeeper(u) ? 'btn-ghost' : 'btn-main') + '" type="button" id="ps-keeper">' + (isKeeper(u) ? 'NOT USER KEEPER<small>Bukan penjaga pengguna lagi</small>' : 'MAKE USER KEEPER<small>Jadikan penjaga pengguna</small>') + '</button>' +
+          '<p class="hint">' + EA.t('Penjaga boleh tambah pengguna, PIN baru, peranti, pindah, tutup akses — bukan Pemilik atau HQ, bukan Suis.', 'The keeper may add users, new PINs, devices, transfers, switch off — never Owner or HQ, never Switches.') + '</p>' : '') +
         '<button class="btn btn-ghost" type="button" id="ps-edit">CHANGE ESTATES / POSITION<small>Ubah ladang / jawatan</small></button>' +
         '<p class="hint">' + EA.t('Tambah atau buang ladang, naik pangkat.', 'Add or remove an area, a promotion.') + '</p>' +
         (self ? '' : '<button class="btn btn-main" type="button" id="ps-move">TRANSFER<small>Pindah</small></button>') +
@@ -337,6 +345,16 @@ EA.roomViews = EA.roomViews || {};
       var mp = s.querySelector('#ps-mine'); if (mp) mp.onclick = function () { myPinSheet(u); };
       var dv = s.querySelector('#ps-dev'); if (dv) dv.onclick = function () { deviceNameSheet(u); };
       var n = s.querySelector('#ps-on'); if (n) n.onclick = function () { simple('userOn', { code: u.code }, EA.t('Akses dibuka semula', 'Switched on again')); };
+      s.querySelectorAll('[data-unl]').forEach(function (b) { b.onclick = function () {
+        if (!b.dataset.sure) { b.dataset.sure = '1'; b.innerHTML = EA.t('YA, BUANG ', 'YES, REMOVE ') + esc(b.dataset.unl) + '<small>' + EA.t('Tidak boleh masuk lagi dengan kod ini', 'This code can no longer log in') + '</small>'; return; }
+        simple('userUnlink', { code: u.code, device: b.dataset.unl }, EA.t('Peranti dibuang', 'Device removed')); }; });
+      var kp = s.querySelector('#ps-keeper'); if (kp) kp.onclick = async function () {
+        kp.disabled = true;
+        var j = await EA.askFull('adminSwitch', { which: 'userKeeper', code: u.code, on: !isKeeper(u) });
+        ui().closeSheet();
+        if (!j || !j.ok) { ui().toast(errText((j && j.error) || 'busy'), 'bad'); return; }
+        await EA.ask('switches'); draw(); ui().toast(isKeeper(u) ? EA.t('Penjaga pengguna: ' + u.name, 'User keeper: ' + u.name) : EA.t('Bukan penjaga lagi', 'No longer keeper'));
+      };
     });
   }
   // ---------- v1.15: users log, transfer, name ----------
@@ -354,6 +372,11 @@ EA.roomViews = EA.roomViews || {};
     }).join('') : '<div class="hint">' + EA.t('Belum ada.', 'Nothing yet.') + '</div>');
   }
   // v1.92 Rupa Baru (Brief_Rupa_Baru, signed 24 Nov 2026): one tick list, grouped by place. The Owner is always ticked.
+  // 1.128 the User keeper (Penjaga pengguna): one HQ login the Owner names. She looks after Staff, Kerani, Pengurus and
+  // workers' logins, never an Owner or HQ login and never her own.
+  function isKeeper(u) { return ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; }
+  function iAmKeeper() { return ctx && ctx.user.role === 'HQ'; }
+  function topRole(r) { return r === 'Owner' || r === 'HQ'; }
   function rupaOn(u) { return !u.test && !u.practice && (u.role === 'Owner' || ((EA.switches().rupaBaru) || []).indexOf(u.code) >= 0); }
   function drawRupa() {
     var f = form, users = (data && data.users || []).filter(function (u) { return !u.test && !u.practice && u.status === 'active'; });

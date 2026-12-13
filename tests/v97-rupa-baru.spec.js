@@ -10,7 +10,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS ' : 'FAIL ') + nam
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch();
-  const p = await b.newPage({ viewport: { width: 390, height: 1000 } });
+  const p = await b.newPage({ viewport: { width: 390, height: 1000 } }); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:8765/index.html');
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P13')); });
@@ -114,38 +114,21 @@ const { chromium } = require('playwright');
   const vis = () => p.evaluate(() => [...document.querySelectorAll('section[data-job]')].filter(c => !c.hidden).map(c => c.dataset.job));
   check('back in the old look every job shows again, with the same keyed numbers', JSON.stringify(await vis()) === '["j1","j2"]' && await p.inputValue(`[data-job="j1"] input[data-f="bunches"][data-w="${s.hv[0]}"]`) === '120', JSON.stringify(await vis()));
 
-  // the Owner's tick list (Pengguna & PIN → RUPA BARU · SIAPA BOLEH CUBA)
+  // 1.128 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): the per-person tick list "RUPA BARU · SIAPA BOLEH CUBA" is gone
+  // from Pengguna & PIN; the new look is set per estate in Suis (and the old look retires on 4 Jan 2027).
   const p2 = await b.newPage({ viewport: { width: 390, height: 1000 } });
-  const sent = []; p2.on('pageerror', e => errs.push(e.message));
-  let ticked = [];
   await p2.route('https://script.google.com/**', async rt => {
-    const bd = JSON.parse(rt.request().postData() || '{}'); sent.push(bd);
-    const sw = { testModeOff: true, live: { 'field-harvest': ['SSGT'] }, cleanFrom: '', rupaBaru: ticked };
+    const bd = JSON.parse(rt.request().postData() || '{}'), sw = { testModeOff: true, live: { 'field-harvest': ['SSGT'] }, cleanFrom: '' };
     let o = { ok: false, error: 'busy' };
     if (bd.action === 'login') o = { ok: true, user: { code: 'OWN-ALL-01', name: 'Pemilik', role: 'Owner', estates: ['SSGT', 'PTAN'] }, sw };
-    else if (bd.action === 'users') o = { ok: true, me: 'OWN-ALL-01', users: [
-      { code: 'OWN-ALL-01', name: 'Pemilik', role: 'Owner', estates: ['SSGT', 'PTAN', 'MELU', 'KWNN', 'SDK'], status: 'active', phones: ['P01'] },
-      { code: 'HQ-SDK-01', name: 'Kerani HQ', role: 'HQ', estates: ['SSGT', 'PTAN', 'MELU', 'KWNN', 'SDK'], status: 'active', phones: ['P02'] },
-      { code: 'STF-SSGT-01', name: 'Staf Contoh', role: 'Staff', estates: ['SSGT'], status: 'active', phones: ['P13'] },
-      { code: 'L-STF-SSGT-01', name: 'Latihan Staf', role: 'Staff', estates: ['SSGT'], status: 'active', practice: true, phones: [] }] };
-    else if (bd.action === 'adminSwitch') { ticked = bd.codes.slice(); o = { ok: true, rupaBaru: ticked }; }
+    else if (bd.action === 'users') o = { ok: true, me: 'OWN-ALL-01', users: [{ code: 'OWN-ALL-01', name: 'Pemilik', role: 'Owner', estates: ['SSGT', 'PTAN'], status: 'active', phones: ['P01'] }] };
     rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
   });
   await p2.goto('http://localhost:8765/index.html');
-  await p2.evaluate(() => { localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P01')); localStorage.setItem('ea.sendLink', JSON.stringify('https://script.google.com/macros/s/X/exec')); EA.setLang('bm'); });
+  await p2.evaluate(() => { localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P01')); localStorage.setItem('ea.sendLink', JSON.stringify('https://script.google.com/macros/s/X/exec')); });
   await p2.reload(); await p2.fill('#key', '123456'); await p2.waitForSelector('#home:not([hidden])');
-  await p2.evaluate(() => { location.hash = 'users'; }); await p2.waitForSelector('#us-rupa');
-  await p2.waitForTimeout(500);
-  await p2.click('#us-rupa'); await p2.waitForSelector('#rb-save');
-  const ticks = () => p2.evaluate(() => [...document.querySelectorAll('[data-rupa]')].map(b => b.dataset.rupa + ':' + b.getAttribute('aria-pressed') + (b.disabled ? ':lock' : '')).join(' '));
-  let t0 = await ticks();
-  check('the tick list has every real person; the Owner is ticked and locked; no practice login', /OWN-ALL-01:true:lock/.test(t0) && /HQ-SDK-01:false/.test(t0) && /STF-SSGT-01:false/.test(t0) && !/L-STF/.test(t0), t0);
-  await p2.click('[data-rupa="HQ-SDK-01"]'); await p2.waitForTimeout(200);
-  check('a tap ticks a person, and the count goes up', /HQ-SDK-01:true/.test(await ticks()) && /2 orang ditanda/.test(await p2.innerText('.us .rupa-card')), (await ticks()) + ' / ' + (await p2.innerText('.us .rupa-card')));
-  await p2.click('#rb-save'); await p2.waitForSelector('#us-rupa');
-  const as = sent.find(x => x.action === 'adminSwitch');
-  check('SIMPAN sends the whole list once, as the switch rupaBaru', !!as && as.which === 'rupaBaru' && JSON.stringify(as.codes) === '["HQ-SDK-01"]', JSON.stringify(as));
-  check('the purple RUPA BARU tag shows beside the ticked person (and the Owner)', await p2.evaluate(() => { const r = c => (document.querySelector('[data-user="' + c + '"]') || {}).innerText || ''; return /RUPA BARU/.test(r('HQ-SDK-01')) && /RUPA BARU/.test(r('OWN-ALL-01')) && !/RUPA BARU/.test(r('STF-SSGT-01')); }));
+  await p2.evaluate(() => { location.hash = 'users'; }); await p2.waitForSelector('#us-add');
+  check('1.128: Pengguna & PIN has no "Rupa Baru · siapa boleh cuba" any more', await p2.locator('#us-rupa').count() === 0);
   check('no page errors', errs.length === 0, errs.join(' | '));
   await b.close();
 })();

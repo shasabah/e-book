@@ -62,7 +62,10 @@ const { chromium } = require('playwright');
   const rows = await p.innerText('#fh-rows');
   check('Kehadiran lists only men not in the plan (the planned men are ticks above)', /belum ditanda/.test(rows) && await p.locator('#fh-rows .seg button[data-k="H"][data-w="' + s.hv[0] + '"]').count() === 0 && await p.locator('#fh-rows .seg button[data-w="' + s.other + '"]').count() > 0);
   check('the leave planned last night is one short line "C · Cuti"', /C · Cuti/.test(await p.innerText('[data-rbrow="' + s.leave + '"]')));
-  check('the bottom button says what is still missing (belum ditanda, kerja belum lengkap)', /BELUM DITANDA/.test(await p.innerText('#fh-check')) && /KERJA BELUM LENGKAP/.test(await p.innerText('#fh-check')), await p.innerText('#fh-check'));
+  // On a Sunday nobody has to be marked (muster.js isSunday: the rest day), so the button names no BELUM DITANDA then;
+  // these checks failed by date on Sunday 13 Dec 2026 (the same on 1.124), not by the code.
+  const sundayToday = new Date().getDay() === 0;
+  check('the bottom button says what is still missing (belum ditanda, kerja belum lengkap)', (sundayToday || /BELUM DITANDA/.test(await p.innerText('#fh-check'))) && /KERJA BELUM LENGKAP/.test(await p.innerText('#fh-check')), await p.innerText('#fh-check'));
   // finish: the rest are away, CPS removed
   await p.evaluate(() => { const a = JSON.parse(localStorage.getItem('fh.draft2')); const d = a.SSGT; d.jobs = d.jobs.filter(j => j.task !== 'CPS'); EA.lists.workersFor('SSGT').concat(EA.lists.mandorsFor('SSGT')).forEach(w => { if (!d.marks[w.id]) d.marks[w.id] = 'C'; }); localStorage.setItem('fh.draft2', JSON.stringify(a)); location.hash = ''; });
   await p.waitForTimeout(200); await p.evaluate(() => { location.hash = 'field-harvest'; }); await p.waitForTimeout(1000);

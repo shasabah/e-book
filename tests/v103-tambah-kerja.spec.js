@@ -34,7 +34,10 @@ const { chromium } = require('playwright');
   const vis = sel => p.evaluate(q => { const e = document.querySelector(q); return !!e && !e.closest('[hidden]') && e.offsetParent !== null; }, sel);
   const save = () => p.evaluate(() => document.querySelector('#jb-save').innerText.trim());
   const draft = () => p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fh.draft2') || '{}'))[0] || {});
-  check('SIMPAN CHIT says what is missing: "TAMBAH KERJA · N BELUM DITANDA"', /TAMBAH KERJA · \d+ BELUM DITANDA/.test(await p.innerText('#fh-check')), await p.innerText('#fh-check'));
+  // On a Sunday nobody has to be marked (muster.js isSunday: the rest day), so the button names no BELUM DITANDA then;
+  // these checks failed by date on Sunday 13 Dec 2026 (the same on 1.124), not by the code.
+  const sundayToday = new Date().getDay() === 0;
+  check('SIMPAN CHIT says what is missing: "TAMBAH KERJA · N BELUM DITANDA" (on a Sunday: TAMBAH KERJA alone)', (sundayToday ? /TAMBAH KERJA/.test(await p.innerText('#fh-check')) && !/BELUM DITANDA/.test(await p.innerText('#fh-check')) : /TAMBAH KERJA · \d+ BELUM DITANDA/.test(await p.innerText('#fh-check'))), await p.innerText('#fh-check'));
 
   await p.click('#fh-addjob'); await p.waitForTimeout(400);
   check('one place to pick the job: the buttons show; the other-work list is shut and only + KERJA LAIN shows',

@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
   await p.reload(); await p.fill('#key', '777777'); await p.waitForSelector('#home:not([hidden])');
   await p.evaluate(() => { location.hash = 'field-harvest/work'; }); await p.waitForTimeout(500);
   // v1.62 (Brief_Susun_Atur): one bar on every screen — Hari ini · Rekod · Laporan · Senarai — never the room's own
-  const bar = await p.$$eval('.botbar a', a => a.map(x => x.innerText.trim()));
+  const bar = await p.$$eval('.botbar a', a => a.map(x => x.innerText.replace(/^\d+\s+/, '').trim()));
   check('1.62: inside Kerja the bar is the four tabs, Hari ini lit, and only one bar', bar.join('|') === 'Hari ini|Rekod|Laporan|Senarai' && await p.locator('.botbar').count() === 1 && await p.getAttribute('.botbar a[data-pane="today"]', 'aria-current') === 'page', bar.join('|'));
   const pos = await p.evaluate(() => { const r = document.querySelector('.botbar').getBoundingClientRect(); return { bottom: Math.round(r.bottom), h: innerHeight, pos: getComputedStyle(document.querySelector('.botbar')).position }; });
   check('the bar is fixed at the bottom of the screen', pos.pos === 'fixed' && Math.abs(pos.bottom - pos.h) <= 1, JSON.stringify(pos));
@@ -25,7 +25,7 @@ const { chromium } = require('playwright');
   await p.click('#today [data-step="chit"]'); await p.waitForTimeout(400);
   check('tapping Chit pagi opens the morning chit', /Chit muster pagi/.test(await p.textContent('#room h1')));
   await p.evaluate(() => EA.setLang('en')); await p.evaluate(() => { location.hash = 'field-harvest/history'; }); await p.waitForTimeout(400);
-  check('English bar: Today · Records · Reports · Lists, Records lit', (await p.$$eval('.botbar a', a => a.map(x => x.innerText.trim()).join('|'))) === 'Today|Records|Reports|Lists' && await p.getAttribute('.botbar a[data-pane="rekod"]', 'aria-current') === 'page');
+  check('English bar: Today · Records · Reports · Lists, Records lit', (await p.$$eval('.botbar a', a => a.map(x => x.innerText.replace(/^\d+\s+/, '').trim()).join('|'))) === 'Today|Records|Reports|Lists' && await p.getAttribute('.botbar a[data-pane="rekod"]', 'aria-current') === 'page');
   await p.evaluate(() => EA.setLang('bm')); await p.evaluate(() => { location.hash = ''; }); await p.waitForTimeout(100);
   await p.evaluate(() => { location.hash = 'field-harvest/history'; }); await p.waitForSelector('#hs-pick');
   // History: ‹ Month ›
@@ -46,7 +46,7 @@ const { chromium } = require('playwright');
   await p.evaluate(() => { location.hash = ''; }); await p.click('#who-name'); await p.click('#logout'); if (await p.isVisible('#lo-out')) await p.click('#lo-out');
   await p.fill('#key', '333333'); await p.waitForSelector('#home:not([hidden])');
   await p.evaluate(() => { location.hash = 'field-harvest/ticket'; }); await p.waitForTimeout(500);
-  const cb = await p.$$eval('.botbar a', a => a.map(x => x.innerText.trim()).join('|'));
+  const cb = await p.$$eval('.botbar a', a => a.map(x => x.innerText.replace(/^\d+\s+/, '').trim()).join('|'));
   check('clerk: the same four tabs', cb === 'Hari ini|Rekod|Laporan|Senarai', cb);
   await p.evaluate(() => { location.hash = ''; }); await p.waitForTimeout(300);
   check('clerk: Hari ini opens Tiket kilang', (await p.$$eval('#work-screens [data-scr]', a => a.map(x => x.dataset.scr).join(','))) === 'ticket');

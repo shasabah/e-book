@@ -715,6 +715,35 @@ body.rb-room header.top { display: none; }
 .rk-bars i { display: block; background: #c9d6cc; border-radius: 4px 4px 0 0; margin-bottom: 2px; } .rk-bars div.on i { background: var(--ok); } .rk-bars div.on { color: var(--ink, inherit); font-weight: 800; }
 .rk-cal { display: grid; gap: 2px; font-size: .55rem; align-items: center; } .rk-cal .h { text-align: center; color: var(--muted); } .rk-cal .b { font-weight: 800; font-size: .7rem; }
 .rk-cal i { display: block; height: 16px; border-radius: 3px; background: rgba(0,0,0,.06); } .rk-cal i.y { background: var(--ok); }
+/* v1.129 Rekod › Hujan: the month's rainfall record (rooms/field/rain.js). --hq is the app's blue. */
+.rn-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+.rn-sum div { background: var(--surface, #fff); border-radius: 12px; padding: 8px 4px; text-align: center; }
+.rn-sum b { display: block; font-size: 1.15rem; } .rn-sum small { font-size: .72rem; color: var(--muted); }
+.rn-sum .bad b { color: var(--wait); }
+.rn-miss { background: var(--wait-soft); border-radius: 12px; padding: 8px 11px; margin: 6px 0; font-size: .84rem; }
+.rn-miss b { color: var(--wait-ink, #7a4a00); margin-right: 4px; } .rn-miss i { font-style: normal; display: inline-block; border: 1px solid var(--wait); border-radius: 12px; padding: 0 8px; margin: 2px 4px 2px 0; white-space: nowrap; }
+.rn-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 8px 0 4px; }
+.rn-cal .h { text-align: center; font-size: .7rem; color: var(--muted); }
+.rn-cal .c { display: block; min-height: 50px; padding: 3px 0; border: 1px solid rgba(0,0,0,.12); border-radius: 9px; text-align: center; font: inherit; font-size: .72rem; color: inherit; cursor: pointer;
+  background: color-mix(in srgb, var(--hq, #1f6fb8) var(--a, 0%), var(--surface, #fff)); }
+.rn-cal .c b { display: block; font-size: 1rem; }
+.rn-cal .c.hi { color: var(--surface, #fff); }
+.rn-cal .c.fu { opacity: .45; border-style: dashed; cursor: default; }
+.rn-cal .c.no { background: var(--wait-soft); border-color: var(--wait); color: var(--wait-ink, #7a4a00); }
+.rn-cal .c.in { background: repeating-linear-gradient(135deg, rgba(0,0,0,.05) 0 6px, transparent 6px 12px); color: var(--muted); }
+.rn-cal .c.on { outline: 3px solid var(--focus, #1f6fb8); outline-offset: 1px; }
+.rn-det { background: var(--hq-soft, #e6f0fa); border-radius: 12px; padding: 9px 11px; margin: 6px 0; font-size: .9rem; }
+.rn-more { margin: 8px 0; } .rn-more summary { cursor: pointer; font-weight: 700; padding: 8px 2px; min-height: 40px; }
+#rn-box, .rn-more { min-width: 0; max-width: 100%; }
+.rn-scroll { overflow-x: auto; max-width: calc(100vw - 32px); }
+.rn-form, .rn-all { border-collapse: collapse; width: 100%; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.rn-form th, .rn-form td, .rn-all th, .rn-all td { border: 1px solid rgba(0,0,0,.18); padding: 4px 5px; text-align: center; white-space: nowrap; }
+.rn-form th small { display: block; font-weight: 400; font-size: .68rem; color: var(--muted); }
+.rn-form tr.no td { background: var(--bad-soft); color: var(--bad); font-weight: 700; }
+.rn-form tr.in td { color: var(--muted); font-style: italic; }
+.rn-form tfoot td { font-weight: 800; }
+.rn-all .l { text-align: left; } .rn-all td.bad { color: var(--wait); font-weight: 800; }
+#rn-all { width: 100%; margin: 4px 0; }
 #print-area { display: none; }
 @media print {
   @page { size: A4 landscape; margin: 9mm; }
@@ -736,6 +765,9 @@ body.rb-room header.top { display: none; }
   .pr-cal td { height: 11px; padding: 0 !important; } .pr-cal td.y { background: #1f7a45 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .pr-sig { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 34px; } .pr-sig div { border-top: 1px solid #17301f; padding-top: 3px; }
   #print-area .note { color: #5f6e63; font-size: 8px; }
+  #print-area .rn-pr th, #print-area .rn-pr td { text-align: center; font-size: 10px; padding: 3px 4px; }
+  #print-area .rn-pr tr.no td { color: #b3261e; background: #fbe3e1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #print-area .rn-pr tr.in td { color: #5f6e63; font-style: italic; }
 }
 
 /* v1.27 Semak sebelum simpan */

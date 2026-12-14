@@ -148,7 +148,11 @@ window.EA = window.EA || {};
     // 1.128 (Brief_Senarai_Susun_Semula, signed by YC Lee 13 Dec 2026 11:26 am): the new Lists page
     { key: 'senarai', bm: 'Senarai baru', en: 'New Lists page',
     nbm: 'Senarai yang perlu dibaiki dahulu, siapa bertindak dan berapa lama; senarai pekerja penuh dengan carian; Jentera; Laporkan masalah; Pentadbiran dilipat.',
-    nen: 'Lists needing work first, who acts and how long; the full worker list with search; Machines; Report a problem; Admin folded.' }];
+    nen: 'Lists needing work first, who acts and how long; the full worker list with search; Machines; Report a problem; Admin folded.' },
+    // 1.129 (Brief_Hujan 0.2 sections 7–8, agreed 19 Nov 2026; the calendar chosen by YC Lee 14 Dec 2026 8:19 pm): Rekod › Hujan
+    { key: 'hujan', bm: 'Rekod hujan', en: 'Rainfall record',
+    nbm: 'Rekod › Hujan: mm hingga kini, hari hujan, hari tiada bacaan; kalendar bulan; borang hujan syarikat untuk dicetak. Tiada isian baru.',
+    nen: 'Records › Rain: mm to date, rain days, days with no reading; the month calendar; the company rainfall form to print. Nothing new to key.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

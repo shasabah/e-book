@@ -35,7 +35,7 @@
     function day(d) { return days[d] || (days[d] = { date: d, chits: [], work: [], harvest: 0, lorries: [], tickets: [], local: {} }); }
     (EA.fh.allChits ? EA.fh.allChits() : []).forEach(function (c) {
       if (c.estate !== estate) return;
-      day(c.date).chits.push({ id: c.chit, at: c.confirmedAt, by: c.keyedName || c.keyedBy, rain: c.rain_mm,
+      day(c.date).chits.push({ id: c.chit, at: c.confirmedAt, by: c.keyedName || c.keyedBy, rain: c.rain_mm, rainTime: c.rain_time || '',
         rows: c.rows.filter(function (r) { return r.status !== 'removed'; }),
         versions: c.versions || [{ at: c.confirmedAt, by: c.keyedName || c.keyedBy, changes: [] }], rev: c.rev || 1, raw: c });
     });
@@ -129,7 +129,7 @@
   // ---------- the screen ----------
   var detail = '';
   // v1.62: the Rekod tab's tiles pick the view, so the screen says which one it is (no second row of buttons)
-  function title() { var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user); return (vo ? EA.t('Operasi', 'Operations') : EA.t('Rekod', 'Records')) + ' · ' + (view === 'prog' ? EA.t('Program', 'Plan vs actual') : view === 'org' ? EA.t('Orang', 'People') : EA.t('Harian', 'Daily')); }
+  function title() { var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user); return (vo ? EA.t('Operasi', 'Operations') : EA.t('Rekod', 'Records')) + ' · ' + (view === 'prog' ? EA.t('Program', 'Plan vs actual') : view === 'org' ? EA.t('Orang', 'People') : view === 'hujan' ? EA.t('Hujan', 'Rain') : EA.t('Harian', 'Daily')); }
   function head(h1, sub, backId) {
     var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user), testing = !EA.roomLive(ctx.room, ctx.estate);
     return '<div class="room-top"><button type="button" class="back-btn" id="' + backId + '">‹ BACK<small>‹ BALIK</small></button>' +
@@ -148,9 +148,10 @@
     var cache = EA.local.get(K.cache + ctx.estate + '.' + month, null);
     var progOn = EA.fh.program && (EA.practice && EA.practice() || (ctx.user && ctx.user.role === 'Owner') || EA.today() >= (EA.lists.programFrom || ''));
     var prog = view === 'prog' && progOn;
+    var rain = view === 'hujan' && !!EA.fh.rain;   // v1.129: HUJAN, the month's rainfall record (rooms/field/rain.js)
     var orgOn = !!EA.fh.people, org = view === 'org' && orgOn;          // v1.50: ORANG, the month by person (everyone who sees Rekod)
     el.innerHTML = head(esc(title()), esc(ctx.estate), 'hs-back') +
-      (vo && month === thisMonth && !prog && !org ? todayCard(list) : '') +
+      (vo && month === thisMonth && !prog && !org && !rain ? todayCard(list) : '') +
       // v1.62: HARIAN · PROGRAM · ORANG are the Rekod tab's tiles now; the row of buttons that repeated them is gone.
 
       // v1.11: one line for any number of months: ‹ Month › and a year grid behind the month name.
@@ -159,9 +160,12 @@
         '<button type="button" class="m" id="hs-pick"><b>' + esc(monthLong(month)) + ' ▾</b><small>' + list.length + EA.t(' hari ada rekod', ' days with records') + '</small></button>' +
         '<button type="button" id="hs-next" aria-label="' + EA.t('Bulan selepas', 'Month after') + '"' + (month >= thisMonth ? ' disabled' : '') + '>›</button></div>' +
       (prog ? '<div id="pg-box">' + EA.fh.program.html(ctx.estate, month) + '</div>' :
-       org ? '<div id="or-box">' + EA.fh.people.html(ctx.estate, month, list, cr, ctx.user) + '</div>' : dayRest(list, t, cache));
-    wireMain(prog, org, list, cr);
+       org ? '<div id="or-box">' + EA.fh.people.html(ctx.estate, month, list, cr, ctx.user) + '</div>' :
+       rain ? '<div id="rn-box">' + EA.fh.rain.html(ctx.estate, month, rainDays(), ctx.user) + '</div>' : dayRest(list, t, cache));
+    wireMain(prog, org, list, cr, rain);
   }
+  // The gauge reading for the last day of a month is on the chit of the 1st, so the rain page reads both months.
+  function rainDays() { return merged(ctx.estate, month).concat(merged(ctx.estate, addMonths(month, 1))); }
   function dayRest(list, t, cache) {
     return tiles(t, '') +
       (canPrint(ctx.user) ? '<button type="button" class="rk-print" id="rk-print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg><span>PRINT MONTH REPORT<small>Cetak laporan bulan · PDF</small></span></button>' : '') +
@@ -171,7 +175,7 @@
         (cache ? EA.t('Dari pejabat dan telefon ini · dikemas kini ', 'From the office and this phone · updated ') + esc(cache.at) :
         EA.t('Dari telefon ini sahaja (40 hari). Bulan lain dari pejabat bila ada isyarat.', 'From this phone only (40 days). Other months come from the office when there is signal.')) + '</p>';
   }
-  function wireMain(prog, org, list, cr) {
+  function wireMain(prog, org, list, cr, rain) {
     var thisMonth = ym(new Date());
     el.querySelectorAll('[data-view]').forEach(function (b) { b.onclick = function () { view = b.dataset.view; if (EA.fh.peopleReset) EA.fh.peopleReset(); render(el, ctx); }; });
     $('#hs-back').onclick = function () { location.hash = ''; };
@@ -183,6 +187,7 @@
     el.querySelectorAll('[data-detail]').forEach(function (b) { b.onclick = function () { detail = b.dataset.detail; render(el, ctx); window.scrollTo(0, 0); }; });
     var pb = $('#rk-print'); if (pb) pb.onclick = printSheet;
     if (prog) { EA.fh.program.wire($('#pg-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden) render(el, ctx); }); return; }
+    if (rain) EA.fh.rain.wire($('#rn-box'), ctx, month, rainDays(), function () { if (el && document.body.contains(el) && !el.hidden) { quiet = true; try { render(el, ctx); } finally { quiet = false; } } });
     if (org) EA.fh.people.wire($('#or-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden) render(el, ctx); }, list, cr);
     if (!quiet) refresh();
   }
@@ -303,7 +308,8 @@
     if (asking[key]) return;
     asking[key] = true;
     var r = null, c = null;
-    try { var both = await Promise.all([EA.ask('history', { estate: est, month: m }), EA.ask('crop', { estate: est, month: m })]); r = both[0]; c = both[1]; }
+    var nm = addMonths(m, 1), more = view === 'hujan' && nm <= ym(new Date()) ? EA.ask('history', { estate: est, month: nm }) : null;   // v1.129: the 31st's rain is on the next month's first chit
+    try { var both = await Promise.all([EA.ask('history', { estate: est, month: m }), EA.ask('crop', { estate: est, month: m }), more]); r = both[0]; c = both[1]; if (both[2] && both[2].days) EA.local.set(K.cache + est + '.' + nm, { at: both[2].at, days: both[2].days }); }
     finally { asking[key] = false; }
     if (r && r.days) EA.local.set(K.cache + key, { at: r.at, days: r.days });
     if (c && c.harvesters) EA.local.set(KC + key, c);

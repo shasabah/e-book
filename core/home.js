@@ -696,6 +696,7 @@
         (fh ? '<div class="tiles" id="rec-tiles">' + recTile('', 'Harian', 'Daily', 'Hari demi hari: chit, kerja, lori, tiket', 'Day by day: chit, work, lorries, tickets') +
           recTile('prog', 'Program', 'Plan vs actual', 'Rancangan vs sebenar, ikut blok dan petak', 'Plan against actual, by block and lot') +
           recTile('org', 'Orang', 'People', 'Kehadiran bulan ini, ikut orang', 'This month\'s attendance, by person') +
+          (EA.baru && EA.baru('hujan', estate) ? recTile('hujan', 'Hujan', 'Rain', 'Bacaan tolok bulan ini, ikut hari', 'This month\'s gauge readings, by day') : '') +
           (dur ? '<button class="tile live" type="button" data-room="durian"><span class="mark" aria-hidden="true">DR</span><span class="name"><span class="bm">Durian</span><span class="en">Durian farm</span></span><span class="when"><span class="bm">Buka DMS</span><span class="en">Opens the DMS</span></span></button>' : '') + '</div>' :
           '<p class="hint">' + EA.t('Tiada rekod untuk ' + esc(estate) + ' lagi.', 'No records for ' + esc(estate) + ' yet.') + '</p>');
       $('pane-rekod').querySelectorAll('[data-rec]').forEach(function (b) {

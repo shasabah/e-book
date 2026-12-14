@@ -718,7 +718,7 @@ function history_(estate, month) {
   var un = {}; try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}   // v1.26: the keyer's name
   chitT.standing.forEach(function (r) {
     if (!inM(r.date)) return;
-    var c = { id: r.chit, at: hm(r.confirmed_at) || hm(r.keyed_at), by: r.keyed_by, byName: un[r.keyed_by] || '', rain: r.rain_mm, rows: [], versions: [], imp: !live_(r) };
+    var c = { id: r.chit, at: hm(r.confirmed_at) || hm(r.keyed_at), by: r.keyed_by, byName: un[r.keyed_by] || '', rain: r.rain_mm, rainTime: String(r.rain_time || ''), rows: [], versions: [], imp: !live_(r) };
     byChit[r.chit] = c; day(r.date).chits.push(c);
     if (!live_(r)) day(r.date).imp = true;
   });

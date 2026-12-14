@@ -61,7 +61,7 @@ const { chromium } = require('playwright');
   await p.evaluate(() => { location.hash = ''; }); await p.waitForTimeout(300);
   check('back home, the same tab is kept (Senarai)', await p.isVisible('#pane-lists [data-room="users"]'));
   await p.click('#home-bar [data-pane="rekod"]'); await p.waitForTimeout(200);
-  check('Rekod: tiles Harian, Program, Orang', await p.locator('#pane-rekod [data-rec]').count() === 3);
+  check('Rekod: tiles Harian, Program, Orang (and Hujan, 1.129, where Ciri baru shows it)', await p.locator('#pane-rekod [data-rec]:not([data-rec="hujan"])').count() === 3);
   await p.click('#pane-rekod [data-rec="prog"]'); await p.waitForTimeout(600);
   check('Rekod › Program opens the records screen on PROGRAM', /#field-harvest\/history$/.test(p.url()) && /Rekod · Program|Records · Plan/.test(await p.textContent('#room h1')) && await p.locator('[data-view]').count() === 0, p.url());
   const inRoom = await p.$$eval('.botbar a', a => a.map(x => x.dataset.pane + (x.getAttribute('aria-current') ? '*' : '')).join(' '));

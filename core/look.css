@@ -1493,3 +1493,8 @@ table.jk.lf-tab th, table.jk.lf-tab td { padding-left: 4px; padding-right: 4px; 
 .us-unl { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .lg-user, .lg-switch, .lg-worker, .lg-mill { font-style: normal; font-size: .7rem; font-weight: 800; border-radius: 6px; padding: 1px 6px; background: var(--paper); }
 .lg-switch { background: var(--hq-soft); color: var(--hq); } .lg-worker { background: var(--ok-soft); color: var(--ok); } .lg-mill { background: var(--wait-soft); color: var(--wait-ink); }
+/* 1.130 Pekerja estet lain: the helper button, its panel and the help count on the chit's fold line */
+.rb-helpbtn { border-style: dashed; border-color: #C98A1B; color: #7a4d05; background: #FFFAF0; margin-top: 8px; width: 100%; }
+.rb-helpbox { margin-top: 10px; padding: 10px; border: 1px solid #E9C77E; border-radius: 12px; background: #FFFAF0; }
+.rb-helpbox .rb-bg4 { margin-bottom: 8px; }
+.rb-help-n { display: block; color: #7a4d05; font-weight: 600; }

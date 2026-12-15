@@ -113,7 +113,11 @@
     // No start date (the workers loaded before WORKER_LOG existed) means expected on every day, as before.
     if (!rest) listed(estate).forEach(function (w) {
       if (w.start && String(w.start).slice(0, 10) > c.date) return;
-      if (!seen[w.id]) out.missing.push(w.id);
+      if (seen[w.id]) return;
+      // 1.130 Pekerja estet lain (Brief_Pekerja_Estet_Lain 1.0): present on another estate's chit that day (office list) is not missing
+      var cm = EA.lists.chitMen ? EA.lists.chitMen(c.date)[w.id] : null;
+      if (cm && cm.e && cm.e !== estate) { out.helping = out.helping || {}; out.helping[w.id] = cm.e; return; }
+      out.missing.push(w.id);
     });
     return out;
   }
@@ -472,6 +476,11 @@
   }
 
   function render(container, c) {
+    // 1.130: ask the office once who is on another estate's chit that day, then draw again (a helper is not missing at home)
+    if (c && c.date && EA.lists.refreshChitMen && navigator.onLine && !render.cm[c.estate + c.date]) {
+      render.cm[c.estate + c.date] = 1;
+      EA.lists.refreshChitMen(c.date).then(function (ok) { if (ok && container && container.isConnected) render(container, c); });
+    }
     el = container; ctx = c;
     var testing = !EA.roomLive(ctx.room, ctx.estate);
     var head = '<div class="room-top"><button type="button" class="back-btn" id="dc-back">‹ BACK<small>‹ BALIK</small></button>' +
@@ -876,5 +885,6 @@
       return { state: cs.state, bad: cs.bad ? cs.bad.length : 0 };
     } finally { ctx = keep; }
   }
+  render.cm = {};
   EA.fh.dayclose = { render: render, summaryText: summaryText, showSummary: showSummary, checks: checks, rainCheck: rainCheck, rainFromWork: rainFromWork, closeChit: closeChit, closeState: closeState, cardState: cardState, isClosed: isClosed };
 })();

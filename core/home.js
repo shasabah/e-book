@@ -878,7 +878,9 @@
     // v1.43 TUTUP HARI
     day_closed: ['Hari itu sudah ditutup (TUTUP HARI). Pembetulan hanya melalui MINTA BETULKAN CHIT (kerani), dalam ' + (EA.fh && EA.fh.FIX_DAYS || 5) + ' hari.', 'That day is already closed (TUTUP HARI). Changes only through MINTA BETULKAN CHIT (the clerk), within ' + (EA.fh && EA.fh.FIX_DAYS || 5) + ' days.'],
     already_closed: ['Hari itu sudah ditutup sebelum ini.', 'That day was already closed.'],
-    no_chit: ['Tiada chit pagi untuk hari itu; hari tidak boleh ditutup.', 'No morning chit for that day; it cannot be closed.']
+    no_chit: ['Tiada chit pagi untuk hari itu; hari tidak boleh ditutup.', 'No morning chit for that day; it cannot be closed.'],
+    // 1.130 Pekerja estet lain
+    on_chit: ['Pekerja ini sudah dalam chit estet lain hari itu. Seorang, satu chit sehari: minta estet itu keluarkan dia dulu.', 'This worker is already on another estate\'s chit that day. One man, one chit a day: ask that estate to take him off first.']
   };
   function refusalText(e) {
     var k = String(e).split(':')[0], m = REFUSED[k];
@@ -897,6 +899,12 @@
       '<div class="actions"><button class="btn btn-main" type="button" id="clash-ok">OK<small>Faham</small></button></div>',
       function (s) { s.querySelector('#clash-ok').onclick = closeSheet; });
     else if (r.error) toast(refusalText(r.error), 'bad');
+    else if (r.refused && (EA.local.get('ea.refused', []).slice(-r.refused).some(function (x) { return /^on_chit:/.test(String(x.error)); }))) {
+      // 1.130 Pekerja estet lain: say which man and which estate
+      var oc = EA.local.get('ea.refused', []).slice(-r.refused).filter(function (x) { return /^on_chit:/.test(String(x.error)); });
+      toast(oc.length + EA.t(' orang ditolak: sudah dalam chit ', ' refused: already on the chit of ') + oc.map(function (x) { return String(x.error).split(':')[1]; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(', ') +
+        EA.t(' hari itu. Seorang, satu chit sehari.', ' that day. One man, one chit a day.'), 'bad');
+    }
     else if (r.refused) toast(r.refused + EA.t(' pembetulan DN ditolak: lori sudah ada tiket. Hubungi kerani.', ' DN correction refused: the lorry already has a ticket. Call the clerk.'), 'bad');
     else if (r.sent) toast(r.sent + EA.t(' dihantar', ' sent') + (r.test ? EA.t(' (ujian)', ' (test)') : ''));
   };

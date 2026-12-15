@@ -45,6 +45,35 @@ EA.lists = EA.lists || {};
     var m = /^W-([A-Z]+)-/.exec(String(id || ''));
     return (m ? made(m[1]) : EA.lists.testWorkers).find(function (w) { return w.id === id; }) || null;
   };
+  // 1.130 Pekerja estet lain (Brief_Pekerja_Estet_Lain 1.0, signed by YC Lee 15 Dec 2026 11:34 am).
+  // The estate a man belongs to: the given estate when he is on its list, else the other estate whose list has him.
+  EA.lists.homeOf = function (id, estate) {
+    id = EA.lists.realId(id);
+    function has(e) { return (real(e) || fallback(e)).some(function (w) { return w.id === id; }); }
+    if (estate && has(estate)) return estate;
+    var w = EA.lists.worker(id);
+    if (w && w.estate) return w.estate;
+    var m = /^W-([A-Z]+)-/.exec(id);
+    return m ? m[1] : '';
+  };
+  // The other estates that can lend workers to this one: every standing estate (not HQ) with a list on this phone.
+  EA.lists.lendersFor = function (estate) {
+    return EA.lists.estatesLive().filter(function (e) { return e.code !== estate && e.code !== 'SDK'; })
+      .map(function (e) { return { code: e.code, workers: (real(e.code) || fallback(e.code)).filter(function (w) { return !w.mdr; }) }; })
+      .filter(function (x) { return x.workers.length; });
+  };
+  // Who is present on a chit on a day at every estate, from the office (kept on the phone for that day):
+  // { worker: { e: estate of the chit, h: his home estate when helping } }. Empty with no signal.
+  var CM = 'ea.chitMen.';
+  EA.lists.chitMen = function (date) { return (EA.local && EA.local.get(CM + date, null)) || {}; };
+  EA.lists.refreshChitMen = async function (date) {
+    if (!EA.sendLink || !EA.sendLink() || !EA.ask) return false;
+    var r; try { r = await EA.ask('chitMen', { date: date }); } catch (e) { r = null; }
+    if (!r || !r.ok || !r.men) return false;
+    var by = {}; r.men.forEach(function (m) { by[m.w] = { e: m.e, h: m.h }; });
+    EA.local.set(CM + date, by);
+    return true;
+  };
   // Ask the office for the list (at most every 6 hours, or when forced).
   var asking = false, failedAt = 0;
   EA.lists.refreshPeople = async function (force) {

@@ -115,8 +115,9 @@ const root = path.resolve(__dirname, '..');
   const code = gs.split('\n').filter(l => !/^\s*(\/\/|\*)/.test(l)).join('\n');
   // 1.114: YC Lee reversed the 21 Oct decision on 30 Nov 2026 5:58 pm ("Yes", asked first with the decision named):
   // practice now reads the real worker list from the live book. Only the list; the records below still stay apart.
+  // 1.130 (Pekerja estet lain): the list is every live estate's (peopleEstates_), own estate first; the rule is the same.
   check('practice reads the real worker list from the live book (reversed by YC Lee 30 Nov, not quietly)',
-    /if \(!isPractice_\(user\)\) return peopleOf_\(user\.estates\);/.test(code) && /PRACTICE_ = false; BOOK_ = null; ROWS_MEMO_ = \{\}; var o = peopleOf_\(user\.estates\); o\.practice = true; return o;/.test(code) && /finally \{ PRACTICE_ = was; BOOK_ = wb; ROWS_MEMO_ = wm; \}/.test(code), 'people_');
+    /if \(!isPractice_\(user\)\) return peopleOf_\(peopleEstates_\(user\)\);/.test(code) && /PRACTICE_ = false; BOOK_ = null; ROWS_MEMO_ = \{\}; var o = peopleOf_\(peopleEstates_\(user\)\); o\.practice = true; return o;/.test(code) && /finally \{ PRACTICE_ = was; BOOK_ = wb; ROWS_MEMO_ = wm; \}/.test(code), 'people_');
   check('practice records still go to their own book, not the real one',
     /if \(user && \(isPracticeCode_\(user\.user_code\) \|\| \(Number\(req\.latihan\) === 1 && req\.action !== 'login'\)\)\) \{ PRACTICE_ = true; BOOK_ = null; \}/.test(code), 'PRACTICE_');   // 1.90: or Latihan with one login
   const sync = fs.readFileSync(path.join(root, 'core', 'sync.js'), 'utf8');

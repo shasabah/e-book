@@ -17,7 +17,8 @@ const ctx = { SpreadsheetApp: { openById: () => ({ getSheetByName: n => ({ LIST_
   LockService: {}, ContentService: {}, PropertiesService: {}, CacheService: {} };
 vm.createContext(ctx); vm.runInContext(code, ctx);
 const r = ctx.people_({ estates: ['SSGT'], role: 'Staff' });
-check('office people: only active people of the user\'s estates (a correction to inactive drops X-002)', r.people.map(x => x.id).join(',') === 'X-001', JSON.stringify(r.people));
+// 1.130 Pekerja estet lain: the other live estates' lists come too (names only), own estate first, so a chit can take a helper
+check('office people: active people, own estate first, then the other estates (a correction to inactive drops X-002)', r.people.map(x => x.id + '@' + x.estate).join(',') === 'X-001@SSGT,X-900@KWNN', JSON.stringify(r.people));
 // v1.71 adds 'start', the day the worker began, because the day close has to know not to demand a man on a
 // chit from before he was hired. It is an employment date, not a personal paper: the guard below still holds.
 check('office people: no other columns than name, job, code, gang, sex, start',

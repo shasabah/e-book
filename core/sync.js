@@ -152,7 +152,11 @@ window.EA = window.EA || {};
     // 1.129 (Brief_Hujan 0.2 sections 7–8, agreed 19 Nov 2026; the calendar chosen by YC Lee 14 Dec 2026 8:19 pm): Rekod › Hujan
     { key: 'hujan', bm: 'Rekod hujan', en: 'Rainfall record',
     nbm: 'Rekod › Hujan: mm hingga kini, hari hujan, hari tiada bacaan; kalendar bulan; borang hujan syarikat untuk dicetak. Tiada isian baru.',
-    nen: 'Records › Rain: mm to date, rain days, days with no reading; the month calendar; the company rainfall form to print. Nothing new to key.' }];
+    nen: 'Records › Rain: mm to date, rain days, days with no reading; the month calendar; the company rainfall form to print. Nothing new to key.' },
+    // 1.130 (Brief_Pekerja_Estet_Lain 1.0, signed by YC Lee 15 Dec 2026 11:34 am): helpers from another estate on the chit
+    { key: 'estetlain', bm: 'Pekerja estet lain', en: 'Workers from another estate',
+    nbm: 'Di chit, buka kerja → + PEKERJA ESTET LAIN → pilih estet dan nama. Dia kekal kod estet asal; tandan masuk estet ini. Seorang, satu chit sehari.',
+    nen: 'On the chit, open a job → + WORKERS FROM ANOTHER ESTATE → pick the estate and names. He keeps his home code; the crop is this estate\'s. One man, one chit a day.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {
@@ -214,6 +218,12 @@ window.EA = window.EA || {};
       replaces: replaces || ''
     };
     Object.keys(fields || {}).forEach(function (k) { if (!(k in row)) row[k] = fields[k]; });
+    // 1.130 Pekerja estet lain (Brief_Pekerja_Estet_Lain 1.0): a helper from another estate keeps his own code; his chit,
+    // plan and work lines say which estate he belongs to. Done here, once, for every screen that saves a man's line.
+    if ((tab === 'FH_MUSTER' || tab === 'FH_PLAN' || tab === 'FH_WORK') && row.worker_id && !('home_estate' in row) && EA.lists.homeOf) {
+      var he = EA.lists.homeOf(row.worker_id, estate);
+      if (he && he !== estate) row.home_estate = he;
+    }
     var item = { tab: tab, row: row, savedAt: Date.now() };
     if (practiceNow()) item.pr = 1;     // v1.90: a practice record is sent only in Latihan, to the practice book
     if (batchQ) { batchQ.push(item); return row; }
@@ -304,6 +314,9 @@ window.EA = window.EA || {};
           // v1.43 TUTUP HARI: an entry for a day already closed (or a close for a day with no chit, or closed twice)
           // can never be accepted either: it leaves the waiting list and is kept apart, with the reason shown.
           else if (/^(day_closed|already_closed|no_chit)$/.test(String(r.error))) { done[r.id] = true; refused.push(r.id); }
+          // 1.130 Pekerja estet lain: the man is already present on another estate's chit that day (one man, one chit; the first
+          // saved wins). It can never be accepted: kept apart with the reason, like a closed day.
+          else if (/^on_chit:/.test(String(r.error))) { done[r.id] = true; refused.push(r.id); }
           else if (!firstErr) firstErr = r.error;
         });
         if (refused.length) {

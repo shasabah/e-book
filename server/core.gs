@@ -68,18 +68,20 @@ var STATUSES = ['active', 'corrected', 'removed', 'disposed'];
 var ROOM_TABS = {
   // v1.113 Jentera peringkat 1 (Handoff_Jentera_Peringkat_1, Brief_Jentera_2 signed 27 Nov 2026): machine = the reg no of the
   // machine a driver is on (two tractors on the same block and lots are two jobs, told apart by this).
-  FH_MUSTER: ['chit', 'block', 'lots', 'mandor', 'worker_id', 'task_code', 'muster', 'confirmed_by', 'confirmed_at', 'note', 'machine'],
+  // 1.130 Pekerja estet lain (Brief_Pekerja_Estet_Lain 1.0, signed by YC Lee 15 Dec 2026 11:34 am): home_estate = the estate a
+  // helper belongs to (his own code is kept); blank for the estate's own workers.
+  FH_MUSTER: ['chit', 'block', 'lots', 'mandor', 'worker_id', 'task_code', 'muster', 'confirmed_by', 'confirmed_at', 'note', 'machine', 'home_estate'],
   FH_CHIT:   ['chit', 'rain_mm', 'rain_time', 'working', 'not_working', 'grand_total', 'confirmed_by', 'confirmed_at', 'note'],
   // v1.40 E · Rancang & sahkan: the plan of a leave day, one row per person, like FH_MUSTER. Kept apart so a plan
   // never counts for pay, attendance, rounds or "lari"; the confirmed chit (FH_MUSTER / FH_CHIT) is the record.
-  FH_PLAN:   ['chit', 'block', 'lots', 'mandor', 'worker_id', 'task_code', 'muster', 'confirmed_by', 'confirmed_at', 'note', 'machine'],
+  FH_PLAN:   ['chit', 'block', 'lots', 'mandor', 'worker_id', 'task_code', 'muster', 'confirmed_by', 'confirmed_at', 'note', 'machine', 'home_estate'],
   // v1.41 F · Kerja seorang-seorang: a person's own manuring bags (on his first lot line), and for operators the machine
   // and its hour meter at start and end of the day.
   // v1.113 Jentera: work = the kind of work, finer than the job code (road, drain, ffb, fert…; old rows have none, Rule 4);
   // trips = lorry trips (fruit: counted from the day's delivery notes; road stone: keyed); meter_dead Y = the hours came from
   // the driver's book; meter_old_end / meter_new_start = a meter replaced that day; broke = what broke on the machine today.
   FH_WORK:   ['chit', 'worker_id', 'task_code', 'block', 'lot', 'qty', 'unit', 'bunches', 'confirmed_by', 'confirmed_at', 'note', 'bags', 'machine', 'meter_start', 'meter_end', 'hours',
-              'work', 'trips', 'meter_dead', 'meter_old_end', 'meter_new_start', 'broke'],
+              'work', 'trips', 'meter_dead', 'meter_old_end', 'meter_new_start', 'broke', 'home_estate'],
   // v1.60: 'note' was missing here, so every note written to a job day (the Data lama imports, the
   // 29 Oct correction) was quietly dropped. The sheet grows the column by itself at the next write.
   FH_JOBDAY: ['chit', 'task_code', 'block', 'lots', 'workers', 'qty', 'unit', 'bunches', 'plan_ha', 'job_status', 'reason', 'flags', 'confirmed_by', 'confirmed_at', 'progress', 'bags', 'target', 'dose', 'note', 'machine'],
@@ -314,12 +316,12 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+var READS_ = { chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
 function readCached_(user, req) {
-  var personal = req.action === 'people' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
+  var personal = req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
   var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
   var c = CacheService.getScriptCache(), hit = null;
   try { hit = c.get(key); } catch (e) {}
@@ -342,6 +344,10 @@ function doRead_(user, req) {
   if (req.action === 'people') {
     if (['Owner', 'HQ', 'Staff', 'Clerk', 'Manager'].indexOf(user.role) < 0) return { ok: false, error: 'not_allowed' };
     return people_(user);
+  }
+  if (req.action === 'chitMen') {   // 1.130 Pekerja estet lain
+    if (['Owner', 'HQ', 'Staff', 'Clerk', 'Manager'].indexOf(user.role) < 0) return { ok: false, error: 'not_allowed' };
+    return chitMen_(String(req.date || ''));
   }
   if (user.estates.indexOf(req.estate) < 0) return { ok: false, error: 'not_your_estate' };
   if (req.action === 'rates') return rates_(user, req.estate);
@@ -513,6 +519,7 @@ function saveRow(user, tab, row) {
   CLOSED_MEMO_ = null;
   if (dayLocked_(user, tab, row)) return { ok: false, error: 'day_closed' };
   var dc = dayCloseCheck_(user, tab, row); if (dc) return { ok: false, error: dc };
+  if (tab === 'FH_MUSTER') { CLASH_ = null; var cl = chitClash_(row); if (cl) return { ok: false, error: cl }; }   // 1.130
   row.keyed_by = user.user_code;                 // always the person whose key it is
   row.received_at = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
 
@@ -598,6 +605,7 @@ function saveBatch(user, items) {
       return (tabs[name] = { sh: sh, head: head, missing: missing, seen: seen, older: older, add: [], last: last });
     }
     var sw0 = switches_(), keraniDn = sw0.keraniDn || [], keraniKerja = sw0.keraniKerja || [];
+    CLASH_ = null;   // 1.130
     items.forEach(function (it) {
       var row = it && it.row, tab = it && it.tab;
       var id = row && row.id;
@@ -617,6 +625,7 @@ function saveBatch(user, items) {
       // v1.43: a closed day takes no new rows (C / C2 corrections excepted); a day close must be for a day with a chit.
       if (dayLocked_(user, tab, row)) return fail('day_closed');
       var dcErr = dayCloseCheck_(user, tab, row); if (dcErr) return fail(dcErr);
+      if (tab === 'FH_MUSTER') { var clErr = chitClash_(row, t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; })); if (clErr) return fail(clErr); }   // 1.130
       row.keyed_by = user.user_code;
       row.received_at = now;
       var extra = Object.keys(row).filter(function (k) { return t.head.indexOf(k) < 0; });
@@ -935,10 +944,13 @@ function dmsRain_(estate, now) {
 // The people list for the user's estates (active only), for the phones' muster and day's work.
 // v1.114 (YC Lee, 30 Nov 2026 5:58 pm "Yes", reversing the 21 Oct decision "made-up workers only"): Latihan gets the real
 // worker list too, read from the live book. Only the list is shared; practice records still go to the practice book.
+// 1.130 Pekerja estet lain: every live estate's list is sent (name, job, code, gang only, as before), so a chit can take a
+// helper from another estate. The phone keeps each estate apart; its own chit still lists only its own estate.
+function peopleEstates_(user) { return user.estates.concat(ESTATES_LIVE.filter(function (e) { return e !== 'SDK' && user.estates.indexOf(e) < 0; })); }
 function people_(user) {
-  if (!isPractice_(user)) return peopleOf_(user.estates);
+  if (!isPractice_(user)) return peopleOf_(peopleEstates_(user));
   var was = PRACTICE_, wb = BOOK_, wm = ROWS_MEMO_;
-  try { PRACTICE_ = false; BOOK_ = null; ROWS_MEMO_ = {}; var o = peopleOf_(user.estates); o.practice = true; return o; }
+  try { PRACTICE_ = false; BOOK_ = null; ROWS_MEMO_ = {}; var o = peopleOf_(peopleEstates_(user)); o.practice = true; return o; }
   finally { PRACTICE_ = was; BOOK_ = wb; ROWS_MEMO_ = wm; }
 }
 function peopleOf_(estates) {
@@ -958,6 +970,30 @@ function peopleOf_(estates) {
     });
   });
   return { ok: true, people: out };
+}
+
+// 1.130 Pekerja estet lain (Brief_Pekerja_Estet_Lain 1.0): who is present on a chit on a day, at every estate, so a helper
+// already on his home chit is greyed in the picker, and his home estate knows he is helping elsewhere ("Bantu SSGT").
+function chitMen_(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'bad_date' };
+  var out = [];
+  standingRows_('FH_MUSTER', null).forEach(function (r) {
+    if (String(r.date).slice(0, 10) !== date || r.muster !== 'H') return;
+    out.push({ w: String(r.worker_id), e: r.estate, h: String(r.home_estate || '') });
+  });
+  return { ok: true, date: date, men: out };
+}
+// One man, one chit a day (decision 7: the first saved wins). A present (H) row for a man already present on another
+// estate's chit that day is refused. Own rows of the same estate (corrections, a second job) are not a clash.
+var CLASH_ = null;   // date -> worker -> [estates present], read once per save call
+function chitClash_(row, added) {
+  if (String(row.muster) !== 'H' || !row.worker_id) return '';
+  var w = String(row.worker_id), d = String(row.date), e = String(row.estate), hit = '';
+  if (!CLASH_) { CLASH_ = {}; standingRows_('FH_MUSTER', null).forEach(function (r) {
+    if (r.muster !== 'H') return; var k = String(r.date).slice(0, 10) + '|' + r.worker_id; (CLASH_[k] = CLASH_[k] || []).push(String(r.estate)); }); }
+  (CLASH_[d + '|' + w] || []).concat((added || []).filter(function (r) { return String(r.worker_id) === w && String(r.date).slice(0, 10) === d && r.muster === 'H'; })
+    .map(function (r) { return String(r.estate); })).some(function (x) { if (x !== e) { hit = x; return true; } return false; });
+  return hit ? 'on_chit:' + hit : '';
 }
 
 // Month-to-date tonnes from the mill tickets, for the morning chit (v22). Counted by the delivery

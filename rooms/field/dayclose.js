@@ -477,7 +477,7 @@
 
   function render(container, c) {
     // 1.130: ask the office once who is on another estate's chit that day, then draw again (a helper is not missing at home)
-    if (c && c.date && EA.lists.refreshChitMen && navigator.onLine && !render.cm[c.estate + c.date]) {
+    if (c && c.date && EA.lists.refreshChitMen && navigator.onLine && !render.cm[c.estate + c.date] && EA.baru && EA.baru('estetlain', c.estate)) {
       render.cm[c.estate + c.date] = 1;
       EA.lists.refreshChitMen(c.date).then(function (ok) { if (ok && container && container.isConnected) render(container, c); });
     }

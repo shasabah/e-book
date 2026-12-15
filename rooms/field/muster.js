@@ -845,7 +845,7 @@
     if (c.screen === 'history' && EA.fh.history) return EA.fh.history.render(container, c);
     el = container; ctx = c;
     // 1.130 Pekerja estet lain: once a day, ask the office who is on another estate's chit (a man helping there is not asked for here)
-    if (navigator.onLine && EA.lists.refreshChitMen && !render.cm[c.estate + EA.today()]) {
+    if (navigator.onLine && EA.lists.refreshChitMen && !render.cm[c.estate + EA.today()] && EA.baru && EA.baru('estetlain', c.estate)) {
       render.cm[c.estate + EA.today()] = 1;
       EA.lists.refreshChitMen(EA.today()).then(function (ok) { var cm = EA.lists.chitMen(EA.today()), mine = Object.keys(cm).some(function (k) { return cm[k].h === c.estate; }); if (ok && mine && el === container && container.isConnected && estOn() && !(document.getElementById('sheet') || {}).innerHTML) render(container, c); });
     }

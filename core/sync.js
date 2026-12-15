@@ -220,7 +220,8 @@ window.EA = window.EA || {};
     Object.keys(fields || {}).forEach(function (k) { if (!(k in row)) row[k] = fields[k]; });
     // 1.130 Pekerja estet lain (Brief_Pekerja_Estet_Lain 1.0): a helper from another estate keeps his own code; his chit,
     // plan and work lines say which estate he belongs to. Done here, once, for every screen that saves a man's line.
-    if ((tab === 'FH_MUSTER' || tab === 'FH_PLAN' || tab === 'FH_WORK') && row.worker_id && !('home_estate' in row) && EA.lists.homeOf) {
+    // Only where Ciri baru "Pekerja estet lain" is on: elsewhere a row is sent exactly as before 1.130.
+    if ((tab === 'FH_MUSTER' || tab === 'FH_PLAN' || tab === 'FH_WORK') && row.worker_id && !('home_estate' in row) && EA.lists.homeOf && EA.baru && EA.baru('estetlain', estate)) {
       var he = EA.lists.homeOf(row.worker_id, estate);
       if (he && he !== estate) row.home_estate = he;
     }

@@ -858,10 +858,22 @@ var IMPORT_BY = 'IMPORT';
 // di ladang" at Meliau, which has not keyed a real day yet. Every old-data row carries an id starting IMP- (checked
 // in every tab of the live sheet, 26 Nov), and a correction keeps it, so that id also marks history.
 function live_(r) { return String(r.keyed_by) !== IMPORT_BY && String(r.id || '').indexOf('IMP-') !== 0; }
+// v1.130 (YC Lee, 15 Dec 2026 11:14 am "ok", Handoff_Sugut_Nov_Ramp_dan_U50 Fix 1, "Close November"): an estate's
+// closed-to date. A harvest, collect or lorry line dated on or before it is never "open": not in the lorry's or the
+// ticket's lot list (openHarvest), not in the field or ramp backlog. Nothing is changed or removed (Rule 4): month
+// totals, Rekod and History count those lines as before. Why: the 12 Dec November fix (fixSugutNov2026Write,
+// OWNER-FIX) added 20 Sugut harvest lines that are on no delivery note, so November lots came back on Ramp & lori.
+// Kept once, beside the switches (Rule 5): SWITCHES.closedTo, set from the office (closeMonth below; Sugut
+// 2026-11-30 by closeSugutNov15Dec). No estate has a date until YC closes a month there.
+var CLOSED_TO_DEFAULT_ = {};
+function closedToAll_() { var w = getJson_('SWITCHES', {}), m = {}, k; for (k in CLOSED_TO_DEFAULT_) m[k] = CLOSED_TO_DEFAULT_[k]; for (k in (w.closedTo || {})) m[k] = w.closedTo[k]; return m; }
+function closedTo_(estate) { return String(closedToAll_()[estate] || ''); }
+function afterClose_(estate) { var c = closedTo_(estate); return function (r) { return !c || String(r.date).slice(0, 10) > c; }; }
 function backlog(estate) {
-  var cut = standingRows_('FH_WORK', estate).filter(function (r) { return r.task_code === HARVEST_CODE && live_(r); });
-  var col = standingRows_('FH_COLLECT', estate).filter(live_);
-  var dis = standingRows_('FH_DISPATCH', estate).filter(live_);
+  var open = afterClose_(estate);   // v1.130: nothing on or before the closed-to date waits in the field or at the ramp
+  var cut = standingRows_('FH_WORK', estate).filter(function (r) { return r.task_code === HARVEST_CODE && live_(r) && open(r); });
+  var col = standingRows_('FH_COLLECT', estate).filter(function (r) { return live_(r) && open(r); });
+  var dis = standingRows_('FH_DISPATCH', estate).filter(function (r) { return live_(r) && open(r); });
   var now = new Date();
   var b = calcBacklog(cut, col, dis, Utilities.formatDate(now, 'Asia/Kuala_Lumpur', 'yyyy-MM-dd'));
   return { ok: true, estate: estate, at: Utilities.formatDate(now, 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
@@ -1104,8 +1116,9 @@ function openHarvest(estate) {
   var onTicket = {}, newest = newestId_('FH_WORK');
   standingRows_('FH_DISPATCH_LOT', estate).forEach(function (r) { var w = newest(r.work_id); onTicket[w] = (onTicket[w] || 0) + (Number(r.bunches) || 0); });
   standingRows_('FH_TICKET_HARV', estate).forEach(function (r) { if (r.source !== 'dn') { var w = newest(r.work_id); onTicket[w] = (onTicket[w] || 0) + (Number(r.bunches) || 0); } });
+  var open = afterClose_(estate);   // v1.130: a line on or before the estate's closed-to date is not open
   var lines = standingRows_('FH_WORK', estate).filter(function (r) {
-    if (!live_(r)) return false;
+    if (!live_(r) || !open(r)) return false;
     return r.task_code === HARVEST_CODE && Number(r.bunches) > 0 && r.date >= cut;
   }).map(function (r) { return { id: r.id, date: r.date, lot: r.lot, block: r.block, worker_id: r.worker_id, bunches: Number(r.bunches) - (onTicket[r.id] || 0) }; })
     .filter(function (r) { return r.bunches > 0; });
@@ -1637,7 +1650,7 @@ function phoneNames_(u) { try { var o = JSON.parse(String(u.phone_names || '{}')
 // v1.112 keraniDn (Brief_Kerani_DN_Meliau, signed 28 Nov 2026): estates where the Kerani keys Ramp & lorry and the DN.
 // v1.113 jentera (Handoff_Jentera_Peringkat_1 §1): estates where the Jentera lines are live on the chit and in Kerja (new look
 // only). Off: only the Owner sees them, on his own login and in Latihan.
-function switches_() { var w = getJson_('SWITCHES', {}); return { testModeOff: !!w.testModeOff, live: w.live || {}, cleanFrom: liveFrom_(), rupaBaru: w.rupaBaru || [], rupaEstates: w.rupaEstates || [], keraniDn: w.keraniDn || [], keraniKerja: w.keraniKerja || [], jentera: w.jentera || [], userKeeper: w.userKeeper || [] }; }
+function switches_() { var w = getJson_('SWITCHES', {}); return { testModeOff: !!w.testModeOff, live: w.live || {}, cleanFrom: liveFrom_(), rupaBaru: w.rupaBaru || [], rupaEstates: w.rupaEstates || [], keraniDn: w.keraniDn || [], keraniKerja: w.keraniKerja || [], jentera: w.jentera || [], userKeeper: w.userKeeper || [], closedTo: closedToAll_() }; }
 
 // When each phone last reached the office, with its app version and how many records were waiting.
 // Written at most every 5 minutes per phone (or when the version or waiting count changes).
@@ -3396,7 +3409,8 @@ function program_(estate, month) {
   });
   var cut = standingRows_('FH_WORK', estate).filter(function (r) { return r.task_code === HARVEST_CODE && live_(r); });
   var col = standingRows_('FH_COLLECT', estate).filter(live_), dis = standingRows_('FH_DISPATCH', estate).filter(live_);
-  function upTo(list, d) { return list.filter(function (r) { return String(r.date) <= d; }); }
+  var cTo = closedTo_(estate);   // v1.130: after the closed-to date, lines on or before it are not counted at the ramp
+  function upTo(list, d) { return list.filter(function (r) { var x = String(r.date); return x <= d && !(cTo && d > cTo && x.slice(0, 10) <= cTo); }); }
   Object.keys(days).forEach(function (d) {
     var o = days[d], c = cl[d];
     if (d >= from) o.closed = c && c.closed ? 'Y' : 'N';
@@ -4339,6 +4353,50 @@ function dropTkrsEstate16Nov() {
     }
   } finally { PRACTICE_ = was; BOOK_ = null; ROWS_MEMO_ = null; newGen_(); }
   Logger.log('dropTkrsEstate16Nov: ' + JSON.stringify(out));
+  return out;
+}
+
+/** v1.130: set an estate's closed-to date (yyyy-MM-dd), or clear it with ''. Kept in SWITCHES beside the other
+ *  switches, so the phones get it with them. Changes no record. */
+function closeMonth(estate, upTo) {
+  var est = String(estate || '').toUpperCase(), d = String(upTo || '');
+  if (!est || (d && !/^\d{4}-\d{2}-\d{2}$/.test(d))) throw new Error('closeMonth(estate, yyyy-MM-dd)');
+  var P = PropertiesService.getScriptProperties(), w = getJson_('SWITCHES', {});
+  w.closedTo = w.closedTo || {};
+  if (d) w.closedTo[est] = d; else delete w.closedTo[est];
+  P.setProperty('SWITCHES', JSON.stringify(w)); newGen_();
+  Logger.log('closeMonth: ' + JSON.stringify(w.closedTo));
+  return w.closedTo;
+}
+/** One-off (YC Lee, 15 Dec 2026 11:14 am "ok", Handoff Fix 1 "Close November"): Sugut closed to 30 Nov 2026. */
+function closeSugutNov15Dec() { return closeMonth('SSGT', '2026-11-30'); }
+
+/** One-off (YC Lee, 15 Dec 2026 11:14 am "ok", Handoff_Sugut_Nov_Ramp_dan_U50 Fix 2): the Kubota U50 mini excavator
+ *  SJQ6947 works at Sugut from early December (Decisions Log 1 Dec, Sugut roads), so it serves SSGT: on Sugut's
+ *  JENTERA group and chit, and no longer on Paitan's. Its home estate and owner are unchanged. Live and practice
+ *  sheets. Nothing is deleted: a new line names the change and replaces the old one (Rule 4). Running it twice does
+ *  nothing. After Sugut Block 1 it goes to Tangkarason and serves goes back to PTAN (YC will say when). */
+function u50ToSugut15Dec() {
+  var was = PRACTICE_, out = {};
+  try {
+    [false, true].forEach(function (prac) {
+      PRACTICE_ = prac; BOOK_ = null; ROWS_MEMO_ = null;
+      var ss = book_(), now = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
+      var ms = roomTab_(ss, 'LIST_MACHINES'), mh = ms.getRange(1, 1, 1, ms.getLastColumn()).getValues()[0];
+      var old = readRows_('LIST_MACHINES', null).standing.filter(function (r) { return String(r.reg_no || '').toUpperCase().replace(/\s+/g, '') === 'SJQ6947'; })[0];
+      var key = prac ? 'practice' : 'live';
+      if (!old) { out[key] = 'SJQ6947 not found'; return; }
+      if (String(old.serves || '').toUpperCase() === 'SSGT') { out[key] = 'already SSGT'; return; }
+      var row = {};
+      mh.forEach(function (c) { row[c] = old[c] === undefined ? '' : old[c]; });
+      row.id = 'FLT-PTAN-SJQ6947-SSGT-20261215'; row.replaces = old.id; row.status = 'active'; row.serves = 'SSGT';
+      row.keyed_by = 'OWN-ALL-01'; row.keyed_at = now; row.phone = 'OFFICE'; row.received_at = now;
+      row.note = 'Di Sugut dari awal Disember (jalan Sugut). Melayani SSGT. Rumah PTAN, pemilik tidak berubah.';
+      ms.appendRow(mh.map(function (c) { return plain(row[c] === undefined ? '' : row[c]); }));
+      out[key] = row.id + ' replaces ' + old.id;
+    });
+  } finally { PRACTICE_ = was; BOOK_ = null; ROWS_MEMO_ = null; newGen_(); }
+  Logger.log('u50ToSugut15Dec: ' + JSON.stringify(out));
   return out;
 }
 

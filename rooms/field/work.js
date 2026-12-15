@@ -981,13 +981,17 @@
     var c = rbCl(j)[l] || {}, why = !!c.why && (c.why !== 'lain' || String(c.note || '').trim().length > 2);
     return c.v === 'Y' || ((c.v === 'N' || c.v === 'X') && why);
   }
-  function rbColAnswered(j) { return j.lots.length > 0 && j.lots.every(function (l) { return rbColLotOk(j, l); }); }
+  // 1.132 (Ferezelly, Sugut, 16 Dec 2026 6:43 am, "issue to submit"): a tractor the chit gave no lot has no lot to answer;
+  // before, "SEMUA HABIS · 0 petak" could never be answered and SETERUSNYA stayed shut for good.
+  function rbColAnswered(j) { return j.lots.every(function (l) { return rbColLotOk(j, l); }); }
   function rbColState(j, l) { var c = rbCl(j)[l] || {}; return c.v === 'X' ? 'x' : c.v === 'Y' ? 'Y' : 'N'; }
   function rbColSync(j) {
     if (!rbOn() || !chit) return;
     if (j.task === 'LFF') { var cj = rbColOf(j); if (cj) rbColSync(cj); return; }
     if (j.task !== 'ITF') return;
     var cl = rbCl(j), all = [j].concat(rbColPartners(j)), st = { done: '', reason: '' };
+    // 1.132: no lot on the chit, nothing to answer: the tractor and its loader are done with the day's work
+    if (!j.lots.length) { all.forEach(function (x) { draft.status[x.key] = { done: 'Y', reason: '', rbc: 1 }; }); return; }
     if (!Object.keys(cl).length && !(draft.status[j.key] || {}).rbc) return;      // nothing answered here yet
     if (rbColAnswered(j)) {
       var not = j.lots.filter(function (l) { return rbColState(j, l) !== 'Y'; });
@@ -1045,6 +1049,8 @@
   }
   function rbColLotsHtml(j) {
     rbColNorm(j); rbColSync(j);
+    if (!j.lots.length) return '<div class="rb-lots-q" data-rbcol="' + j.key + '"><p class="hint rb-lead"><b>' + EA.t('Tiada petak dalam chit untuk traktor ini.', 'The chit gives this tractor no lot.') + '</b> ' +
+      EA.t('Tiada soalan petak. Teruskan.', 'No lot question. Carry on.') + '</p></div>';
     if (!rbColReady(j)) return '<div class="rb-lots-q" data-rbcol="' + j.key + '"><p class="rb-wait"><b>' + EA.t('Buah habis dikutip ke ramp?', 'All fruit taken to the ramp?') + '</b> ' +
       EA.t('keluar di sini selepas semua penuai dan pemandu diisi.', 'comes here once every harvester and driver is keyed.') + '</p></div>';
     return '<div class="rb-lots-q" data-rbcol="' + j.key + '"><p class="hint rb-lead"><b>' + EA.t('Buah habis dikutip ke ramp?', 'All fruit taken to the ramp?') + '</b> ' +

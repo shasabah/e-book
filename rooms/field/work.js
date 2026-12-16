@@ -1985,6 +1985,26 @@
         if (changed && el && document.body.contains(el) && !el.hidden && !el.contains(document.activeElement)) render(el, ctx);
       });
     }
+    // 1.134 Bantuan (Brief_Kenapa_Tak_Boleh_Kunci v1.1 §6A case 1, Tuan Ramnah 17 Dec): where the clerk keys the work, the
+    // staff who opens Kerja meant today's chit. The card says so and takes him there; the form stays one tap away for a
+    // day the clerk is on leave (Prosedur_Harian_Meliau §7: then the staff keys the work himself).
+    var bt = EA.bantuan && EA.bantuan.on(ctx.estate);
+    if (bt && !jk && (ctx.user.role === 'Staff' || ctx.user.role === 'Manager') && EA.keraniKerja && EA.keraniKerja(ctx.estate) && EA.local.get('fh.selfkey', '') !== EA.today()) {
+      el.innerHTML = head + EA.bantuan.card({ key: 'kkstaff', why: ['Kerja ini dikunci oleh kerani. Untuk chit hari ini, tekan CHIT.', 'This work is keyed by the clerk. For today\'s chit, tap CHIT.'],
+        more: ['Kerani isi kerja harian pagi esok dari kertas mandor. Petang: semak Lihat dulu, kemudian TUTUP HARI.', 'The clerk keys the day\'s work next morning from the mandor\'s sheet. Afternoon: check Lihat dulu, then TUTUP HARI.'],
+        who: 'Clerk', btn: ['TODAY\'S CHIT', 'Chit hari ini'], alt: ['CLERK ON LEAVE · KEY IT MYSELF', 'Kerani cuti · isi sendiri'] });
+      $('#wk-back').onclick = function () { location.hash = ''; };
+      EA.bantuan.wire(el, { kkstaff: function () { location.hash = 'field-harvest'; } }, { kkstaff: function () { EA.local.set('fh.selfkey', EA.today()); render(el, ctx); } }, ctx.user, ctx.estate);
+      return;
+    }
+    if (!chit && jk && bt) {
+      el.innerHTML = head + EA.bantuan.card({ key: 'nochit', why: ['Chit belum sampai ke pejabat', 'The morning chit has not reached the office yet'],
+        more: ['Tiada apa disimpan. Staf bertugas perlu tekan HANTAR di telefonnya (perlu isyarat).', 'Nothing is saved. The staff in charge must tap HANTAR on his phone (needs signal).'],
+        who: 'Staff', btn: ['TRY AGAIN', 'Cuba lagi'] });
+      $('#wk-back').onclick = function () { location.hash = ''; };
+      EA.bantuan.wire(el, { nochit: function () { render.fetching = false; if (EA.fh.refreshOfficeChits) EA.fh.refreshOfficeChits(ctx.estate).then(function () { render(el, ctx); }); } }, null, ctx.user, ctx.estate);
+      return;
+    }
     if (!chit && jk) {
       // 1.123 A2: nothing is saved until the chit has reached the office
       el.innerHTML = head + '<div class="card"><p class="warn"><span class="bm">Chit belum sampai ke pejabat</span><span class="en">The morning chit has not reached the office yet</span></p>' +
@@ -2640,8 +2660,36 @@
       });
   }
 
+  // 1.134 Bantuan (Brief_Kenapa_Tak_Boleh_Kunci v1.1 §6A case 2, Izza 16 Dec): a harvester on the chit with no bunch count.
+  // Never 0: 0 means he harvested nothing and cuts his pay (bunches are keyed even with the fruit still in the field,
+  // rule of 11 Nov). The card names him and goes to his row; nothing is saved.
+  function jkNoBunch(jobs) {
+    var hit = null;
+    jobs.some(function (j) {
+      if (jkType(j) !== 'harv') return false;
+      return j.people.some(function (w) { var ls = draft.lines[w] || []; var i = -1; ls.some(function (l, k) { if (jkBlank(l.bunches)) { i = k; return true; } return false; }); if (i >= 0) { hit = { w: w, i: i }; return true; } return false; });
+    });
+    return hit;
+  }
   function check(jobs, skipMissing) {
     var p = problems(jobs);
+    var nb = p.length && jk && EA.bantuan && EA.bantuan.on(ctx.estate) ? jkNoBunch(jobs) : null;
+    if (nb) {
+      var nm = jkName(nb.w);
+      ui().openSheet('<h2 id="sheet-title"><span class="bm">Belum boleh simpan</span><span class="en">Cannot save yet</span></h2>' +
+        EA.bantuan.card({ key: 'nobunch', why: [nm + ' belum ada jumlah tandan. Minta jumlah dari mandor. Jangan isi 0.', nm + ' has no bunch count. Ask the mandor for the count. Do not key 0.'],
+          more: ['0 bermaksud dia tidak menuai, dan gajinya dipotong.', '0 means he harvested nothing, and it cuts his pay.'], who: ['Kerani, dengan jumlah dari mandor', 'The clerk, with the mandor\'s count'],
+          btn: ['TO HIS ROW', 'Ke baris ' + nm] }) +
+        (p.length > 1 ? '<p class="hint">' + EA.t('Juga belum lengkap:', 'Also not complete:') + '</p>' + p.slice(0, 6).map(function (x) { return '<p class="msg"><span class="bm">' + esc(x[0]) + '</span><span class="en">' + esc(x[1]) + '</span></p>'; }).join('') : ''),
+        function (s) {
+          EA.bantuan.wire(s, { nobunch: function () {
+            ui().closeSheet();
+            var inp = $('[data-jkv="' + nb.w + '|' + nb.i + '|bunches"]');
+            if (inp) { inp.scrollIntoView({ block: 'center' }); inp.focus(); }
+          } }, null, ctx.user, ctx.estate);
+        });
+      return;
+    }
     if (p.length) {
       ui().openSheet('<h2 id="sheet-title"><span class="bm">Belum lengkap</span><span class="en">Not complete yet</span></h2>' +
         p.map(function (x) { return '<p class="msg"><span class="bm">' + esc(x[0]) + '</span><span class="en">' + esc(x[1]) + '</span></p>'; }).join('') +

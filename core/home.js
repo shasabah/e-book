@@ -202,6 +202,7 @@
   }
 
   // ---------- home ----------
+  EA.currentEstate = function () { var u = EA.currentUser(); return u ? currentEstate(u) : ''; };   // 1.134 Bantuan
   function currentEstate(u) {
     var e = EA.local.get(ESTATE_KEY, '');
     if (u.estates.indexOf(e) >= 0) return e;
@@ -468,12 +469,13 @@
     var sub = { '': p[0] === 'field-harvest' ? 'Chit pagi' : '', work: 'Kerja', collect: 'Ramp & lori', ticket: 'Tiket', close: 'Tutup hari', history: 'Rekod', program: 'Program' }[p[1] || ''];
     return n + (sub ? ' › ' + sub : (p[1] ? ' › ' + p[1] : ''));
   }
-  EA.reportProblem = function (u, estate) {
-    var scr = screenName(lastScreen);
+  EA.screenName = screenName;   // 1.134 Bantuan: a typed question carries the screen too
+  EA.reportProblem = function (u, estate, prefill) {
+    var scr = screenName(lastScreen || location.hash.slice(1));
     var st = function (r) { return r.state === 'fixed' ? '<span class="pb-st ok">' + EA.t('DIBAIKI', 'FIXED') + (r.fixedIn ? ' ' + esc(r.fixedIn) : '') + '</span>' : r.state === 'seen' ? '<span class="pb-st warn">' + EA.t('DILIHAT', 'SEEN') + '</span>' : '<span class="pb-st bad">' + EA.t('BARU', 'NEW') + '</span>'; };
     openSheet('<h2 id="sheet-title">' + EA.t('Laporkan masalah', 'Report a problem') + '</h2>' +
       '<div class="pb-auto"><b>' + EA.t('Ditambah oleh app:', 'Added by the app:') + '</b> ' + esc(scr) + ' · ' + esc(EA.phone() || '—') + ' · v' + esc(EA.RELEASE) + '</div>' +
-      '<div class="field"><label for="pb-text">' + EA.t('Apa yang salah? Skrin mana?', 'What went wrong? Which screen?') + '</label><textarea id="pb-text" class="text-input" rows="4" maxlength="300" placeholder="' + EA.t('cth Tiada butang tutup ladang ke ramp', 'e.g. No button to close field to ramp') + '"></textarea></div>' +
+      '<div class="field"><label for="pb-text">' + EA.t('Apa yang salah? Skrin mana?', 'What went wrong? Which screen?') + '</label><textarea id="pb-text" class="text-input" rows="4" maxlength="300" placeholder="' + EA.t('cth Tiada butang tutup ladang ke ramp', 'e.g. No button to close field to ramp') + '">' + esc(prefill || '') + '</textarea></div>' +
       '<p class="msg" id="pb-err" hidden></p><div class="actions"><button class="btn btn-main" type="button" id="pb-send">SEND<small>Hantar</small></button></div>' +
       '<div id="pb-mine"><p class="hint">' + EA.t('Memuat laporan anda…', 'Loading your reports…') + '</p></div>',
       function (sh) {
@@ -766,6 +768,18 @@
     }).join('');
   }
 
+  // 1.134 Bantuan (Brief_Kenapa_Tak_Boleh_Kunci v1.1 B + C): the ? at the top and the reason cards the shell knows
+  // (records refused or waiting too long, an old version), drawn on every screen while the stop lasts.
+  function renderHelp() {
+    var u = EA.currentUser(), box = $('bt-global');
+    if (!u || !EA.bantuan || !box) { if (box) box.hidden = true; return; }
+    var est = currentEstate(u);
+    EA.bantuan.topButton(u, est);
+    var h = EA.bantuan.globalHtml(u, est);
+    if (box.dataset.h === h) return;      // nothing changed: keep what is on screen (and the focus)
+    box.dataset.h = h; box.innerHTML = h; box.hidden = !h;
+    if (h) EA.bantuan.globalWire(box, u, est, function () { box.dataset.h = ''; renderHelp(); });
+  }
   function renderSync() {
     var n = EA.waiting(), oldest = EA.oldestWaiting(), last = EA.lastSent();
     var tooOld = n > 0 && oldest && (Date.now() - oldest) > EA.config.WARN_AFTER_HOURS * 3600000;
@@ -783,6 +797,7 @@
       $('last-sent').textContent = EA.t('Belum pernah dihantar', 'Never sent');
     }
     if (n > 0 && EA.nextRetry > Date.now()) $('last-sent').textContent += EA.t(' · Cuba lagi sendiri ', ' · Retries by itself ') + hhmm(new Date(EA.nextRetry));
+    renderHelp();
     var sending = EA.isSending();
     $('send-btn').disabled = sending || !EA.waitingMine();
     $('send-btn').textContent = sending ? EA.t('MENGHANTAR…', 'SENDING…') : EA.t('HANTAR', 'SEND');
@@ -814,6 +829,7 @@
     if (!u) { $('home-bar').className = ''; $('home-bar').innerHTML = ''; renderLogin(); return; }
     var estate = currentEstate(u);
     renderHeader(u, estate);
+    renderHelp();         // 1.134 Bantuan
     renderGreeting();
     renderTiles(u, estate);
     renderPlan(u);
@@ -1095,6 +1111,7 @@
   async function checkUpdate() {
     var v = await EA.checkUpdate();
     $('notice-update').hidden = !v;
+    if (EA.bantuan) { EA.bantuan.newVersion = !!v; renderHelp(); }
   }
 
   document.addEventListener('ea:sync', function () { if (EA.currentUser()) renderSync(); });

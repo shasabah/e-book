@@ -156,7 +156,11 @@ window.EA = window.EA || {};
     // 1.130 (Brief_Pekerja_Estet_Lain 1.0, signed by YC Lee 15 Dec 2026 11:34 am): helpers from another estate on the chit
     { key: 'estetlain', bm: 'Pekerja estet lain', en: 'Workers from another estate',
     nbm: 'Di chit, buka kerja → + PEKERJA ESTET LAIN → pilih estet dan nama. Dia kekal kod estet asal; tandan masuk estet ini. Seorang, satu chit sehari.',
-    nen: 'On the chit, open a job → + WORKERS FROM ANOTHER ESTATE → pick the estate and names. He keeps his home code; the crop is this estate\'s. One man, one chit a day.' }];
+    nen: 'On the chit, open a job → + WORKERS FROM ANOTHER ESTATE → pick the estate and names. He keeps his home code; the crop is this estate\'s. One man, one chit a day.' },
+    // 1.134 (Brief_Kenapa_Tak_Boleh_Kunci v1.1, signed by YC Lee 17 Dec 2026 7:22 am "Sign b plus c"): help in the app
+    { key: 'bantuan', bm: 'Bantuan · kenapa tak boleh kunci', en: 'Help · why can\'t I key',
+    nbm: 'Bila app menghalang, kad menyatakan sebab, siapa bertindak dan satu butang. ? di atas: soalan & jawapan, cari, TANYA SOALAN LAIN, Soalan saya. Rekod ditolak kekal di telefon: KUNCI SEMULA.',
+    nen: 'When the app stops someone, a card says why, who acts and one button. ? at the top: questions & answers, search, ask another question, my questions. Refused records stay on the phone: KEY AGAIN.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {
@@ -250,6 +254,17 @@ window.EA = window.EA || {};
 
   EA.waiting = function () { return get(K.queue, []).length; };
   // Entries this person can send now (their own).
+  // 1.134 KUNCI SEMULA: put refused records back on the waiting list as they were (same id: the office never took them).
+  // The entries stay in ea.refused, marked again:true, so the card that offered it is cleared.
+  EA.requeueRefused = function (ids) {
+    var r = get('ea.refused', []), q = get(K.queue, []), have = {}, n = 0;
+    q.forEach(function (it) { if (it && it.row) have[it.row.id] = 1; });
+    r.forEach(function (x) { if (ids.indexOf(x.id) >= 0 && x.row && !x.again && !have[x.id]) { var it = { tab: x.tab, row: x.row, savedAt: Date.now() }; if (x.pr) it.pr = 1; q.push(it); x.again = Date.now(); n++; } });
+    if (!n) return 0;
+    if (!set(K.queue, q)) return 0;
+    set('ea.refused', r); changed();
+    return n;
+  };
   EA.waitingMine = function () { var u = EA.currentUser(); return u ? get(K.queue, []).filter(mine(u)).length : 0; };
   // Is this entry still waiting on the phone?
   EA.isWaiting = function (id) { return get(K.queue, []).some(function (q) { return q.row.id === id; }); };
@@ -322,7 +337,10 @@ window.EA = window.EA || {};
         });
         if (refused.length) {
           var keep = get('ea.refused', []);
-          chunk.forEach(function (it) { if (refused.indexOf(it.row.id) >= 0) { var rr = (j.results || []).find(function (x) { return x.id === it.row.id; }); keep.push({ id: it.row.id, tab: it.tab, trip: it.row.trip || '', date: it.row.date || '', error: rr ? rr.error : '', at: Date.now() }); } });
+          chunk.forEach(function (it) { if (refused.indexOf(it.row.id) >= 0) { var rr = (j.results || []).find(function (x) { return x.id === it.row.id; }); keep.push({ id: it.row.id, tab: it.tab, trip: it.row.trip || '', date: it.row.date || '', error: rr ? rr.error : '', at: Date.now(),
+            // 1.134 (Brief_Kenapa_Tak_Boleh_Kunci v1.1 §3: "A refused record is never lost"): the whole record, so that once
+            // the day is opened again it is keyed again with KUNCI SEMULA, never typed again
+            pr: it.pr ? 1 : 0, estate: it.row.estate || '', row: it.row }); } });
           set('ea.refused', keep.slice(-200)); refusedAll += refused.length;
         }
         // Read the list again: something may have been saved while this was sending.

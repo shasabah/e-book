@@ -510,6 +510,9 @@
         '<p class="hint">' + EA.t('Pilih mana-mana — tidak perlu ikut turutan.', 'Pick any one — they do not have to be in order.') + '</p></div>';
       html += exceptions(ctx.estate, day.chit, ck);   // 1.123 A11
       if (day.reopened) html += '<p class="warn"><b>' + EA.t('Dibuka semula · ', 'Reopened · ') + esc(niceDate(day.date)) + '</b> <span class="bm">Kerani minta pembetulan. Selepas pembetulan dikunci, tutup hari ini semula.</span></p>';
+      // 1.134 Bantuan (Brief_Kenapa_Tak_Boleh_Kunci v1.1 B): the first thing still missing, who acts, straight to that line
+      if (bad.length && EA.bantuan && EA.bantuan.on(ctx.estate)) html += EA.bantuan.card({ key: 'dcmiss', why: [bad[0].bm + (bad.length > 1 ? ' (+' + (bad.length - 1) + ' lagi)' : ''), bad[0].en + (bad.length > 1 ? ' (+' + (bad.length - 1) + ' more)' : '')],
+        more: ['Hari belum boleh ditutup.', 'The day cannot be closed yet.'], who: 'self', btn: ['TO THAT LINE', 'Ke baris itu'] });
       if (bad.length) {
         html += '<div class="card dc-miss"><h2>' + EA.t('Belum lengkap · ', 'Not complete · ') + esc(niceDate(day.date)) + '</h2>' +
           '<p class="hint">' + EA.t(bad.length + ' perkara. Betulkan di sini, kemudian tutup.', bad.length + (bad.length > 1 ? ' things' : ' thing') + '. Fix here, then close.') + '</p>' +
@@ -544,6 +547,7 @@
     }).join('') + '</details>';
     el.innerHTML = html;
     wire();
+    if (EA.bantuan && el.querySelector('[data-bt="dcmiss"]')) EA.bantuan.wire(el, { dcmiss: function () { var m = el.querySelector('.dc-miss .dc-bad'); if (m) { m.scrollIntoView({ block: 'center' }); var f = m.querySelector('button'); if (f) f.focus(); } } }, null, ctx.user, ctx.estate);
     if (lfHtml && EA.fh.lfWire) EA.fh.lfWire(el, ctx.user, function () { render(el, ctx); }, lfChits(ctx.estate));
     // 1.123 A10: the clerk's work comes from the office; the screen redraws when it changed
     if (EA.fh.refreshOfficeChits && EA.keraniKerja && EA.keraniKerja(ctx.estate) && !render.fetching) {

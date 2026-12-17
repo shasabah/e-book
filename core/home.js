@@ -882,6 +882,29 @@
     // 1.130 Pekerja estet lain
     on_chit: ['Pekerja ini sudah dalam chit estet lain hari itu. Seorang, satu chit sehari: minta estet itu keluarkan dia dulu.', 'This worker is already on another estate\'s chit that day. One man, one chit a day: ask that estate to take him off first.']
   };
+  // 1.134 (Brief_Kenapa_Tak_Boleh_Kunci v1.1, A1): what the office refused, each by its own reason. Before, every refusal
+  // but on_chit was told as "pembetulan DN ditolak: lori sudah ada tiket" — a closed day included, which is not about a
+  // lorry at all. The reasons are kept with each record in ea.refused; the DN words are for "ticketed" only.
+  function refusedText(n) {
+    var by = {}, order = [];
+    EA.local.get('ea.refused', []).slice(-n).forEach(function (x) {
+      var k = String(x.error || '').split(':')[0];
+      if (!by[k]) { by[k] = []; order.push(k); }
+      by[k].push(x);
+    });
+    function days(xs) { var d = []; xs.forEach(function (x) { var v = String(x.date || ''); if (v && d.indexOf(v) < 0) d.push(v); }); return d.sort().map(function (v) { return v.slice(8, 10) + '/' + v.slice(5, 7); }).join(', '); }
+    return order.map(function (k) {
+      var xs = by[k], c = xs.length, dd = days(xs);
+      if (k === 'on_chit') return c + EA.t(' orang ditolak: sudah dalam chit ', ' refused: already on the chit of ') +
+        xs.map(function (x) { return String(x.error).split(':')[1]; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(', ') +
+        EA.t(' hari itu. Seorang, satu chit sehari.', ' that day. One man, one chit a day.');
+      if (k === 'ticketed') return c + EA.t(' pembetulan DN ditolak: lori sudah ada tiket. Hubungi kerani.', ' DN correction refused: the lorry already has a ticket. Call the clerk.');
+      return c + EA.t(' rekod ditolak', ' records refused') + (dd ? ' (' + dd + ')' : '') + ': ' +
+        (k ? refusalText(k) : EA.t('Pejabat menolak. Hantar tangkapan skrin kepada Yu Chen.', 'The office refused. Send a screenshot to Yu Chen.'));
+    }).join(' · ');
+  }
+  window.addEventListener('ea:refused', function (e) { var n = e && e.detail && e.detail.n; if (n) toast(refusedText(n), 'bad'); });
+  EA.refusedText = refusedText;
   function refusalText(e) {
     var k = String(e).split(':')[0], m = REFUSED[k];
     return m ? EA.t(m[0], m[1]) : EA.t('Pejabat menolak (', 'Office refused (') + e + EA.t('). Hantar tangkapan skrin kepada Yu Chen.', '). Send a screenshot to Yu Chen.');
@@ -899,13 +922,7 @@
       '<div class="actions"><button class="btn btn-main" type="button" id="clash-ok">OK<small>Faham</small></button></div>',
       function (s) { s.querySelector('#clash-ok').onclick = closeSheet; });
     else if (r.error) toast(refusalText(r.error), 'bad');
-    else if (r.refused && (EA.local.get('ea.refused', []).slice(-r.refused).some(function (x) { return /^on_chit:/.test(String(x.error)); }))) {
-      // 1.130 Pekerja estet lain: say which man and which estate
-      var oc = EA.local.get('ea.refused', []).slice(-r.refused).filter(function (x) { return /^on_chit:/.test(String(x.error)); });
-      toast(oc.length + EA.t(' orang ditolak: sudah dalam chit ', ' refused: already on the chit of ') + oc.map(function (x) { return String(x.error).split(':')[1]; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(', ') +
-        EA.t(' hari itu. Seorang, satu chit sehari.', ' that day. One man, one chit a day.'), 'bad');
-    }
-    else if (r.refused) toast(r.refused + EA.t(' pembetulan DN ditolak: lori sudah ada tiket. Hubungi kerani.', ' DN correction refused: the lorry already has a ticket. Call the clerk.'), 'bad');
+    else if (r.refused) { /* 1.134: told by the ea:refused listener above, each by its own reason (HANTAR and sending by itself alike) */ }
     else if (r.sent) toast(r.sent + EA.t(' dihantar', ' sent') + (r.test ? EA.t(' (ujian)', ' (test)') : ''));
   };
 

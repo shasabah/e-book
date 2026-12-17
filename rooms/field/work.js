@@ -2087,6 +2087,10 @@
     // for the whole afternoon after the window became 5 — the same fault as a Bahasa line naming an English
     // button: wording that tells the staff something the screen no longer does.
     var n = windowDays();
+    // 1.134 (Brief_Kenapa_Tak_Boleh_Kunci v1.1, A3): "dibetulkan atas permintaan kerani" only when the clerk really asked
+    // (the chit carries fixAsk). Tuan Ramnah saw it on 17 Dec on an older day nobody had asked about, and was confused.
+    if (!chit.fixAsk) return '<p class="warn fix-band" id="wk-fixband"><b>' + esc(niceDate(chit.date)) + '</b> <span class="bm">Hari ' + esc(niceDate(chit.date)) + ' belum ditutup. Kerja hari itu boleh dikunci dalam ' + n + ' hari sahaja.</span>' +
+      '<span class="en">' + esc(niceDate(chit.date)) + ' is not closed yet. Its work can be keyed for ' + n + ' days only.</span></p>';
     return '<p class="warn fix-band" id="wk-fixband"><b>' + EA.t('Betulkan · ', 'Fixing · ') + esc(niceDate(chit.date)) + '</b> <span class="bm">Chit hari itu sudah dibetulkan atas permintaan kerani. Kemas kini kerja supaya sama dengan chit. Boleh dibuat dalam ' + n + ' hari sahaja.</span>' +
       '<span class="en">That day\'s chit was fixed at the clerk\'s request. Bring the work up to date so it matches the chit. Open for ' + n + ' days only.</span></p>';
   }

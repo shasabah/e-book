@@ -431,6 +431,9 @@ window.EA = window.EA || {};
     if (sending) return { busy: true };
     var r = await sendNow();
     if (!r.test) planRetry(r.error || (EA.waitingMine() ? 'refused' : ''));
+    // 1.134 (Brief_Kenapa_Tak_Boleh_Kunci v1.1, A2): a record the office refused leaves the waiting list, whether HANTAR
+    // was pressed or the phone sent by itself. Say so every time (the shell shows it), not only after HANTAR.
+    if (r.refused) { try { window.dispatchEvent(new CustomEvent('ea:refused', { detail: { n: r.refused } })); } catch (e) {} }
     return r;
   };
   EA.isSending = function () { return sending; };

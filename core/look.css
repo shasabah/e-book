@@ -1498,3 +1498,23 @@ table.jk.lf-tab th, table.jk.lf-tab td { padding-left: 4px; padding-right: 4px; 
 .rb-helpbox { margin-top: 10px; padding: 10px; border: 1px solid #E9C77E; border-radius: 12px; background: #FFFAF0; }
 .rb-helpbox .rb-bg4 { margin-bottom: 8px; }
 .rb-help-n { display: block; color: #7a4d05; font-weight: 600; }
+
+/* 1.135 Bantuan (Brief_Kenapa_Tak_Boleh_Kunci v1.1 B + C): the round ? beside the name, the reason card, the answer book. */
+.help-btn { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--slate-ink); background: transparent; color: var(--slate-ink);
+  font: 700 1.25rem/1 var(--font); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.help-btn:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+.bt-global { padding-top: 10px; }
+.bt-card { background: var(--wait-soft); border: 2px solid var(--wait); border-radius: var(--card-r); padding: 14px 16px; margin: 0 0 12px; color: var(--ink); }
+.bt-card .bt-why { margin: 0 0 6px; font-size: 1.05rem; }
+.bt-card .bt-why span { display: block; font-size: .92rem; color: var(--muted); margin-top: 4px; font-weight: 400; }
+.bt-card .bt-who { margin: 0 0 10px; font-size: .95rem; }
+.bt-card .bt-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.bt-card .bt-acts .btn { flex: 1 1 200px; margin: 0; }
+.bt-not { display: block; margin: 10px 0 0; padding: 6px 0; border: 0; background: none; color: var(--hq); font: 600 .92rem var(--font); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.bt-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 14px; }
+.bt-q { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 10px 12px; }
+.bt-q summary { font-weight: 600; cursor: pointer; }
+.bt-q ol { margin: 8px 0 2px; padding-left: 22px; }
+.bt-q li { margin: 4px 0; }
+.bt-mine li span { display: flex; flex-direction: column; gap: 2px; }
+.bt-ans { color: var(--ok); font-weight: 600; }

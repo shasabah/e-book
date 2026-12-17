@@ -155,7 +155,7 @@ var ROOM_TABS = {
   // 1.128 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): what the Owner did with each problem, one line per step,
   // never deleted. ref = the problem's id (APP_ERROR id, or R<row> for a refused save); state seen or fixed; version =
   // the release that fixed it. The newest line for a ref is its state now.
-  PROBLEM_LOG: ['ref', 'state', 'version']
+  PROBLEM_LOG: ['ref', 'state', 'version', 'answer']   // 1.135 answer: the reply to a typed question (Bantuan, state "answered")
 };
 
 // ---------------- v1.43 TUTUP HARI: the day lock ----------------
@@ -1867,12 +1867,14 @@ function adminProblems_() {
   var ps = problemStates_();
   out.forEach(function (x) {
     if (x.kind === 'error' && /^lapor/.test(x.where)) { x.kind = 'report'; x.where = x.where.replace(/^lapor\s*[:·]?\s*/, ''); }
+    if (x.kind === 'error' && /^tanya/.test(x.where)) { x.kind = 'tanya'; x.where = x.where.replace(/^tanya\s*[:·]?\s*/, ''); }   // 1.135 Bantuan
     var s1 = ps[x.id];
+    x.answer = s1 ? s1.answer || '' : '';
     x.state = s1 ? s1.state : (seen.indexOf(x.id) >= 0 ? 'seen' : '');
     x.fixedIn = s1 && s1.state === 'fixed' ? s1.version : '';
     x.seen = !!x.state;
   });
-  out.sort(function (a, b) { return (a.seen ? 1 : 0) - (b.seen ? 1 : 0) || (a.kind === 'report' ? 0 : 1) - (b.kind === 'report' ? 0 : 1) || (a.at < b.at ? 1 : a.at > b.at ? -1 : 0); });
+  out.sort(function (a, b) { return (a.seen ? 1 : 0) - (b.seen ? 1 : 0) || (a.kind === 'report' || a.kind === 'tanya' ? 0 : 1) - (b.kind === 'report' || b.kind === 'tanya' ? 0 : 1) || (a.at < b.at ? 1 : a.at > b.at ? -1 : 0); });
   return { ok: true, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), problems: out.slice(0, 80), fresh: out.filter(function (x) { return !x.seen; }).length };
 }
 
@@ -2067,14 +2069,21 @@ function problemStates_() {
   var out = {}, sh = book_().getSheetByName('PROBLEM_LOG');
   if (!sh || sh.getLastRow() < 2) return out;
   var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), h = v[0];
-  var ir = h.indexOf('ref'), is = h.indexOf('state'), iv = h.indexOf('version');
-  for (var i = 1; i < v.length; i++) out[String(v[i][ir])] = { state: String(v[i][is]), version: String(v[i][iv] || '') };
+  var ir = h.indexOf('ref'), is = h.indexOf('state'), iv = h.indexOf('version'), ia = h.indexOf('answer');
+  for (var i = 1; i < v.length; i++) {
+    var k = String(v[i][ir]), prev = out[k], ans = ia >= 0 ? String(v[i][ia] || '') : '';
+    // 1.135: an answer stays with its question when a later step (seen, fixed) is written
+    out[k] = { state: String(v[i][is]), version: String(v[i][iv] || ''), answer: ans || (prev ? prev.answer : '') };
+  }
   return out;
 }
 function adminProblemState_(user, req) {
   var state = String(req.state || ''), ver = String(req.fixedIn || '').replace(/[^0-9.]/g, '').slice(0, 12);   // req.version is the app's own version
-  if (state !== 'seen' && state !== 'fixed') return { ok: false, error: 'bad_state' };
+  // 1.135 Bantuan: "answered" carries the reply to a typed question (Brief_Kenapa_Tak_Boleh_Kunci v1.1 §3A step 3)
+  var answer = String(req.answer || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (state !== 'seen' && state !== 'fixed' && state !== 'answered') return { ok: false, error: 'bad_state' };
   if (state === 'fixed' && !ver) return { ok: false, error: 'need_version' };
+  if (state === 'answered' && answer.length < 3) return { ok: false, error: 'need_answer' };
   var ids = (req.ids || []).map(function (x) { return String(x).slice(0, 80); }).filter(String).slice(0, 100);
   if (!ids.length) return { ok: false, error: 'nothing' };
   var lock = LockService.getScriptLock();
@@ -2084,7 +2093,7 @@ function adminProblemState_(user, req) {
     var now = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), today = todayKL_();
     ids.forEach(function (id, i) {
       var row = { id: 'PB-' + now.replace(/\D/g, '') + '-' + i + '-' + Math.random().toString(36).slice(2, 6), date: today, company: '', estate: 'SDK', keyed_by: user.user_code,
-        keyed_at: now, phone: String(req.phone || ''), status: 'active', replaces: '', received_at: now, ref: id, state: state, version: ver };
+        keyed_at: now, phone: String(req.phone || ''), status: 'active', replaces: '', received_at: now, ref: id, state: state, version: ver, answer: state === 'answered' ? answer : '' };
       sh.appendRow(head.map(function (c) { return plain(row[c] === undefined ? '' : row[c]); }));
     });
   } finally { lock.releaseLock(); }
@@ -2094,10 +2103,10 @@ function adminProblemState_(user, req) {
 function myReports_(user, req) {
   var ps = problemStates_(), out = [];
   readRows_('APP_ERROR', null).all.forEach(function (r) {
-    if (String(r.keyed_by) !== String(user.user_code) || !/^lapor/.test(String(r.where))) return;
-    var s1 = ps[String(r.id)];
-    out.push({ id: String(r.id), at: String(r.keyed_at || '').slice(0, 16), where: String(r.where).replace(/^lapor\s*[:·]?\s*/, ''), message: String(r.message || '').slice(0, 300),
-      state: s1 ? s1.state : '', fixedIn: s1 && s1.state === 'fixed' ? s1.version : '' });
+    if (String(r.keyed_by) !== String(user.user_code) || !/^(lapor|tanya)/.test(String(r.where))) return;
+    var s1 = ps[String(r.id)], tanya = /^tanya/.test(String(r.where));   // 1.135 Bantuan: a typed question and its answer
+    out.push({ id: String(r.id), kind: tanya ? 'tanya' : 'lapor', at: String(r.keyed_at || '').slice(0, 16), where: String(r.where).replace(/^(lapor|tanya)\s*[:·]?\s*/, ''), message: String(r.message || '').slice(0, 300),
+      state: s1 ? s1.state : '', fixedIn: s1 && s1.state === 'fixed' ? s1.version : '', answer: s1 ? s1.answer || '' : '' });
   });
   out.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
   return { ok: true, reports: out.slice(0, 20) };

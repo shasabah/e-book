@@ -33,7 +33,8 @@ var FILES = [
   'manifest.webmanifest', 'core/icons/logo.svg', 'core/icons/favicon-32.png', 'core/icons/apple-touch-icon.png',
   'core/icons/icon-192.png', 'core/icons/icon-512.png', 'core/icons/icon-maskable-512.png',
   'lists/test-workers.js',
-  'lists/people.js', 'lists/calendar.js'
+  'lists/people.js', 'lists/calendar.js',
+  'lists/jawapan.js', 'core/bantuan.js'
 ];
 
 // v1.77 (Yu Chen, 19 Nov 2026: "we have difficulty and delay time of loading a new version").

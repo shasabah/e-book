@@ -192,11 +192,13 @@ EA.roomViews = EA.roomViews || {};
     if (!list.length) h += '<p class="hint">' + t('Tiada masalah baru.', 'No new problems.') + '</p>';
     list.forEach(function (x) {
       // 1.128: a person's own report first; each problem moves Baru → Dilihat → Dibaiki (versi), and the sender sees it.
-      var head = x.kind === 'report' ? t('Laporan: ', 'Report: ') + esc(x.message) : x.kind === 'refused' ? t('Ditolak pejabat: ', 'Refused by the office: ') + esc(x.message) : t('Ralat di telefon: ', 'Error on a phone: ') + esc(x.where);
-      var st = x.state === 'fixed' ? '<i class="pb-st ok">' + t('DIBAIKI', 'FIXED') + (x.fixedIn ? ' ' + esc(x.fixedIn) : '') + '</i>' : x.state === 'seen' || x.seen ? '<i class="pb-st warn">' + t('DILIHAT', 'SEEN') + '</i>' : '<i class="pb-st bad">' + t('BARU', 'NEW') + '</i>';
-      h += '<div class="adm-pb' + (x.seen ? ' seen' : '') + (x.kind === 'report' ? ' rep' : '') + '"><b>' + head + ' ' + st + '</b>' + (x.kind === 'refused' || x.kind === 'report' ? esc(x.where) : esc(x.message)) +
+      var head = x.kind === 'tanya' ? t('Soalan: ', 'Question: ') + esc(x.message) : x.kind === 'report' ? t('Laporan: ', 'Report: ') + esc(x.message) : x.kind === 'refused' ? t('Ditolak pejabat: ', 'Refused by the office: ') + esc(x.message) : t('Ralat di telefon: ', 'Error on a phone: ') + esc(x.where);
+      var st = x.state === 'answered' ? '<i class="pb-st ok">' + t('DIJAWAB', 'ANSWERED') + '</i>' : x.state === 'fixed' ? '<i class="pb-st ok">' + t('DIBAIKI', 'FIXED') + (x.fixedIn ? ' ' + esc(x.fixedIn) : '') + '</i>' : x.state === 'seen' || x.seen ? '<i class="pb-st warn">' + t('DILIHAT', 'SEEN') + '</i>' : '<i class="pb-st bad">' + t('BARU', 'NEW') + '</i>';
+      h += '<div class="adm-pb' + (x.seen ? ' seen' : '') + (x.kind === 'report' || x.kind === 'tanya' ? ' rep' : '') + '"><b>' + head + ' ' + st + '</b>' + (x.kind === 'refused' || x.kind === 'report' || x.kind === 'tanya' ? esc(x.where) : esc(x.message)) +
+        (x.answer ? '<span class="bt-ans">' + t('Jawapan: ', 'Answer: ') + esc(x.answer) + '</span>' : '') +
         '<span>' + esc(x.who) + ' · ' + esc(x.phone) + ' · ' + esc(when(x.at)) + (x.version ? ' · v' + esc(x.version) : '') + '</span>' +
         (x.state !== 'fixed' ? '<span class="pb-acts">' + (!x.seen ? '<button type="button" class="btn btn-ghost" data-pbs="' + esc(x.id) + '">SEEN<small>Dilihat</small></button>' : '') +
+          (x.kind === 'tanya' ? '<button type="button" class="btn btn-main" data-pba="' + esc(x.id) + '">ANSWER<small>Jawab</small></button>' : '') +   // 1.135 Bantuan
           '<button type="button" class="btn btn-ghost" data-pbf="' + esc(x.id) + '">FIXED IN…<small>Dibaiki dalam…</small></button></span>' : '') + '</div>';
     });
     h += '</div>';
@@ -276,6 +278,22 @@ EA.roomViews = EA.roomViews || {};
       });
   }
   // 1.128: a problem fixed, and in which release (the sender sees it).
+  // 1.135 Bantuan: answer a typed question; the sender sees it under "Soalan saya" (at most 5 short steps, button names as on screen)
+  function answerSheet(id) {
+    EA.ui.openSheet('<h2 id="sheet-title">' + t('Jawab soalan', 'Answer the question') + '</h2>' +
+      '<div class="field"><textarea id="pa-text" class="text-input" rows="5" maxlength="500" placeholder="' + t('1. … 2. … (butang seperti di skrin)', '1. … 2. … (buttons as on the screen)') + '"></textarea></div><p class="msg" id="pa-err" hidden></p>' +
+      '<div class="actions"><button class="btn btn-ghost btn-back" type="button" id="pa-back">‹ BACK<small>‹ BALIK</small></button><button class="btn btn-main" type="button" id="pa-ok">SEND<small>Hantar jawapan</small></button></div>', function (sh) {
+        sh.querySelector('#pa-back').onclick = EA.ui.closeSheet;
+        sh.querySelector('#pa-ok').onclick = async function () {
+          var a = sh.querySelector('#pa-text').value.replace(/\s+/g, ' ').trim();
+          if (a.length < 3) { var m = sh.querySelector('#pa-err'); m.textContent = t('Tulis jawapan.', 'Write the answer.'); m.hidden = false; return; }
+          this.disabled = true;
+          var j = await load('problems', 'adminProblemState', { state: 'answered', answer: a, ids: [id] });
+          if (!j || !j.ok) { this.disabled = false; var m2 = sh.querySelector('#pa-err'); m2.textContent = errText((j && j.error) || 'busy'); m2.hidden = false; return; }
+          EA.ui.closeSheet(); EA.ui.toast(t('Jawapan dihantar', 'Answer sent'));
+        };
+      });
+  }
   function fixedSheet(id) {
     EA.ui.openSheet('<h2 id="sheet-title">' + t('Dibaiki dalam versi?', 'Fixed in which version?') + '</h2>' +
       '<div class="field"><input id="pf-ver" class="text-input" inputmode="decimal" maxlength="10" value="' + esc(EA.RELEASE) + '"></div><p class="msg" id="pf-err" hidden></p>' +
@@ -335,6 +353,7 @@ EA.roomViews = EA.roomViews || {};
     if (ps) ps.onclick = function () { var d = cached('problems') || {}; load('problems', 'adminProblemState', { state: 'seen', ids: (d.problems || []).filter(function (x) { return !x.seen; }).map(function (x) { return x.id; }) }); };
     el.querySelectorAll('[data-pbs]').forEach(function (b) { b.onclick = function () { load('problems', 'adminProblemState', { state: 'seen', ids: [b.dataset.pbs] }); }; });
     el.querySelectorAll('[data-pbf]').forEach(function (b) { b.onclick = function () { fixedSheet(b.dataset.pbf); }; });
+    el.querySelectorAll('[data-pba]').forEach(function (b) { b.onclick = function () { answerSheet(b.dataset.pba); }; });
     el.querySelectorAll('[data-lw]').forEach(function (b) { b.onclick = function () { logWhat = b.dataset.lw; logPage = 0; load('log', 'adminLog', { what: logWhat, page: 0 }); }; });
     var lm = el.querySelector('#log-more'); if (lm) lm.onclick = function () { logPage++; load('log', 'adminLog', { what: logWhat, page: logPage }); };
     el.querySelectorAll('[data-swc]').forEach(function (b) { b.onclick = function () { cellSwitch(b.dataset.swc, b.dataset.est); }; });

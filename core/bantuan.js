@@ -111,10 +111,27 @@
       a.steps.slice(0, 5).map(function (s) { return '<li>' + esc(t(s[0], s[1])) + '</li>'; }).join('') + '</ol></details>';
   }
   function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' '); }
+  // 1.136 (YC Lee 17 Dec 2026 10:32 pm "build 1.136", after the practical test: 16 of 53 everyday searches found nothing,
+  // 3 the wrong answer). Small words people add ("tak boleh hantar") are left out; a word matches the start of a whole word
+  // ("brondol" finds "brondolan", "tak" no longer finds "traktor"); each answer also carries the other words people use (k);
+  // a word in the question counts most, then those words, then the steps; best first. Two-letter words must match whole.
+  var STOP = ' tak tidak x boleh bole nak mahu hendak saya aku kami kita kenapa mengapa macam mana bagaimana apa cara how why what ' +
+    'to the a an is are i my me can cannot cant not no dan di ke dari yang dengan itu ini ada sudah dah lagi pun la lah je sahaja ' +
+    'untuk buat do does it in on of for please tolong ';
+  function words(s) { return norm(s).split(/\s+/).filter(function (x) { return x.length > 1; }); }
+  B.terms = function (text) { return words(text).filter(function (x) { return STOP.indexOf(' ' + x + ' ') < 0; }); };
+  function hit(ws, x) { for (var i = 0; i < ws.length; i++) { if (x.length < 3 ? ws[i] === x : ws[i].indexOf(x) === 0) return true; } return false; }
   B.search = function (list, text) {
-    var w = norm(text).split(/\s+/).filter(function (x) { return x.length > 1; });
+    var w = B.terms(text);
     if (!w.length) return list;
-    return list.filter(function (a) { var h = norm(a.q.join(' ') + ' ' + a.steps.map(function (s) { return s.join(' '); }).join(' ')); return w.every(function (x) { return h.indexOf(x) >= 0; }); });
+    return list.map(function (a, i) {
+      var tq = words(a.q.join(' ')), tk = words(a.k || ''), ts = words(a.steps.map(function (s) { return s.join(' '); }).join(' '));
+      var sc = 0, got = 0;
+      w.forEach(function (x) { var v = hit(tq, x) ? 3 : hit(tk, x) ? 2 : hit(ts, x) ? 1 : 0; sc += v; if (v) got++; });
+      return { a: a, sc: sc + got * 10, i: i };
+    }).filter(function (r) { return r.sc > 0; })
+      .sort(function (x, y) { return y.sc - x.sc || x.i - y.i; })
+      .map(function (r) { return r.a; });
   };
   var STATE = function (r) {
     if (r.answer) return '<span class="pb-st ok">' + t('DIJAWAB', 'ANSWERED') + '</span>';
@@ -127,15 +144,17 @@
     var list = mineList(u, est);
     ui().openSheet('<h2 id="sheet-title">' + t('Bantuan · Soalan & Jawapan', 'Help · Questions & Answers') + '</h2>' +
       '<div class="field"><input id="bt-find" class="text-input" type="search" placeholder="' + t('Cari, cth tandan, chit, HANTAR', 'Search, e.g. bunches, chit, HANTAR') + '" autocomplete="off"></div>' +
-      '<div id="bt-list" class="bt-list"></div>' +
-      '<div class="actions"><button class="btn btn-main" type="button" id="bt-ask">ASK ANOTHER QUESTION<small>Tanya soalan lain</small></button>' +
+      // 1.136: the two buttons and Soalan saya sit under the search box, not below 13 questions (small phones had to scroll)
+      '<div class="actions bt-top"><button class="btn btn-main" type="button" id="bt-ask">ASK ANOTHER QUESTION<small>Tanya soalan lain</small></button>' +
       '<button class="btn btn-ghost" type="button" id="bt-rep">REPORT A PROBLEM<small>Laporkan masalah</small></button></div>' +
-      '<div id="bt-mine"></div>',
+      '<div id="bt-mine"></div>' +
+      '<div id="bt-list" class="bt-list"></div>',
       function (sh) {
         var box = sh.querySelector('#bt-list'), find = sh.querySelector('#bt-find');
         function draw() {
           var l = B.search(list, find.value);
-          box.innerHTML = l.length ? l.map(function (a) { return entryHtml(a, a.id === openId || l.length === 1); }).join('') :
+          var q = B.terms(find.value).length;   // 1.136: with a search, the best answer opens by itself
+          box.innerHTML = l.length ? l.map(function (a, i) { return entryHtml(a, a.id === openId || l.length === 1 || (q && i === 0)); }).join('') :
             '<p class="hint">' + t('Tiada jawapan untuk itu. Tekan TANYA SOALAN LAIN.', 'No answer for that. Tap TANYA SOALAN LAIN.') + '</p>';
         }
         find.oninput = draw; draw();

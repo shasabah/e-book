@@ -16,14 +16,19 @@
   function testUser() { var u = EA.currentUser(); return !!u && /^T-/.test(String(u.code)); }
 
   // ---------- small messages ----------
-  var toastTimer;
-  function toast(text, kind) {
+  var toastTimer, toastStay = null;
+  // 1.136 (YC Lee 17 Dec 2026 "build 1.136"; practical test: the refused reason flashed for 3 seconds as a round red bubble,
+  // words cut at the edges). stay: the message stays until tapped (refused records). A short message shown over it brings
+  // it back when it goes, so the reason is never lost.
+  function toast(text, kind, stay) {
     var t = $('toast');
     t.textContent = text;
-    t.className = 'toast' + (kind ? ' ' + kind : '');
+    t.className = 'toast' + (kind ? ' ' + kind : '') + (stay ? ' stay' : '');
+    if (stay) { var sm = document.createElement('small'); sm.textContent = EA.t('Tekan untuk tutup', 'Tap to close'); t.appendChild(sm); toastStay = { text: text, kind: kind }; }
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.hidden = true; }, 3200);
+    t.onclick = stay ? function () { toastStay = null; t.hidden = true; } : null;
+    if (!stay) toastTimer = setTimeout(function () { t.hidden = true; if (toastStay) toast(toastStay.text, toastStay.kind, true); }, 3200);
   }
 
   function openSheet(html, onReady) {
@@ -919,7 +924,7 @@
         (k ? refusalText(k) : EA.t('Pejabat menolak. Hantar tangkapan skrin kepada Yu Chen.', 'The office refused. Send a screenshot to Yu Chen.'));
     }).join(' · ');
   }
-  window.addEventListener('ea:refused', function (e) { var n = e && e.detail && e.detail.n; if (n) toast(refusedText(n), 'bad'); });
+  window.addEventListener('ea:refused', function (e) { var n = e && e.detail && e.detail.n; if (n) toast(refusedText(n), 'bad', true); });   // 1.136: stays until tapped
   EA.refusedText = refusedText;
   function refusalText(e) {
     var k = String(e).split(':')[0], m = REFUSED[k];

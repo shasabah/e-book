@@ -5,12 +5,19 @@
 //   rest day at the day close, work outside crop / manuring / CPS needs the manager's approval).
 // - EA.lists.calendar[estate]: the estate's own off days (month end, the 8th…) for harvesting and for general &
 //   maintenance work. They are SHOWN in Senarai › Cuti umum; nothing in the app acts on them.
-// The 2027 calendar is loaded when the approved 2027 plan is in (Decisions Log, 5 Nov 2026).
+// 1.138 (Yu Chen, 18 Dec 2026: "ok"): the 2027 public holidays are added to EA.lists.holidays: the 15 week days of the
+// list in Christy's 2027 business plans (Setup sheet; 298 working days), the same at every estate. As in 2026, a holiday
+// that falls on a Sunday is left out (7 Feb, 30 May, 6 Jun, 15 Aug 2027): Sunday already rests, and its replacement day is
+// in the list (8 Feb, 31 May, 8 Jun, 16 Aug). Good Friday, Wesak and the second Kaamatan day
+// are NOT estate holidays (Christy, 15 Dec; accepted by Yu Chen 16 Dec); Deepavali and Christmas Eve are not either
+// (Yu Chen, 15 Dec). The estates' own 2027 off days follow when the 2027 plans are approved (January); until then
+// EA.lists.calendar holds 2026 only, and each estate says so with "year".
 window.EA = window.EA || {};
 EA.lists = EA.lists || {};
-EA.lists.holidays = ["2026-01-01", "2026-02-17", "2026-02-18", "2026-03-21", "2026-03-23", "2026-03-30", "2026-05-01", "2026-05-27", "2026-05-30", "2026-06-01", "2026-06-17", "2026-08-25", "2026-08-31", "2026-09-16", "2026-12-25"];
+EA.lists.holidays = ["2026-01-01", "2026-02-17", "2026-02-18", "2026-03-21", "2026-03-23", "2026-03-30", "2026-05-01", "2026-05-27", "2026-05-30", "2026-06-01", "2026-06-17", "2026-08-25", "2026-08-31", "2026-09-16", "2026-12-25", "2027-01-01", "2027-02-06", "2027-02-08", "2027-03-10", "2027-03-11", "2027-03-30", "2027-05-01", "2027-05-17", "2027-05-31", "2027-06-07", "2027-06-08", "2027-08-16", "2027-08-31", "2027-09-16", "2027-12-25"];
 EA.lists.calendar = {
  "SSGT": {
+ "year": "2026",
  "src": "SPLT.SSGT SUMMARY BUDGET 2026",
  "harvestOff": [
   "2026-01-31",
@@ -119,6 +126,7 @@ EA.lists.calendar = {
  ]
  },
  "PTAN": {
+ "year": "2026",
  "src": "SPLT.PTAN/TKRS/43AC SUMMARY BUDGET 2026",
  "harvestOff": [
   "2026-01-08",
@@ -224,6 +232,7 @@ EA.lists.calendar = {
  ]
  },
  "MELU": {
+ "year": "2026",
  "src": "SPLT.MELU SUMMARY BUDGET 2026",
  "harvestOff": [
   "2026-01-08",
@@ -315,6 +324,7 @@ EA.lists.calendar = {
  ]
  },
  "KWNN": {
+ "year": "2026",
  "src": "PJSB.KWNN SUMMARY BUDGET 2026",
  "harvestOff": [
   "2026-01-08",

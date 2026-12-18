@@ -160,7 +160,11 @@ window.EA = window.EA || {};
     // 1.135 (Brief_Kenapa_Tak_Boleh_Kunci v1.1, signed by YC Lee 17 Dec 2026 7:22 am "Sign b plus c"): help in the app
     { key: 'bantuan', bm: 'Bantuan · kenapa tak boleh kunci', en: 'Help · why can\'t I key',
     nbm: 'Bila app menghalang, kad menyatakan sebab, siapa bertindak dan satu butang. ? di atas: soalan & jawapan, cari, TANYA SOALAN LAIN, Soalan saya. Rekod ditolak kekal di telefon: KUNCI SEMULA.',
-    nen: 'When the app stops someone, a card says why, who acts and one button. ? at the top: questions & answers, search, ask another question, my questions. Refused records stay on the phone: KEY AGAIN.' }];
+    nen: 'When the app stops someone, a card says why, who acts and one button. ? at the top: questions & answers, search, ask another question, my questions. Refused records stay on the phone: KEY AGAIN.'  },
+    // 1.137 (Brief_Hasil_Ikut_Kawasan, signed by YC Lee 17 Dec 2026 2:48 pm): the crop split by area where an estate has more than one
+    { key: 'kawasan', bm: 'Hasil ikut kawasan', en: 'Crop by area',
+    nbm: 'Rekod: butang Semua · Paitan · TKRS · 43 Acres, kad setiap kawasan, kalendar di mana kumpulan menuai, tanda kawasan setiap hari; laporan bulan dengan jadual setiap kawasan. Hanya estet yang ada lebih dari satu kawasan. Tiada isian baru.',
+    nen: 'Records: All · Paitan · TKRS · 43 Acres buttons, a card per area, a calendar of where the gang harvested, an area tag on each day; the month report with a table per area. Only estates with more than one area. Nothing new to key.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

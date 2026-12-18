@@ -65,6 +65,19 @@ EA.lists.pieceOf = function (estate, block) {
   var e = EA.lists.estates.find(function (x) { return x.code === estate; });
   return { piece: (b && b.piece) || estate, company: (b && b.company) || (e && e.company) || '' };
 };
+// v1.137 (Brief_Hasil_Ikut_Kawasan, signed by YC Lee 17 Dec 2026): an estate's areas, one per piece of its land, in the
+// order of the block list (the estate's own first). Sugut and Meliau have one; the Paitan group three: Paitan (SPLT),
+// TKRS (PJSB), 43 Acres (43AC). Rekod and the month report split the crop by area only where there is more than one.
+EA.lists.areasOf = function (estate) {
+  var e = EA.lists.estate(estate) || {}, out = [];
+  EA.lists.blocks.forEach(function (b) {
+    if (b.estate !== estate) return;
+    var p = EA.lists.pieceOf(estate, b.block), a = out.find(function (x) { return x.piece === p.piece; });
+    if (!a) out.push(a = { piece: p.piece, company: p.company, name: p.piece === estate ? (e.name || estate) : p.piece === '43AC' ? '43 Acres' : p.piece, ha: 0, blocks: [] });
+    a.ha = Math.round((a.ha + (Number(b.ha) || 0)) * 100) / 100; a.blocks.push(b.block);
+  });
+  return out;
+};
 // Mills and collecting centres Sugut sends to (from the Sugut FFB tonnage file 2026).
 // v1.29: the real list is the office sheet's LIST_MILLS (core/mills.js keeps the phone's copy); this list is
 // only used until the phone has fetched it once.

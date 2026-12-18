@@ -3366,45 +3366,81 @@ function chitFixes_(est) {
 // Bunches per harvester per day (and per block), every mill ticket, the month's budget, and each month
 // of the year (bunches, MT) for the ABW. Names come from the worker list, old harvesters included.
 // Read only. Everyone who sees the room's records may ask (staff, clerk, manager, HQ, Owner).
-function budgetFor_(estate, month) {
-  var b = null;
-  standingRows_('LIST_BUDGET', estate).forEach(function (r) { if (String(r.month).slice(0, 7) === month) b = r; });
+function budgetFor_(estate, month, co) {
+  // v1.137 (Brief_Hasil_Ikut_Kawasan): a budget line belongs to one company. With no company asked, the estate's own
+  // (its own company, or a line with none): Paitan's 275 MT is Paitan's alone; TKRS (PJSB) and 43 Acres (43AC) have their own.
+  var b = null, want = co || ESTATE_COMPANY[estate] || '';
+  standingRows_('LIST_BUDGET', estate).forEach(function (r) {
+    var c = String(r.company || '');
+    if (String(r.month).slice(0, 7) === month && (c === want || (!co && !c))) b = r;
+  });
   return b ? { mt: Number(b.budget_mt) || 0, abw: Number(b.abw_kg) || 0, days: Number(b.work_days) || 0, note: String(b.note || '') } : null;
 }
 function crop_(estate, month) {
   var names = {};
   readRows_('LIST_PEOPLE', estate).standing.forEach(function (r) { names[r.worker_id] = { name: String(r.name), old: String(r.active).toUpperCase() === 'N' }; });
-  var year = month.slice(0, 4), months = {}, byW = {}, byB = {}, imp = false;
-  function mo(m) { return months[m] || (months[m] = { month: m, bunches: 0, mt: 0, tickets: 0 }); }
+  var year = month.slice(0, 4), own = ESTATE_COMPANY[estate] || '', cos = {};
+  // v1.137: every harvest line and ticket also carries its area (the company of its land). A harvest line keeps the
+  // company it was saved with (the block's piece); a ticket takes its lorry's DN company (the DN rows have the block),
+  // else its own. One lorry never mixes areas (YC Lee, 17 Dec 2026).
+  var harv = [], tick = [], dn = {};
   standingRows_('FH_WORK', estate).forEach(function (r) {
     if (r.task_code !== HARVEST_CODE) return;
-    var d = String(r.date), b = Number(r.bunches) || 0;
-    if (d.slice(0, 4) === year && d.slice(0, 7) <= month) mo(d.slice(0, 7)).bunches += b;
-    if (d.slice(0, 7) !== month || !b) return;
-    if (!live_(r)) imp = true;
-    var day = Number(d.slice(8, 10)), w = String(r.worker_id);
-    var o = byW[w] || (byW[w] = { id: w, name: (names[w] || {}).name || w, old: !!(names[w] || {}).old, days: {} });
-    o.days[day] = (o.days[day] || 0) + b;
-    var bk = String(r.block || '') || '?';
-    var ob = byB[bk] || (byB[bk] = { block: bk, days: {} });
-    ob.days[day] = (ob.days[day] || 0) + b;
+    var d = String(r.date);
+    if (d.slice(0, 4) !== year || d.slice(0, 7) > month) return;
+    var co = String(r.company || '') || own; cos[co] = true;
+    harv.push({ r: r, d: d, co: co });
   });
-  var tickets = [], dn = {};
-  standingRows_('FH_DISPATCH', estate).forEach(function (r) { if (r.trip) dn[r.trip] = { dn: r.dn_no, bunches: (dn[r.trip] ? dn[r.trip].bunches : 0) + (Number(r.bunches) || 0), lorry: r.lorry, date: r.date }; });
+  standingRows_('FH_DISPATCH', estate).forEach(function (r) { if (r.trip) dn[r.trip] = { dn: r.dn_no, bunches: (dn[r.trip] ? dn[r.trip].bunches : 0) + (Number(r.bunches) || 0), lorry: r.lorry, date: r.date, co: (dn[r.trip] && dn[r.trip].co) || String(r.company || '') }; });
   standingRows_('FH_TICKET', estate).forEach(function (r) {
-    var d = String(r.date), mt = Number(r.nett_mt) || 0;
-    if (d.slice(0, 4) === year && d.slice(0, 7) <= month) { mo(d.slice(0, 7)).mt += mt; mo(d.slice(0, 7)).tickets++; }
-    if (d.slice(0, 7) !== month) return;
-    var t = dn[r.trip] || {}, bun = Number(r.bunches) || t.bunches || 0;
-    tickets.push({ no: String(r.ticket_no), date: d, time: String(r.time || ''), mill: String(r.mill || ''), dn: String(r.do_no || t.dn || ''), lorry: String(r.lorry || t.lorry || ''),
-      w1: Number(r.first_kg) || 0, w2: Number(r.second_kg) || 0, nett: mt, bunches: bun, abw: bun ? Math.round(mt * 1000 / bun * 100) / 100 : 0,
-      rej: (Number(r.rej_ur) || 0) + (Number(r.rej_emp) || 0) + (Number(r.rej_rott) || 0), imp: !live_(r) });
+    var d = String(r.date);
+    if (d.slice(0, 4) !== year || d.slice(0, 7) > month) return;
+    var co = (dn[r.trip] && dn[r.trip].co) || String(r.company || '') || own; cos[co] = true;
+    tick.push({ r: r, d: d, co: co });
   });
-  tickets.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.time < b.time ? -1 : 1; });
-  var list = Object.keys(months).sort().map(function (k) { var m = months[k]; m.mt = Math.round(m.mt * 100) / 100; m.abw = m.bunches && m.mt ? Math.round(m.mt * 1000 / m.bunches * 100) / 100 : 0; return m; });
-  return { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
-    harvesters: Object.keys(byW).map(function (k) { return byW[k]; }).sort(function (a, b) { return a.old === b.old ? (a.name < b.name ? -1 : 1) : a.old ? 1 : -1; }),
-    blocks: Object.keys(byB).sort().map(function (k) { return byB[k]; }), tickets: tickets, budget: budgetFor_(estate, month), months: list, imp: imp };
+  function build(only) {
+    var months = {}, byW = {}, byB = {}, imp = false, tickets = [];
+    function mo(m) { return months[m] || (months[m] = { month: m, bunches: 0, mt: 0, tickets: 0 }); }
+    harv.forEach(function (x) {
+      if (only && x.co !== only) return;
+      var r = x.r, d = x.d, b = Number(r.bunches) || 0;
+      mo(d.slice(0, 7)).bunches += b;
+      if (d.slice(0, 7) !== month || !b) return;
+      if (!live_(r)) imp = true;
+      var day = Number(d.slice(8, 10)), w = String(r.worker_id);
+      var o = byW[w] || (byW[w] = { id: w, name: (names[w] || {}).name || w, old: !!(names[w] || {}).old, days: {} });
+      o.days[day] = (o.days[day] || 0) + b;
+      var bk = String(r.block || '') || '?';
+      var ob = byB[bk] || (byB[bk] = { block: bk, days: {} });
+      ob.days[day] = (ob.days[day] || 0) + b;
+    });
+    tick.forEach(function (x) {
+      if (only && x.co !== only) return;
+      var r = x.r, d = x.d, mt = Number(r.nett_mt) || 0;
+      mo(d.slice(0, 7)).mt += mt; mo(d.slice(0, 7)).tickets++;
+      if (d.slice(0, 7) !== month) return;
+      var t = dn[r.trip] || {}, bun = Number(r.bunches) || t.bunches || 0;
+      tickets.push({ no: String(r.ticket_no), date: d, time: String(r.time || ''), mill: String(r.mill || ''), dn: String(r.do_no || t.dn || ''), lorry: String(r.lorry || t.lorry || ''),
+        w1: Number(r.first_kg) || 0, w2: Number(r.second_kg) || 0, nett: mt, bunches: bun, abw: bun ? Math.round(mt * 1000 / bun * 100) / 100 : 0,
+        rej: (Number(r.rej_ur) || 0) + (Number(r.rej_emp) || 0) + (Number(r.rej_rott) || 0), imp: !live_(r) });
+    });
+    tickets.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.time < b.time ? -1 : 1; });
+    var list = Object.keys(months).sort().map(function (k) { var m = months[k]; m.mt = Math.round(m.mt * 100) / 100; m.abw = m.bunches && m.mt ? Math.round(m.mt * 1000 / m.bunches * 100) / 100 : 0; return m; });
+    return { harvesters: Object.keys(byW).map(function (k) { return byW[k]; }).sort(function (a, b) { return a.old === b.old ? (a.name < b.name ? -1 : 1) : a.old ? 1 : -1; }),
+      blocks: Object.keys(byB).sort().map(function (k) { return byB[k]; }), tickets: tickets, budget: budgetFor_(estate, month, only || null), months: list, imp: imp };
+  }
+  var all = build(null);
+  var out = { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
+    harvesters: all.harvesters, blocks: all.blocks, tickets: all.tickets, budget: all.budget, months: all.months, imp: all.imp };
+  // v1.137: an estate with more than one area (the Paitan group: SPLT, PJSB = TKRS, 43AC) also gets each area's own crop,
+  // in the same shape. Every other estate's answer is exactly as before.
+  standingRows_('LIST_BUDGET', estate).forEach(function (r) { if (String(r.month).slice(0, 4) === year && r.company) cos[String(r.company)] = true; });
+  var list = Object.keys(cos).filter(String);
+  if (list.length > 1) {
+    out.areas = {};
+    list.sort(function (a, b) { return a === own ? -1 : b === own ? 1 : a < b ? -1 : 1; }).forEach(function (co) { out.areas[co] = build(co); });
+  }
+  return out;
 }
 
 // ---------------- v1.47 Rancangan vs sebenar · plan vs actual (read only) ----------------
@@ -3435,6 +3471,7 @@ function program_(estate, month) {
   function cm(m) { return crop[m] || (crop[m] = { month: m, budget: 0, days: 0, mt: 0 }); }
   standingRows_('LIST_BUDGET', estate).forEach(function (r) {
     var m = String(r.month).slice(0, 7);
+    if (r.company && ESTATE_COMPANY[estate] && String(r.company) !== ESTATE_COMPANY[estate]) return;   // v1.137: another area's budget line
     if (m.slice(0, 4) === year && m <= month) { cm(m).budget = Number(r.budget_mt) || 0; cm(m).days = Number(r.work_days) || 0; }
   });
   standingRows_('FH_TICKET', estate).forEach(function (r) {

@@ -682,6 +682,27 @@ body.rb-room header.top { display: none; }
 .rk-print { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; margin: 4px 0 6px; border: 3px solid var(--ok); border-radius: 14px; background: var(--surface, #fff); color: var(--ok); font: inherit; font-weight: 800; cursor: pointer; }
 .rk-print svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; }
 .rk-print small { display: block; font-weight: 600; font-size: .72rem; color: var(--muted); }
+/* v1.137 Hasil ikut kawasan: area buttons, a card per area, where the gang harvested */
+.rk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.rk-chips button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--line, #d8cfb6); border-radius: 99px; background: var(--surface, #fff); font: inherit; font-size: .85rem; color: inherit; cursor: pointer; }
+.rk-chips button.on { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 800; }
+.rk-chips i, .rk-acard i, .rk-aleg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.rk-arsub { margin: 0 2px 4px; font-size: .78rem; color: var(--muted); }
+.rk-acard { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.rk-acard .ct, .rk-atot .ct { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.rk-acard .ct b i { margin-right: 6px; vertical-align: middle; }
+.rk-acard .big, .rk-atot .big { font-size: 1.2rem; }
+.rk-acard .k3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0 4px; font-size: .72rem; color: var(--muted); }
+.rk-acard .k3 b { display: block; font-size: .98rem; color: var(--ink, inherit); }
+.rk-acard small, .rk-atot small { font-size: .75rem; color: var(--muted); }
+.rk-atot { background: var(--ok-soft); }
+.rk-acal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.rk-acal span { height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: .72rem; background: var(--soft, #ece7d8); color: var(--muted); }
+.rk-acal span.y { color: #fff; font-weight: 800; }
+.rk-acal span.sun:not(.y) { opacity: .55; }
+.rk-aleg { display: flex; flex-wrap: wrap; gap: 12px; font-size: .75rem; color: var(--muted); margin: 8px 0 0; }
+.rk-aleg i { margin-right: 4px; vertical-align: middle; } .rk-aleg i.z { background: var(--soft, #ece7d8); }
+.rk-ar { display: inline-block; font-style: normal; font-size: .66rem; font-weight: 800; color: #fff; border-radius: 99px; padding: 1px 6px; margin-right: 3px; }
 .rk-wk { display: flex; justify-content: space-between; margin: 12px 2px 4px; font-size: .75rem; font-weight: 800; color: var(--muted); }
 .rk-tbl { background: var(--surface, #fff); border-radius: 14px; overflow: hidden; }
 .rk-r { display: grid; grid-template-columns: 70px 1fr 50px 56px 52px; align-items: center; width: 100%; padding: 8px 10px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; font-size: .86rem; }

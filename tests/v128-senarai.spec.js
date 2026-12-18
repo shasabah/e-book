@@ -160,8 +160,10 @@ const { chromium } = require('playwright');
   await p.waitForSelector('#senarai:not([hidden]) .sn-fix', { timeout: 15000 });
   const sen = await p.innerText('#senarai');
   check('phone: the Owner sees the new Lists page; the old tiles are not shown', await p.isHidden('#tiles-lists') && await p.isHidden('#tiles-ref') && /Perlu dibaiki|To fix/.test(sen));
+  // 1.138: next year's holidays are amber only in December and only while that year is not loaded (2027 now is).
+  const nextYrMissing = await p.evaluate(() => { const d = new Date(), n = String(d.getFullYear() + 1); return d.getMonth() === 11 && !EA.lists.holidays.some(x => x.slice(0, 4) === n); });
   const fixes = await p.$$eval('.sn-fix', a => a.map(x => x.dataset.sn + ':' + (x.classList.contains('sn-bad') ? 'bad' : 'warn')));
-  check('phone: lists to fix come first, red before amber (workers, machines red; rates, mills, next year\'s holidays amber)', fixes.slice(0, 4).join() === 'workers:bad,machines:bad,rates:warn,mills:warn' && fixes.length === (new Date().getMonth() === 11 ? 5 : 4), fixes.join());
+  check('phone: lists to fix come first, red before amber (workers, machines red; rates, mills, next year\'s holidays amber)', fixes.slice(0, 4).join() === 'workers:bad,machines:bad,rates:warn,mills:warn' && fixes.length === (nextYrMissing ? 5 : 4), fixes.join());
   const wcard = await p.innerText('.sn-fix[data-sn="workers"]');
   check('phone: each card says who acts and how old: workers → Kerani, oldest over 60 days', /Kerani|Clerk/.test(wcard) && /2 tidak bekerja 7 hari|2 not at work for 7 days/.test(wcard) && /lebih 60 hari|over 60 days/.test(wcard), wcard);
   check('phone: the machine card names the tractor and the Pengurus', /XYZ1234/.test(await p.innerText('.sn-fix[data-sn="machines"]')) && /Pengurus|Manager/.test(await p.innerText('.sn-fix[data-sn="machines"]')));

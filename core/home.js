@@ -430,6 +430,9 @@
         // days for harvesting and for general & maintenance work (shown only).
         var d = function (x) { var t = new Date(x + 'T00:00:00'); return EA.t(DAY_BM, DAY_EN)[t.getDay()] + ', ' + t.getDate() + ' ' + EA.t(MON_BM, MON_EN)[t.getMonth()] + ' ' + t.getFullYear(); };
         var cal = L.calendarFor ? L.calendarFor(estate) : null, today = EA.today(), yr = today.slice(0, 4);
+        // 1.138: the estate's own off days are loaded a year at a time. A calendar for another year is not shown as this
+        // year's (no "tuai bekerja" marks from it, no off days, no days a month); the sheet says when this year's comes.
+        var calOld = cal && cal.year && cal.year !== yr; if (calOld) cal = null;
         var ul = function (a, mark) { return a.length ? '<ul class="ref-list">' + a.map(function (x) { return '<li' + (x < today ? ' class="past"' : '') + '>' + esc(d(x)) + (mark && mark(x) ? ' <small>' + mark(x) + '</small>' : '') + '</li>'; }).join('') + '</ul>' : '<p class="hint">' + EA.t('Tiada.', 'None.') + '</p>'; };
         var inYear = function (a) { return (a || []).filter(function (x) { return x.slice(0, 4) === yr; }); };
         var h = '<h2 id="sheet-title">' + EA.t('Cuti umum · ', 'Public holidays · ') + esc(name) + ' ' + yr + '</h2>';
@@ -440,6 +443,7 @@
             (next ? ' ' + EA.t('Seterusnya: ', 'Next: ') + '<b>' + esc(d(next)) + '</b>.' : '') + '</p>' +
             '<h3 class="ref-h">' + EA.t('Cuti umum', 'Public holidays') + ' <small>' + hol.length + '</small></h3>' +
             ul(hol, cal ? function (x) { return cal.harvestPH.indexOf(x) < 0 ? EA.t('tuai bekerja', 'harvesting works') : ''; } : null);
+          if (calOld) h += '<p class="hint">' + EA.t('Hari tutup ladang ' + yr + ' dimuat naik bila Pelan ' + yr + ' diluluskan.', 'The estate\'s own ' + yr + ' off days are loaded when the ' + yr + ' plan is approved.') + '</p>';
           if (cal) {
             var ho = inYear(cal.harvestOff), go = inYear(cal.gmOff), sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
             h += '<h3 class="ref-h">' + EA.t('Hari tutup ladang · tuai', 'Estate off days · harvesting') + ' <small>' + ho.length + '</small></h3>' + ul(ho) +

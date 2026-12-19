@@ -1228,6 +1228,7 @@
     return rows;
   }
   function drawTable() {
+    if (!$('#fh-table')) return;         // 1.138: the chit screen was left (Paitan staff phone, 17 and 19 Dec 2026), as drawJobs v1.36
     var rows = draftRows(), t = $('#fh-table');
     t.innerHTML = chitTable(rows);
     // 1.104 (new look): the chit table is one line with the totals; LIHAT opens it.
@@ -1913,6 +1914,10 @@
   var openPick = {};        // v1.37: workers whose job list is opened again with TUKAR
   var rbAllRows = false, rbRowOpen = {};
   function drawRows() {
+    // 1.138 (YC Lee 19 Dec 2026 2:59 pm "Fix paitan chit"): Yasin's phone at Paitan stopped here with "Cannot set properties of
+    // null" on 17 Dec 7:50 am and 19 Dec 7:55 am — something redrew Kehadiran after the chit screen had been left. As drawJobs
+    // has done since v1.36: no chit screen, nothing to draw (what was marked is already kept on the phone).
+    if (!$('#fh-rows')) return;
     var taken = onOtherChit();
     var left = unmarked();
     var sun = isSunday(draft.date || EA.today());
@@ -1971,6 +1976,7 @@
   // 1.104 (new look): a line of counts, then only the men still to mark (and any H without a job). Men on a job are
   // Hadir already; S / C / T show one short line each. The full list is behind LIHAT SEMUA.
   function rbDrawRows(taken, left, sun) {
+    if (!$('#fh-rows')) return;          // 1.138: as drawRows
     var all = everyone(), inJob = 0, away = [], show = [];
     all.forEach(function (w) {
       if (taken[w.id]) return;

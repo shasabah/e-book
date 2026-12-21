@@ -91,7 +91,7 @@ const { chromium } = require('playwright');
   check('Saturday: PLAN ANOTHER DAY on the chit screen', !!(await p.$('#fh-plan')));
   await p.click('#fh-plan'); await p.waitForSelector('[data-pday]');
   const days = await p.$$eval('[data-pday]', a => a.map(x => x.dataset.pday + ':' + x.textContent.replace(/\s+/g, ' ').trim()));
-  check('picker: the next 3 days, Sunday says it needs approval', days.length === 3 && /^2026-11-01:.*Ahad 1\/11.*lulus/.test(days[0]) && days[2].indexOf('2026-11-03') === 0, days.join(' | '));
+  check('picker: the next 5 days (1.139), Sunday says it needs approval', days.length === 5 && /^2026-11-01:.*Ahad 1\/11.*lulus/.test(days[0]) && days[4].indexOf('2026-11-05') === 0, days.join(' | '));
   await p.click('[data-pday="2026-11-01"]'); await p.waitForTimeout(300);
   const band = await p.textContent('.plan-band');
   check('plan mode: orange RANCANGAN band for Ahad 1/11', /RANCANGAN · Ahad 1\/11/.test(band), band.slice(0, 80));

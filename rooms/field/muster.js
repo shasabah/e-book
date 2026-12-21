@@ -18,7 +18,16 @@
 
   var TAB = 'FH_MUSTER', TAB_CHIT = 'FH_CHIT', TAB_ALERT = 'FH_ALERT', ROOM = 'FH', TAB_MACH = 'FH_MACHDAY';
   var K = { draft: 'fh.draft2', chits: 'fh.chits2', chitNo: 'fh.chitNo', plans: 'fh.plans' };
-  var TAB_PLAN = 'FH_PLAN', PLAN_AHEAD = 3, PLAN_BACK = 3;
+  // 1.139 (Brief_Rancang_Cuti_5_Hari, YC Lee 22 Dec 2026 6:45 am "Sign"; Ferezelly on leave 23-27 Dec): a leave day is
+  // planned up to 5 days ahead (was 3), and a PLANNED day stays open for 5 working days, counting today and leaving
+  // out Sundays and public holidays (was 3 calendar days). Back on Mon 28 Dec he reaches 26, 24 and 23 Dec. Normal
+  // days keep FIX_DAYS. The one rule is planFrom(), shared with Kerja and Tutup hari (EA.fh.planFrom, Rule 5).
+  var TAB_PLAN = 'FH_PLAN', PLAN_AHEAD = 5, PLAN_OPEN_WORKDAYS = 5;
+  function planFrom() {
+    var n = 0;
+    for (var i = 0; i <= 40; i++) { var x = EA.dayAgo(i); if (!isSunday(x) && ++n === PLAN_OPEN_WORKDAYS) return x; }
+    return EA.dayAgo(40);
+  }
   var MARKS = { H: ['Hadir', 'Present'], S: ['Sakit', 'Sick'], C: ['Cuti', 'On leave'], T: ['Tak hadir', 'Absent'],
                 L: ['Hari Buruh', 'Labour day'], X: ['Pindah', 'Transfer'] };
   var AWAY = ['T', 'S', 'C', 'L', 'X'];           // paper order: Absent, Sick, On Leave, Labour Day, Transfer
@@ -38,10 +47,10 @@
     var all = EA.local.get(K.draft, {});
     var d = all[ctx.estate];
     // v1.32: a correction of a past chit (asked by the clerk) stays a draft while that chit is within 3 days.
-    // v1.40: a plan for a leave day (date ahead) or the confirmation of one (date back, up to 3 days) stays a draft too.
+    // v1.40: a plan for a leave day (date ahead) or the confirmation of one (date back, 5 working days since 1.139) stays a draft too.
     // v1.52: the same-day confirmation of last night's plan (mode confirm, date today) is a draft too.
     var keep = d && ((d.date === EA.today() && !d.mode) || (d.fixAsk && d.date >= EA.fh.fixFrom()) ||
-      (d.mode === 'plan' && d.date > EA.today()) || (d.mode === 'confirm' && d.date <= EA.today() && d.date >= EA.dayAgo(PLAN_BACK)));
+      (d.mode === 'plan' && d.date > EA.today()) || (d.mode === 'confirm' && d.date <= EA.today() && d.date >= planFrom()));
     if (!keep) return blankDraft();
     // A draft saved by an older version may lack newer parts (e.g. alert notes): fill them in.
     var b = blankDraft(); Object.keys(b).forEach(function (k) { if (d[k] == null) d[k] = b[k]; });
@@ -106,10 +115,10 @@
     var ids = chitsOn(date).map(function (c) { return c.chit; });
     return (EA.local.get('fh.work', []) || []).some(function (w) { return w.estate === ctx.estate && ids.indexOf(w.chit) >= 0; });
   }
-  // Planned days already gone (up to 3 days back) still waiting: the chit not confirmed, or its work not keyed.
+  // Planned days already gone (up to 5 working days back, 1.139) still waiting: the chit not confirmed, or its work not keyed.
   // A real chit made on that day (the staff came to work after all) counts as confirmed.
   function pendingPlans() {
-    var t = EA.today(), from = EA.dayAgo(PLAN_BACK);
+    var t = EA.today(), from = planFrom();
     function done(p) {
       var cs = chitsOn(p.date);
       if (!cs.length) return false;
@@ -3777,6 +3786,7 @@
   // v1.75: one window for correcting a chit, read by Kerja too, so the number cannot drift between screens
   // the way the phone's 3 and the office's 3 did (Rule 5).
   EA.fh.FIX_DAYS = FIX_DAYS;
+  EA.fh.planFrom = planFrom;   // 1.139: the oldest day a planned leave day is still open (Kerja, Tutup hari)
   // v1.76: the oldest day a chit may still be corrected, as a date. Every screen that asks "is this chit
   // still open to a correction?" calls this, instead of writing EA.dayAgo(3) of its own. Four places were
   // doing that and all four were missed when the window went 3 -> 5 on 19 Nov (Rule 5).

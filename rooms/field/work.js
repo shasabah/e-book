@@ -109,7 +109,8 @@
     if (!c) return false;
     if (c.date > EA.today()) return false;                 // a plan for a day ahead is not keyable
     if (c.date === EA.today()) return true;
-    if (c.date < oldestOpen()) return false;               // older than the window: the office's
+    // 1.139 (Brief_Rancang_Cuti_5_Hari): a day planned for the staff's leave stays open 5 working days (EA.fh.planFrom)
+    if (c.date < oldestOpen() && !(c.fromPlan && EA.fh.planFrom && c.date >= EA.fh.planFrom())) return false;   // older than the window: the office's
     var closed = EA.fh.dayclose && EA.fh.dayclose.isClosed ? EA.fh.dayclose.isClosed(c.estate, c.date) : false;
     return closed ? fixOpen(c) : true;                     // closed → only the clerk's ask reopens it
   };

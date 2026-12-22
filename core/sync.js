@@ -3,7 +3,7 @@
 window.EA = window.EA || {};
 (function () {
   var K = {
-    queue: 'ea.queue', lastSent: 'ea.lastSent', counters: 'ea.counters',
+    queue: 'ea.queue', lastSent: 'ea.lastSent', lastSeen: 'ea.lastSeen', counters: 'ea.counters',
     phone: 'ea.phone', link: 'ea.sendLink', testSent: 'ea.testSent'
   };
 
@@ -164,7 +164,11 @@ window.EA = window.EA || {};
     // 1.137 (Brief_Hasil_Ikut_Kawasan, signed by YC Lee 17 Dec 2026 2:48 pm): the crop split by area where an estate has more than one
     { key: 'kawasan', bm: 'Hasil ikut kawasan', en: 'Crop by area',
     nbm: 'Rekod: butang Semua · Paitan · TKRS · 43 Acres, kad setiap kawasan, kalendar di mana kumpulan menuai, tanda kawasan setiap hari; laporan bulan dengan jadual setiap kawasan. Hanya estet yang ada lebih dari satu kawasan. Tiada isian baru.',
-    nen: 'Records: All · Paitan · TKRS · 43 Acres buttons, a card per area, a calendar of where the gang harvested, an area tag on each day; the month report with a table per area. Only estates with more than one area. Nothing new to key.' }];
+    nen: 'Records: All · Paitan · TKRS · 43 Acres buttons, a card per area, a calendar of where the gang harvested, an area tag on each day; the month report with a table per area. Only estates with more than one area. Nothing new to key.' },
+    // 1.140 (Brief_Semakan_Harian_Mingguan_Bulanan 1.0 Part 1, signed by YC Lee 22 Dec 2026 12:36 pm): D7 and D8 on Perlu tindakan
+    { key: 'semakan', bm: 'Semakan harian', en: 'Daily checks',
+    nbm: 'Perlu tindakan: Telefon senyap (tiada hubungan 24 jam, dengan rekod menunggu); Berat setandan luar julat (tiket ÷ tandan DN, 75–125% purata bulan): Kerani semak tiket dahulu, kemudian Staf kira semula tandan.',
+    nen: 'Needs action: Phone silent (no contact for 24 hours, with records waiting); Bunch weight out of range (ticket ÷ DN bunches, 75–125% of the month\'s average): the Clerk checks the ticket first, then the Staff recounts the bunches.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {
@@ -273,6 +277,9 @@ window.EA = window.EA || {};
   // Is this entry still waiting on the phone?
   EA.isWaiting = function (id) { return get(K.queue, []).some(function (q) { return q.row.id === id; }); };
   EA.lastSent = function () { return get(K.lastSent, 0); };
+  // 1.140 D7 Telefon senyap (Brief_Semakan_Harian_Mingguan_Bulanan §3): when this phone last really reached the office (a reply
+  // came back). Not lastSent, which is also stamped when there was nothing to send, with or without signal.
+  EA.lastSeen = function () { return get(K.lastSeen, 0); };
   EA.oldestWaiting = function () { var q = get(K.queue, []); return q.length ? q[0].savedAt : 0; };
 
   // Send waiting entries (all in one trip). Anything refused stays waiting.
@@ -321,6 +328,7 @@ window.EA = window.EA || {};
       while (q.length && !oneByOne) {
         var chunk = q.slice(0, 50);
         var j = await post({ action: 'saveBatch', items: chunk.map(function (it) { return { tab: it.tab, row: it.row }; }) });
+        if (j) set(K.lastSeen, Date.now());   // 1.140 D7
         if (j && j.error === 'unknown_action') { oneByOne = true; break; }     // older office script
         if (!j || !j.ok) { err = (j && j.error) || 'refused'; break; }
         if (j.sw) EA.setSwitches(j.sw);
@@ -360,6 +368,7 @@ window.EA = window.EA || {};
       while (oneByOne && q.length) {
         var item = q[0];
         var r1 = await post({ action: 'save', tab: item.tab, row: item.row });
+        if (r1) set(K.lastSeen, Date.now());   // 1.140 D7
         if (!r1 || !r1.ok) { err = (r1 && r1.error) || 'refused'; break; }
         set(K.queue, get(K.queue, []).filter(function (it) { return it.row.id !== item.row.id; })); sent++;
         q = get(K.queue, []).filter(isMine);
@@ -402,6 +411,7 @@ window.EA = window.EA || {};
         body: JSON.stringify(Object.assign({ action: action, key: user.key, version: EA.VERSION, phone: EA.phone(), waiting: get(K.queue, []).length }, latBody(user), extra || {})) }, waitMs || 30000);
       var j = null;
       try { j = await res.json(); } catch (e2) { j = null; }
+      if (j) set(K.lastSeen, Date.now());   // 1.140 D7
       if (j && j.sw) EA.setSwitches(j.sw);
       return j || { ok: false, error: 'slow' };          // Google's own error page: Google is slow
     } catch (e) { return { ok: false, error: e && e.name === 'AbortError' ? 'slow' : 'offline' }; }

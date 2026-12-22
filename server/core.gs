@@ -130,6 +130,11 @@ var ROOM_TABS = {
   // One line per job code, pay unit and band (e.g. manuring under / over 2 kg per palm), from a date; a new rate
   // is a new line with a later from_date (nothing deleted). target_day = the day's target per person.
   LIST_RATES: ['task_code', 'pay_unit', 'band', 'rate_rm', 'target_day', 'from_date', 'approved_by', 'note'],
+  // 1.140 Semakan harian (Brief_Semakan_Harian_Mingguan_Bulanan 1.0 §2 rule 4, signed by YC Lee 22 Dec 2026 12:36 pm): every
+  // limit of a check lives here, so it is changed without a new version. One line per key; estate blank or ALL = every estate,
+  // an estate's own line wins; a later line (by date) replaces an earlier one. Keys: d7_hours, d8_low_pct, d8_high_pct,
+  // d8_min_tickets, d8_days, d8_owner_days. Keyed by the Owner only. A missing key uses LIMIT_DEFAULTS.
+  LIST_LIMITS: ['key', 'value', 'note'],
   // v1.29 shared list: mills and collecting centres per estate (kind: mill or cc). Added only when a request
   // is approved (MILL_LOG), or by seedMills once. active N = no longer used (never deleted).
   LIST_MILLS: ['name', 'kind', 'location', 'note', 'active'],
@@ -413,6 +418,7 @@ function doWrite_(user, req) {
   if (req.action === 'lateAnswer') return reply(lateAnswer_(user, req));
   if (req.action === 'mgrAnswer') return reply(mgrAnswer_(user, req));
   if (req.action === 'helpDone') return reply(helpDone_(user, req));
+  if (req.action === 'semakAbw') return reply(semakAbw_(user, req));   // 1.140 D8
   return reply({ ok: false, error: 'unknown_action' });
 }
 
@@ -1703,7 +1709,12 @@ function noteSeen_(user, req) {
   var c = CacheService.getScriptCache(), k = 'seenq:' + p, mark = user.user_code + '|' + v + '|' + w;
   if (c.get(k) === mark) return;
   try {
-    PropertiesService.getScriptProperties().setProperty('seen:' + p, JSON.stringify({ u: String(user.user_code), at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), v: v, w: w }));
+    // 1.140 D7 (Brief_Semakan §3): ws = since when this phone has had entries waiting, kept while the count stays above 0,
+    // so "entries still waiting 24 hours" is told apart from a phone that sends every hour.
+    var nowS = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), ws = '';
+    if (Number(w) > 0) { var prev = null; try { prev = JSON.parse(PropertiesService.getScriptProperties().getProperty('seen:' + p) || 'null'); } catch (e2) {}
+      ws = prev && prev.u === String(user.user_code) && Number(prev.w) > 0 && prev.ws ? prev.ws : nowS; }
+    PropertiesService.getScriptProperties().setProperty('seen:' + p, JSON.stringify({ u: String(user.user_code), at: nowS, v: v, w: w, ws: ws }));
     c.put(k, mark, 300);
   } catch (e) {}
 }
@@ -2034,6 +2045,143 @@ function listMarks_(user, req) {
   return m;
 }
 // Each mark goes to the position that fixes it (Brief §3 rule 1), as one line on that person's Perlu tindakan.
+// ---------------- 1.140 Semakan harian · Part 1: D7 and D8 ----------------
+// Brief_Semakan_Harian_Mingguan_Bulanan 1.0, signed by YC Lee 22 Dec 2026 12:36 pm ("Sign … with these answers"); build of
+// Part 1 asked 22 Dec 12:40 pm. Fixed rules, no AI. Both checks work the Amaran way: one owner by name, the line goes by
+// itself only when the real work is done, and goes up to the Pengurus and the Owner. Behind Ciri baru "Semakan harian"
+// (key semakan): Latihan and the Owner first, an estate Live only on YC Lee's word. Every limit is in LIST_LIMITS.
+var LIMIT_DEFAULTS = { d7_hours: 24, d8_low_pct: 75, d8_high_pct: 125, d8_min_tickets: 3, d8_days: 35, d8_owner_days: 2 };
+function limits_(est) {
+  var out = {}, best = {};
+  Object.keys(LIMIT_DEFAULTS).forEach(function (k) { out[k] = LIMIT_DEFAULTS[k]; });
+  try {
+    standingRows_('LIST_LIMITS', null).forEach(function (r) {
+      var k = String(r.key || '').trim(), e = String(r.estate || '').trim().toUpperCase(), v = Number(r.value);
+      if (!(k in LIMIT_DEFAULTS) || !(v > 0) || (e && e !== 'ALL' && e !== est)) return;
+      var rank = (e && e !== 'ALL' ? '1' : '0') + String(r.date || '') + String(r.keyed_at || '');
+      if (!best[k] || rank > best[k]) { best[k] = rank; out[k] = v; }
+    });
+  } catch (e) {}
+  return out;
+}
+// A Ciri baru switch, as the phone decides it (EA.baru): Live for the estate, or Latihan, or the Owner.
+function baruOn_(key, user, est) {
+  var l = ((switches_().live || {})['baru:' + key]) || [];
+  return l.indexOf(est) >= 0 || isPractice_(user) || String(user && user.role) === 'Owner';
+}
+function klMs_(at) { var t = String(at || '').replace(/^'/, ''); return t ? new Date(t.slice(0, 10) + 'T' + (t.slice(11, 16) || '00:00') + ':00+08:00').getTime() : 0; }
+function shortDT_(at) { var t = String(at || '').replace(/^'/, ''); return shortD_(t.slice(0, 10)) + ' ' + t.slice(11, 16); }
+// D7 Telefon senyap: a phone of this estate not seen for d7_hours, or with entries waiting that long. One line per phone.
+function silentPhones_(est, lim) {
+  var props = PropertiesService.getScriptProperties().getProperties(), out = [], now = Date.now(), H = lim.d7_hours * 3600e3;
+  readUsers_().list.forEach(function (u) {
+    if (u.status !== 'active' || isTestCode_(u.user_code) || isPracticeCode_(u.user_code)) return;
+    if (!/^(Staff|Clerk|Manager)$/.test(String(u.role)) || estatesNow_(u).indexOf(est) < 0) return;
+    var names = phoneNames_(u);
+    phonesOf_(u).forEach(function (p) {
+      var s = null; try { s = props['seen:' + p] ? JSON.parse(props['seen:' + p]) : null; } catch (e) {}
+      if (!s || s.u !== u.user_code || !s.at) return;   // never used by him: not this check's business (Pentadbir shows it)
+      var quiet = now - klMs_(s.at) >= H, stuck = Number(s.w) > 0 && s.ws && now - klMs_(s.ws) >= H;
+      if (!quiet && !stuck) return;
+      out.push({ phone: p, label: names[p] || '', code: u.user_code, name: String(u.name).replace(/^'/, ''), role: String(u.role), at: s.at, w: Number(s.w) || 0, ws: s.ws || '', quiet: quiet });
+    });
+  });
+  return out;
+}
+// D8 Berat setandan luar julat: each mill ticket's net kg ÷ the bunches on its DN, against the month's average bunch weight
+// (all the estate's tickets of that month that have a DN; under d8_min_tickets, the month before). Outside d8_low_pct–
+// d8_high_pct of it is a line. Step 1 the Kerani checks the ticket (weight, DN number): she fixes it with BETULKAN, or marks
+// it right (FH_ALERT kind abwok). Step 2 the Staf bertugas recounts: the same count closes it (kind abwcount); a different
+// count goes to the Pengurus until the DN in E-Book carries it (a correction row, Rule 4). Nothing here writes a record.
+function abwChecks_(est, lim) {
+  var tks = standingRows_('FH_TICKET', est), dns = standingRows_('FH_DISPATCH', est), byTrip = {}, byDn = {};
+  dns.forEach(function (d) { if (d.trip) byTrip[String(d.trip)] = d; if (d.dn_no) byDn[String(d.dn_no)] = d; });
+  var rows = tks.map(function (t) {
+    var d = (t.trip && byTrip[String(t.trip)]) || (t.do_no && byDn[String(t.do_no)]) || null, b = d ? Number(d.bunches) : 0;
+    var kg = Number(t.nett_kg) || Math.round(Number(t.nett_mt) * 1000) || 0;
+    return { t: t, dn: d, b: b, kg: kg, m: String(t.date).slice(0, 7) };
+  }).filter(function (x) { return x.b > 0 && x.kg > 0; });
+  var mon = {};
+  rows.forEach(function (x) { var a = mon[x.m] = mon[x.m] || { kg: 0, b: 0, n: 0 }; a.kg += x.kg; a.b += x.b; a.n++; });
+  function prevM(m) { var y = Number(m.slice(0, 4)), n = Number(m.slice(5, 7)) - 1; if (!n) { y--; n = 12; } return y + '-' + ('0' + n).slice(-2); }
+  function avg(m) { var a = mon[m]; if (a && a.n >= lim.d8_min_tickets) return a.kg / a.b; var p = mon[prevM(m)]; return p && p.n >= lim.d8_min_tickets ? p.kg / p.b : 0; }
+  var from = daysAgo_(lim.d8_days), out = [];
+  rows.forEach(function (x) {
+    if (String(x.t.date) < from) return;
+    var av = avg(x.m), abw = x.kg / x.b;
+    if (!av) return;
+    var lo = av * lim.d8_low_pct / 100, hi = av * lim.d8_high_pct / 100;
+    if (abw >= lo && abw <= hi) return;
+    out.push({ ticket: String(x.t.ticket_no), date: String(x.t.date), at: String(x.t.keyed_at || x.t.date), dn: x.dn ? String(x.dn.dn_no || '') : String(x.t.do_no || ''),
+      bunches: x.b, kg: x.kg, abw: Math.round(abw * 10) / 10, avg: Math.round(av * 10) / 10, lo: Math.round(lo * 10) / 10, hi: Math.round(hi * 10) / 10, mill: String(x.t.mill || '') });
+  });
+  return out;
+}
+function semakTodo_(user, est, r, add, today, alerts, un) {
+  var lim = limits_(est);
+  // D7 · the phone's user on his own phone (the phone adds the same line itself when it has no signal), the Pengurus
+  // for his Staf and Kerani, HQ and the Owner for every phone of the estate.
+  try {
+    silentPhones_(est, lim).forEach(function (s) {
+      var wt = s.w ? s.w + ' rekod menunggu · ' : '', last = 'terakhir ' + shortDT_(s.at), what = s.quiet ? 'Telefon senyap' : 'Rekod tersangkut di telefon';
+      var who = s.name + ' (' + s.phone + (s.label ? ' · ' + s.label : '') + ')';
+      if ((r === 'Staff' || r === 'Clerk') && s.code === user.user_code) add({ id: 'TS:' + s.phone, p: 1, ic: 'TF', bm: what + ' · ' + wt + last, en: (s.quiet ? 'Phone silent' : 'Records stuck on the phone') + ' · ' + (s.w ? s.w + ' waiting · ' : '') + 'last ' + shortDT_(s.at),
+        sub: 'Cari line, buka E-Book dan tekan HANTAR', go: 'send' });
+      if (r === 'Manager' && s.role !== 'Manager') add({ id: 'TS:' + s.phone, p: 2, ic: 'TF', bm: what + ': ' + who, en: (s.quiet ? 'Phone silent: ' : 'Records stuck: ') + who,
+        sub: wt + last + ' · minta dia cari line dan HANTAR', go: '' });
+      if (r === 'HQ' || r === 'Owner') add({ id: 'TS:' + s.phone, p: 3, ic: 'TF', bm: what + ': ' + who, en: (s.quiet ? 'Phone silent: ' : 'Records stuck: ') + who, sub: wt + last + ' · ' + est, go: '' });
+    });
+  } catch (e) {}
+  // D8 · Kerani first, then the Staf bertugas; the Pengurus is told; the Owner when it is still open after d8_owner_days.
+  try {
+    var ok = {}, cnt = {};
+    alerts.forEach(function (a) { if (a.kind === 'abwok' && a.ref) ok[String(a.ref)] = a; if (a.kind === 'abwcount' && a.ref) cnt[String(a.ref)] = a; });
+    abwChecks_(est, lim).forEach(function (x) {
+      var c = cnt[x.ticket], k = ok[x.ticket], same = c && String(c.block) === 'same';
+      if (same) return;   // the recount found the DN right: closed
+      var head = 'Berat setandan luar julat · tiket ' + x.ticket + ': ' + x.abw.toFixed(1) + ' kg', en = 'Bunch weight out of range · ticket ' + x.ticket + ': ' + x.abw.toFixed(1) + ' kg';
+      var facts = 'DN ' + (x.dn || '—') + ' · ' + x.bunches + ' tandan · ' + (x.kg / 1000).toFixed(2) + ' tan · purata bulan ' + x.avg.toFixed(1) + ' kg (julat ' + x.lo.toFixed(1) + '–' + x.hi.toFixed(1) + ')';
+      var age = dayDiff_(String(x.at).slice(0, 10), today), step = c ? 'mgr' : k ? 'staff' : 'clerk';
+      var base = { ticket: x.ticket, dn: x.dn, bunches: x.bunches, abw: x.abw, avg: x.avg };
+      if (r === 'Clerk' && step === 'clerk') add({ id: 'BS:' + x.ticket, p: 1, ic: 'TK', bm: head, en: en, sub: facts + ' · semak berat tiket dan nombor DN', go: 'abw', step: 'clerk', abw: base });
+      if (r === 'Staff' && step === 'staff') add({ id: 'BS:' + x.ticket, p: 1, ic: 'TK', bm: 'Kira semula tandan DN ' + (x.dn || '—') + ' · ' + x.abw.toFixed(1) + ' kg setandan', en: 'Recount the bunches of DN ' + (x.dn || '—'),
+        sub: facts + ' · Kerani sahkan tiket betul (' + (un[k.keyed_by] || 'Kerani') + ' ' + shortDT_(k.keyed_at) + ')', go: 'abw', step: 'staff', abw: base });
+      if (r === 'Manager') add(step === 'mgr'
+        ? { id: 'BS:' + x.ticket, p: 1, ic: '!', bm: 'Betulkan DN ' + (x.dn || '—') + ': Staf kira ' + String(c.detail) + ' tandan (DN ' + x.bunches + ')', en: 'Fix DN ' + (x.dn || '—') + ': the staff counted ' + String(c.detail),
+            sub: 'Tiket ' + x.ticket + ' · ' + x.abw.toFixed(1) + ' kg setandan · ' + (un[c.keyed_by] || 'Staf') + ' ' + shortDT_(c.keyed_at) + (c.staff_note ? ' · "' + String(c.staff_note).slice(0, 80) + '"' : '') + ' · pembetulan DN sebelum gaji', go: '' }
+        : { id: 'BS:' + x.ticket, p: 3, ic: 'TK', bm: head, en: en, sub: facts + ' · di tangan ' + (step === 'clerk' ? 'Kerani' : 'Staf bertugas'), go: '' });
+      if (r === 'HQ') add({ id: 'BS:' + x.ticket, p: 3, ic: 'TK', bm: head, en: en, sub: facts + ' · ' + (step === 'clerk' ? 'Kerani' : step === 'staff' ? 'Staf bertugas' : 'Pengurus'), go: '' });
+      if (r === 'Owner' && age >= lim.d8_owner_days) add({ id: 'BS:' + x.ticket, p: 1, ic: '!', bm: 'Tersangkut: ' + head, en: 'Stuck: ' + en, sub: facts + ' · ' + age + ' hari · ' + (step === 'clerk' ? 'Kerani' : step === 'staff' ? 'Staf bertugas' : 'Pengurus'), go: '' });
+    });
+  } catch (e) {}
+  return lim;
+}
+// The Kerani marks the ticket right (step clerk), or the Staf gives his recount (step staff: same, or the bunches he
+// counted). One new FH_ALERT row; nothing is changed or deleted. A wrong ticket is fixed with BETULKAN on Tiket instead.
+function semakAbw_(user, req) {
+  var est = String(req.estate || ''), ref = String(req.ref || ''), step = String(req.step || '');
+  if (user.estates.indexOf(est) < 0) return { ok: false, error: 'not_your_estate' };
+  if ((step === 'clerk' && user.role !== 'Clerk') || (step === 'staff' && user.role !== 'Staff') || (step !== 'clerk' && step !== 'staff')) return { ok: false, error: 'not_allowed' };
+  var same = req.same === true || req.same === 'Y', n = Math.round(Number(req.count) || 0), note = String(req.note || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (step === 'staff' && !same && !(n > 0)) return { ok: false, error: 'need_count' };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(15000); } catch (e) { return { ok: false, error: 'busy' }; }
+  try {
+    ROWS_MEMO_ = null;
+    var it = (todo_(user, { estate: est }).items || []).filter(function (i) { return i.id === 'BS:' + ref && i.step === step; })[0];
+    if (!it) return { ok: false, error: 'nothing_waiting' };
+    var now = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
+    var ss = book_(), sh = roomTab_(ss, 'FH_ALERT'), head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    var row = { id: 'BS-' + est + '-' + now.replace(/\D/g, '') + '-' + Math.random().toString(36).slice(2, 6), date: now.slice(0, 10), company: ESTATE_COMPANY[est] || '', estate: est,
+      keyed_by: user.user_code, keyed_at: now, phone: String(req.phone || ''), status: 'active', replaces: '', received_at: now, chit: '',
+      kind: step === 'clerk' ? 'abwok' : 'abwcount', block: step === 'staff' ? (same ? 'same' : 'diff') : '', lot: '',
+      detail: step === 'staff' ? String(same ? it.abw.bunches : n) : 'Tiket betul', staff_note: note, direction: '', direction_by: '', ref: ref, due: '' };
+    sh.appendRow(head.map(function (k) { return plain(row[k] === undefined ? '' : row[k]); }));
+    ROWS_MEMO_ = null;
+    return Object.assign(todo_(user, { estate: est }), { done: row.kind });
+  } finally { lock.releaseLock(); }
+}
+
 function listTodo_(est, r, add, today) {
   if (['Clerk', 'Manager', 'Owner', 'HQ'].indexOf(r) < 0) return;
   var m = listMarksFor_(est), ws = m.workers.notSeen, wt = m.workers.waiting, rm = m.rates.missing, mw = m.mills.waiting;
@@ -2821,6 +2969,8 @@ function todo_(user, req) {
   try { tuaiTodo_(est, r, add, today); } catch (e) {}   // v1.95 Tuai & kutip
   try { machTodo_(est, r, add, today); } catch (e) {}   // v1.113 Jentera: rosak, tiada pemandu, meter rosak
   try { listTodo_(est, r, add, today); } catch (e) {}   // 1.128 Senarai: the Lists marks, to the position that fixes them
+  var semLim = null;
+  try { if (!req._sub && baruOn_('semakan', user, est)) semLim = semakTodo_(user, est, r, add, today, alerts, un); } catch (e) {}   // 1.140 Semakan harian D7, D8
   var fixes = chitFixes_(est);
   if (r === 'Staff') {
     fixes.forEach(function (x) {
@@ -3060,7 +3210,9 @@ function todo_(user, req) {
     }
   } catch (e) {}
   items.sort(function (a, b) { return a.p - b.p; });
-  return { ok: true, estate: est, at: nowTxt, items: items };
+  var out = { ok: true, estate: est, at: nowTxt, items: items };
+  if (semLim) out.limits = { d7_hours: semLim.d7_hours };   // 1.140: the phone's own D7 line uses the office's limit
+  return out;
 }
 // v1.57 The reasons a late line can be answered with, per kind of line (kept here, in the office, so a reason is
 // added without a new app). Each is [Bahasa Malaysia, English]; the last one, Lain-lain, asks for a few words.

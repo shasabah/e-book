@@ -9,7 +9,7 @@ window.EA = window.EA || {};
   var CACHE = 'ea.todo.', ROLES = /^(Staff|Clerk|Manager|Owner|HQ)$/, asking = false;
   function esc(s) { return EA.ui.esc(s); }
   function cached(u, est) { var c = EA.local.get(CACHE + est, null); return c && c.code === u.code ? c : null; }
-  function keep(u, j) { try { EA.local.set(CACHE + j.estate, { at: Date.now(), code: u.code, items: j.items || [] }); } catch (e) {} }
+  function keep(u, j) { try { EA.local.set(CACHE + j.estate, { at: Date.now(), code: u.code, items: j.items || [], limits: j.limits || null }); } catch (e) {} }
   // Lines the phone knows itself.
   function localItems(u, est) {
     var out = [], now = new Date();
@@ -54,6 +54,18 @@ window.EA = window.EA || {};
         out.push({ id: 'HOL:' + (yr + 1), p: 2, ic: 'CU', bm: 'Cuti umum ' + (yr + 1) + ' belum dimuat naik · ' + left + ' hari lagi', en: (yr + 1) + ' public holidays not loaded · ' + left + ' days left', sub: EA.t('Perlu sebelum 1 Jan', 'Needed before 1 Jan'), go: '' });
       }
     }
+    // 1.140 D7 Telefon senyap (Brief_Semakan_Harian_Mingguan_Bulanan §3, behind Ciri baru "Semakan harian"): this phone has not
+    // reached the office for the limit (24 hours unless the office list says otherwise). Shown on the phone itself, which works
+    // with no signal; the office shows the same line (same id) to the Pengurus. The waiting count is said, so a chit keyed with
+    // no signal is never taken for "no chit".
+    try {
+      var seen = EA.lastSeen ? EA.lastSeen() : 0, cc = cached(u, est), hrs = (cc && cc.limits && Number(cc.limits.d7_hours)) || 24;
+      if (/^(Staff|Clerk|Manager)$/.test(u.role) && seen && EA.baru && EA.baru('semakan', est) && Date.now() - seen >= hrs * 3600e3) {
+        var wq = EA.waitingMine ? EA.waitingMine() : 0, ls = new Date(seen), lt = ('0' + ls.getDate()).slice(-2) + '/' + ('0' + (ls.getMonth() + 1)).slice(-2) + ' ' + ('0' + ls.getHours()).slice(-2) + ':' + ('0' + ls.getMinutes()).slice(-2);
+        out.push({ id: 'TS:' + (EA.phone ? EA.phone() : ''), p: 1, ic: 'TF', bm: 'Telefon senyap · ' + (wq ? wq + ' rekod menunggu · ' : '') + 'terakhir ' + lt,
+          en: 'Phone silent · ' + (wq ? wq + ' waiting · ' : '') + 'last ' + lt, sub: EA.t('Cari line, buka E-Book dan tekan HANTAR', 'Find signal, open E-Book and press SEND'), go: 'send' });
+      }
+    } catch (e) {}
     var n = EA.waitingMine ? EA.waitingMine() : 0, old = EA.oldestWaiting ? EA.oldestWaiting() : 0;
     if (n && old && Date.now() - old > 30 * 60000) out.push({ id: 'Q', p: 3, ic: '↑', bm: n + ' rekod belum dihantar ke pejabat', en: n + ' records not sent to the office', sub: EA.t('Cari isyarat, tekan di sini untuk HANTAR', 'Find signal, tap here to SEND'), go: 'send' });
     return out;
@@ -186,6 +198,7 @@ window.EA = window.EA || {};
         if (x.go === 'mgr') return mgrSheet(u, est, x);     // v1.58: the Pengurus's three buttons
         if (x.go === 'help') return helpSheet(u, est, x);   // v1.58: HQ arranges what the Pengurus asked for
         if (x.go === 'jobok') return jobSheet(u, est, x);
+        if (x.go === 'abw') return abwSheet(u, est, x);   // 1.140 D8
         if (x.go === 'fix') { EA.local.set('fh.fixGo', Object.assign({ estate: est }, x.fix)); location.hash = 'field-harvest'; return; }
         location.hash = x.go.replace(/^#/, '');
       };
@@ -283,6 +296,53 @@ window.EA = window.EA || {};
           var j = await EA.askFull('helpDone', { estate: est, ref: x.ref, note: note });
           if (!j || !j.ok) { this.disabled = false; m.textContent = EA.t('Tidak dihantar: ', 'Not sent: ') + ((j && j.error) || 'busy'); m.hidden = false; return; }
           keep(u, j); EA.ui.closeSheet(); if (EA.renderHome) EA.renderHome(); EA.ui.toast(EA.t('Dihantar · Pengurus akan nampak', 'Sent · the manager will see it'));
+        };
+      });
+  }
+  // 1.140 D8 Berat setandan luar julat (Brief_Semakan_Harian_Mingguan_Bulanan §3, YC Lee 22 Dec 2026: "the Kerani checks first
+  // (ticket), then the Staf bertugas (recount)"). The Kerani: BETULKAN TIKET (the ticket screen, a correction row) or TIKET BETUL.
+  // The Staf: TANDAN BETUL, or TANDAN LAIN with the count (the Pengurus then has the DN corrected). One row each; nothing deleted.
+  function abwSheet(u, est, x) {
+    var a = x.abw || {}, clerk = x.step === 'clerk';
+    EA.ui.openSheet('<h2 id="sheet-title">' + (clerk ? EA.t('Berat setandan luar julat', 'Bunch weight out of range') : EA.t('Kira semula tandan', 'Recount the bunches')) + '</h2>' +
+      '<p><b>' + esc(EA.t(x.bm, x.en || x.bm)) + '</b></p>' + (x.sub ? '<p class="hint">' + esc(x.sub) + '</p>' : '') +
+      (clerk
+        ? '<p>' + EA.t('Semak tiket: berat bersih dan nombor DN. Tiket salah? Betulkan di skrin Tiket. Tiket betul? Staf bertugas akan kira semula tandan.', 'Check the ticket: net weight and DN number. Ticket wrong? Fix it on the Ticket screen. Ticket right? The staff on duty recounts the bunches.') + '</p>' +
+          '<p class="msg" id="ab-err" hidden></p><div class="actions"><button class="btn btn-ghost" type="button" id="ab-fix">FIX THE TICKET<small>BETULKAN TIKET</small></button>' +
+          '<button class="btn btn-ok" type="button" id="ab-ok">TICKET IS RIGHT<small>TIKET BETUL</small></button></div>'
+        : '<p>' + EA.t('Kira semula tandan DN ' + (a.dn || '') + ' bersama mandor (DN: ' + (a.bunches || '') + ' tandan).', 'Recount the bunches of DN ' + (a.dn || '') + ' with the mandor (DN: ' + (a.bunches || '') + ' bunches).') + '</p>' +
+          '<div class="field" id="ab-nbox" hidden><label for="ab-n">' + EA.t('Tandan dikira', 'Bunches counted') + ' *</label><input id="ab-n" class="text-input" type="number" inputmode="numeric" min="1" max="9999"></div>' +
+          '<div class="field"><label for="ab-note">' + EA.t('Catatan (tidak wajib)', 'Note (optional)') + '</label><input id="ab-note" class="text-input" maxlength="120"></div>' +
+          '<p class="msg" id="ab-err" hidden></p><div class="actions"><button class="btn btn-ghost" type="button" id="ab-diff">COUNT DIFFERS<small>TANDAN LAIN</small></button>' +
+          '<button class="btn btn-ok" type="button" id="ab-same">COUNT IS RIGHT<small>TANDAN BETUL</small></button></div>'),
+      function (s) {
+        var m = s.querySelector('#ab-err'), busy = false;
+        function say(t) { m.textContent = t; m.hidden = false; }
+        async function send(extra, btn) {
+          if (busy) return; busy = true; if (btn) btn.disabled = true;
+          var j = await EA.askFull('semakAbw', Object.assign({ estate: est, ref: a.ticket, step: x.step }, extra));
+          busy = false; if (btn) btn.disabled = false;
+          if (!j || !j.ok) {
+            if (j && j.error === 'nothing_waiting') { EA.ui.closeSheet(); EA.local.set(CACHE + est, null); if (EA.renderHome) EA.renderHome(); return; }
+            return say(j && (j.error === 'offline' || j.error === 'nolink') ? EA.t('Tiada line. Cuba lagi bila ada isyarat.', 'No signal. Try again when there is signal.') : EA.t('Tidak dihantar: ', 'Not sent: ') + ((j && j.error) || 'busy'));
+          }
+          keep(u, j); EA.ui.closeSheet(); if (EA.renderHome) EA.renderHome();
+          EA.ui.toast(clerk ? EA.t('Dihantar · Staf bertugas akan kira semula tandan', 'Sent · the staff on duty will recount') : extra.same ? EA.t('Selesai · tandan betul', 'Done · the count is right') : EA.t('Dihantar · Pengurus akan betulkan DN', 'Sent · the manager will have the DN fixed'));
+        }
+        if (clerk) {
+          s.querySelector('#ab-fix').onclick = function () { EA.ui.closeSheet(); location.hash = 'field-harvest/ticket'; };
+          s.querySelector('#ab-ok').onclick = function () { send({}, this); };
+          return;
+        }
+        var note = function () { return s.querySelector('#ab-note').value.replace(/\s+/g, ' ').trim(); };
+        s.querySelector('#ab-same').onclick = function () { send({ same: true, note: note() }, this); };
+        s.querySelector('#ab-diff').onclick = function () {
+          var box = s.querySelector('#ab-nbox');
+          if (box.hidden) { box.hidden = false; s.querySelector('#ab-n').focus(); return; }
+          var n = Math.round(Number(s.querySelector('#ab-n').value) || 0);
+          if (!(n > 0)) return say(EA.t('Tulis berapa tandan dikira.', 'Write how many bunches you counted.'));
+          if (n === Number(a.bunches)) return say(EA.t('Sama dengan DN: tekan TANDAN BETUL.', 'Same as the DN: press COUNT IS RIGHT.'));
+          send({ same: false, count: n, note: note() }, this);
         };
       });
   }

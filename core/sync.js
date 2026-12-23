@@ -168,7 +168,11 @@ window.EA = window.EA || {};
     // 1.142 (YC Lee 23 Dec 2026, sample "Salinan kertas hujan", "ok build"): see the paper before printing
     { key: 'kertas', bm: 'Salinan kertas sebelum cetak', en: 'Paper copy before printing',
     nbm: 'Butang cetak membuka salinan kertas dahulu (A4 melintang): − / + untuk besar kecil, cubit dua jari, tekan dua kali. CETAK di atas untuk cetak. Hujan: KALENDAR | BORANG.',
-    nen: 'Print buttons open the paper copy first (A4 landscape): − / + to size it, pinch, double tap. CETAK at the top prints. Rain: CALENDAR | FORM.' }];
+    nen: 'Print buttons open the paper copy first (A4 landscape): − / + to size it, pinch, double tap. CETAK at the top prints. Rain: CALENDAR | FORM.' },
+    // 1.140 (Brief_Tiket_Dulu_DN_Kemudian, signed by YC Lee 23 Dec 2026 11:14 am): the ticket never waits for the staff's DN
+    { key: 'tiketdulu', bm: 'Tiket dulu, DN kemudian', en: 'Ticket first, DN later',
+    nbm: 'Kerani simpan tiket dengan No. DO walaupun staf belum isi DN. Bila DN masuk, pejabat padankan ikut No. DO, tarikh DN ikut tiket, blok dan tan penuai diisi sendiri. Tiket tanpa DN merah di Hari ini staf dan senarai Pengurus.',
+    nen: 'The clerk saves the ticket with its DO no. even before the staff keys the DN. When the DN comes in, the office matches it by DO no., dates it on the ticket, and fills the block and harvester tonnes. A ticket with no DN shows red on the staff\'s Hari ini and the Pengurus\'s list.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

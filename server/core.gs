@@ -572,6 +572,97 @@ function ticketed_(estate) {
   var m = {}; standingRows_('FH_TICKET', estate).forEach(function (r) { if (r.trip) m[r.trip] = true; });
   return (TICKETED_[estate] = m);
 }
+// ---------- 1.140 Tiket dulu, DN kemudian (Brief_Tiket_Dulu_DN_Kemudian v1.0, YC Lee 23 Dec 2026 11:14 am "Sign") ----------
+// The clerk may save a mill ticket before the staff keys its DN ("menunggu DN": a ticket with a DO no. and no trip).
+// When the DN comes in, the office finds it by DO no. at the same estate and writes, as new rows (Rule 4):
+//   the ticket again with its trip, bunches and bunch weight (replacing the waiting row);
+//   the tonnes by block (FH_TICKET_BLOCK) and by harvester (FH_TICKET_HARV), shared by bunches as the phone does;
+//   the DN on the ticket's day, when the DN was keyed with a later date (a lorry cannot leave after it is weighed).
+// Built once here, so it does not depend on which phone keyed what (Rule 5). Nothing is deleted.
+var LINK_BY = 'OFFICE-LINK';
+function waitingTicket_(t) {
+  return !String(t.trip || '') && !!digits_(t.do_no) && live_(t) && !/^(OWNER|IMPORT)/.test(String(t.keyed_by)) && String(t.keyed_by) !== LINK_BY;
+}
+function digits_(v) { return String(v == null ? '' : v).replace(/\D/g, '').replace(/^0+/, ''); }
+function r3_(x) { return Math.round(x * 1000) / 1000; }
+function linkTickets_(ss, estates, now) {
+  var done = [];
+  var T = readTab_('FH_TICKET'), D = readTab_('FH_DISPATCH'), DL = readTab_('FH_DISPATCH_LOT'), TB = readTab_('FH_TICKET_BLOCK'), TH = readTab_('FH_TICKET_HARV');
+  function stand(t, est) { return t.rows.filter(function (r) { return r.estate === est && r.status === 'active' && !t.replaced[r.id]; }); }
+  var add = { FH_TICKET: [], FH_TICKET_BLOCK: [], FH_TICKET_HARV: [], FH_DISPATCH: [], FH_DISPATCH_LOT: [] };
+  estates.forEach(function (est) {
+    var tickets = stand(T, est);
+    // A clerk's later correction of a ticket the office linked: her row stands and the office's link rows step aside.
+    tickets.filter(function (t) { return String(t.keyed_by) === LINK_BY; }).forEach(function (l) {
+      var orig = String(l.replaces), mine = T.rows.some(function (r) { return r.estate === est && r.id !== l.id && String(r.replaces) === orig && String(r.keyed_by) !== LINK_BY; });
+      if (!mine) return;
+      add.FH_TICKET.push(Object.assign({}, l, { id: l.id + '-X', replaces: l.id, status: 'removed', keyed_by: LINK_BY, keyed_at: now, received_at: now }));
+      [['FH_TICKET_BLOCK', TB], ['FH_TICKET_HARV', TH]].forEach(function (p) {
+        stand(p[1], est).filter(function (r) { return String(r.keyed_by) === LINK_BY && r.ticket_no === l.ticket_no; }).forEach(function (r) {
+          add[p[0]].push(Object.assign({}, r, { id: r.id + '-X', replaces: r.id, status: 'removed', keyed_at: now, received_at: now }));
+        });
+      });
+    });
+    var waiting = tickets.filter(waitingTicket_);
+    if (!waiting.length) return;
+    var ticketed = {}; tickets.forEach(function (t) { if (t.trip) ticketed[t.trip] = true; });
+    var byDn = {};
+    stand(D, est).forEach(function (r) {
+      var dn = digits_(r.dn_no); if (!dn || !r.trip) return;
+      var m = byDn[dn] || (byDn[dn] = {}); (m[r.trip] = m[r.trip] || []).push(r);
+    });
+    var lotsAll = stand(DL, est);
+    waiting.forEach(function (t) {
+      var trips = byDn[digits_(t.do_no)]; if (!trips) return;
+      var keys = Object.keys(trips).filter(function (k) { return !ticketed[k]; });
+      if (keys.length !== 1) return;            // no free lorry with that DO no., or two: left for a person
+      var trip = keys[0], drows = trips[trip], lots = lotsAll.filter(function (r) { return r.trip === trip; });
+      var byBlock = {};
+      drows.forEach(function (r) { var b = String(r.block || ''); byBlock[b] = (byBlock[b] || 0) + (Number(r.bunches) || 0); });
+      var blocks = Object.keys(byBlock).filter(function (b) { return byBlock[b] > 0; }).sort();
+      var bunches = blocks.reduce(function (a, b) { return a + byBlock[b]; }, 0);
+      if (!bunches) return;
+      var nett = Number(t.nett_mt) || (Number(t.nett_kg) || 0) / 1000; nett = r3_(nett);
+      var abw = Math.round(nett * 1000 / bunches * 100) / 100;
+      ticketed[trip] = true;
+      var dn = String(drows[0].dn_no), tag = est + '-' + t.ticket_no;
+      add.FH_TICKET.push(Object.assign({}, t, { id: t.id + '-L', replaces: t.id, trip: trip, bunches: String(bunches), abw_kg: String(abw),
+        keyed_by: LINK_BY, keyed_at: now, received_at: now, phone: 'OFFICE',
+        note: (String(t.note || '') + ' · DN ' + dn + ' dipadankan pejabat ' + now).replace(/^ · /, '') }));
+      var left = nett;
+      blocks.forEach(function (b, i) {
+        var mt = i === blocks.length - 1 ? r3_(left) : r3_(nett * byBlock[b] / bunches); left = r3_(left - mt);
+        add.FH_TICKET_BLOCK.push({ id: 'LNK-' + tag + '-B' + b, date: t.date, company: t.company, estate: est, keyed_by: LINK_BY, keyed_at: now, phone: 'OFFICE',
+          status: 'active', replaces: '', ticket_no: t.ticket_no, block: b, bunches: String(byBlock[b]), mt: String(mt), received_at: now });
+      });
+      var inLots = lots.reduce(function (a, h) { return a + (Number(h.bunches) || 0); }, 0), hl = nett;
+      lots.forEach(function (h, i) {
+        var mt = (inLots === bunches && i === lots.length - 1) ? r3_(hl) : r3_(nett * (Number(h.bunches) || 0) / bunches); hl = r3_(hl - mt);
+        add.FH_TICKET_HARV.push({ id: 'LNK-' + tag + '-H' + (i + 1), date: t.date, company: t.company, estate: est, keyed_by: LINK_BY, keyed_at: now, phone: 'OFFICE',
+          status: 'active', replaces: '', ticket_no: t.ticket_no, work_id: String(h.work_id || ''), date_cut: String(h.date_cut || ''), block: String(h.block || ''),
+          lot: String(h.lot || ''), worker_id: String(h.worker_id || ''), bunches: String(h.bunches || ''), abw_kg: String(abw), mt: String(mt), received_at: now, source: 'dn' });
+      });
+      // The DN takes the ticket's day when it was keyed with a later date.
+      var tday = String(t.date).slice(0, 10), moved = false;
+      [['FH_DISPATCH', drows], ['FH_DISPATCH_LOT', lots]].forEach(function (p) {
+        p[1].forEach(function (r) {
+          if (String(r.date).slice(0, 10) <= tday) return;
+          moved = true;
+          add[p[0]].push(Object.assign({}, r, { id: r.id + '-T', replaces: r.id, date: tday, keyed_by: LINK_BY, keyed_at: now, received_at: now, phone: 'OFFICE' }));
+        });
+      });
+      done.push({ estate: est, ticket: t.ticket_no, dn: dn, trip: trip, bunches: bunches, blocks: blocks.length, moved: moved });
+    });
+  });
+  Object.keys(add).forEach(function (name) {
+    if (!add[name].length) return;
+    var sh = roomTab_(ss, name); if (!sh) return;
+    var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    sh.getRange(sh.getLastRow() + 1, 1, add[name].length, head.length).setValues(add[name].map(function (o) { return head.map(function (c) { return plain(o[c] === undefined ? '' : o[c]); }); }));
+  });
+  if (Object.keys(add).some(function (n) { return add[n].length; })) { TICKETED_ = {}; ROWS_MEMO_ = ROWS_MEMO_ ? {} : ROWS_MEMO_; CLOSED_MEMO_ = null; }
+  return done;
+}
 function saveBatch(user, items) {
   if (!items || !items.length || items.length > BATCH_MAX) return { ok: false, error: 'bad_batch' };
   var ss = book_();
@@ -649,6 +740,13 @@ function saveBatch(user, items) {
       var t = tabs[name];
       if (t && t.add.length) t.sh.getRange(t.last + 1, 1, t.add.length, t.head.length).setValues(t.add);
     });
+    // 1.140: a ticket or DN came in: match waiting tickets to their DN (Brief_Tiket_Dulu_DN_Kemudian).
+    var linkEst = [];
+    items.forEach(function (it, i) {
+      var tb = it && it.tab, e = it && it.row && it.row.estate;
+      if (results[i] && results[i].ok && !results[i].already && e && /^FH_(TICKET|DISPATCH)/.test(String(tb)) && linkEst.indexOf(e) < 0) linkEst.push(e);
+    });
+    if (linkEst.length) { try { linkTickets_(ss, linkEst, now); } catch (e) { try { console.error('linkTickets_ ' + e); } catch (e2) {} } }
     return { ok: true, results: results };
   } finally {
     lock.releaseLock();
@@ -2921,6 +3019,23 @@ function todo_(user, req) {
       if (r === 'Owner' && dayDiff_(due, today) >= 2) add({ id: 'DN:' + t.trip, p: 1, ic: '!', bm: 'Tersangkut: tiket DN ' + (t.dn || '—') + ' belum dikunci', en: 'Stuck: the ticket for DN ' + (t.dn || '—') + ' is not keyed', sub: what + ' · ' + dayDiff_(due, today) + ' hari lepas had', go: '#field-harvest/ticket' });
     });
   }
+  // 1.140 (Brief_Tiket_Dulu_DN_Kemudian, YC Lee 23 Dec 2026): a ticket the clerk saved before its DN is red at once for
+  // the staff (and the clerk where she keys DNs) and the Pengurus; HQ sees it; still missing a day later, the Owner.
+  try {
+    var kdw = (switches_().keraniDn || []).indexOf(est) >= 0;
+    standingRows_('FH_TICKET', est).filter(function (t) { return waitingTicket_(t) && String(t.date) >= daysAgo_(40); }).forEach(function (t) {
+      var d = String(t.date).slice(0, 10), days = dayDiff_(d, today), mt = (Number(t.nett_mt) || (Number(t.nett_kg) || 0) / 1000).toFixed(2);
+      var what = 'Lori ' + shortD_(d) + ' · tiket ' + t.ticket_no + ' · ' + mt + ' MT sudah di kilang', dn = String(t.do_no).trim();
+      if (r === 'Staff' || (r === 'Clerk' && kdw)) add({ id: 'WD:' + t.ticket_no, p: 1, ic: '!', bm: 'DN ' + dn + ' belum diisi', en: 'DN ' + dn + ' not keyed yet',
+        sub: what + ' · isi DN supaya tan dibahagi ikut blok', go: '#field-harvest/collect' });
+      else if (r === 'Clerk') add({ id: 'WD:' + t.ticket_no, p: 3, ic: 'DN', bm: 'Tiket ' + t.ticket_no + ' menunggu DN ' + dn, en: 'Ticket ' + t.ticket_no + ' waiting for DN ' + dn,
+        sub: shortD_(d) + ' · ' + EP_.staff + ' belum isi DN · blok diisi sendiri bila DN masuk', go: '' });
+      if (r === 'Manager' || r === 'HQ') add({ id: 'WD:' + t.ticket_no, p: r === 'Manager' ? 1 : 3, ic: 'DN', bm: 'DN ' + dn + ' belum diisi · ' + EP_.staff, en: 'DN ' + dn + ' not keyed yet · ' + EP_.staff,
+        sub: what + (days > 0 ? ' · ' + days + ' hari' : ''), go: '' });
+      if (r === 'Owner' && days >= 1) add({ id: 'WD:' + t.ticket_no, p: 1, ic: '!', bm: 'Tersangkut: DN ' + dn + ' belum diisi', en: 'Stuck: DN ' + dn + ' not keyed',
+        sub: what + ' · ' + days + ' hari · ' + EP_.staff + ' / ' + EP_.mgr, go: '' });
+    });
+  } catch (e) {}
   // v1.41 (Yu Chen, 26 Oct): Sunday work other than crop, manuring and CPS is approved by SDK (Christy or Wawa,
   // to be named); until they have logins the Owner sees and answers it too.
   // v1.55.1: the Owner can still answer Sunday work himself; SDK (HQ) is told: every ask waiting for the

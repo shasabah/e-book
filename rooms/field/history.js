@@ -718,11 +718,7 @@
       '<h2>' + EA.t('Kerja tidak siap & sebab', 'Jobs not done & why') + '</h2>' + (notDone.length ? '<table><tr><th class="l">' + EA.t('Tarikh', 'Date') + '</th><th class="l">' + EA.t('Kerja', 'Job') + '</th><th class="l">' + EA.t('Sebab', 'Why') + '</th></tr>' + notDone.slice(0, 14).map(function (x) { return '<tr><td class="l">' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</td><td class="l">' + esc(x.job) + '</td><td class="l">' + esc(x.why) + '</td></tr>'; }).join('') + '</table>' : '<p class="note">—</p>') + '</div></div>' +
       '<div class="pr-sig"><div>' + EA.t('Disediakan oleh · Prepared by', 'Prepared by · Disediakan oleh') + '<br><b>' + EA.t('Kerani', 'Clerk') + '</b></div><div>' + EA.t('Disemak oleh · Checked by', 'Checked by · Disemak oleh') + '<br><b>' + EA.t('Staf ladang', 'Field staff') + '</b></div><div>' + EA.t('Diluluskan oleh · Approved by', 'Approved by · Diluluskan oleh') + '<br><b>' + EA.t('Pengurus', 'Manager') + '</b></div></div>' +
       '<p class="note">' + EA.t('Angka dari E-Book (satu sumber). Cetakan ini salinan pada tarikh cetak.', 'Numbers from E-Book (one source). This print is a copy on the print date.') + '</p>';
-    var pa = document.getElementById('print-area');
-    if (!pa) { pa = document.createElement('div'); pa.id = 'print-area'; document.body.appendChild(pa); }
-    pa.innerHTML = '<section class="pr-pg">' + p1 + '</section><section class="pr-pg">' + p2 + '</section>';
-    document.title = 'Laporan_' + est + '_' + m;
-    setTimeout(function () { try { window.print(); } catch (e) {} }, 50);
+    EA.ui.printDoc('<section class="pr-pg">' + p1 + '</section><section class="pr-pg">' + p2 + '</section>', 'Laporan_' + est + '_' + m);   // 1.142: the paper copy on screen first, then CETAK
   }
   EA.fh.printReport = function (est, m, full) {
     var cr = crop(est, m), list = merged(est, m);
@@ -758,11 +754,7 @@
       '<h2>' + EA.t('Kerja tidak siap & sebab', 'Jobs not done & why') + '</h2>' + (notDone.length ? '<table><tr><th class="l">' + EA.t('Tarikh', 'Date') + '</th><th class="l">' + EA.t('Kerja', 'Job') + '</th><th class="l">' + EA.t('Sebab', 'Why') + '</th></tr>' + notDone.slice(0, 14).map(function (x) { return '<tr><td class="l">' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</td><td class="l">' + esc(x.job) + '</td><td class="l">' + esc(x.why) + '</td></tr>'; }).join('') + '</table>' : '<p class="note">—</p>') + '</div></div>' +
       '<div class="pr-sig"><div>' + EA.t('Disediakan oleh · Prepared by', 'Prepared by · Disediakan oleh') + '<br><b>' + EA.t('Kerani', 'Clerk') + '</b></div><div>' + EA.t('Disemak oleh · Checked by', 'Checked by · Disemak oleh') + '<br><b>' + EA.t('Staf ladang', 'Field staff') + '</b></div><div>' + EA.t('Diluluskan oleh · Approved by', 'Approved by · Diluluskan oleh') + '<br><b>' + EA.t('Pengurus', 'Manager') + '</b></div></div>' +
       '<p class="note">' + EA.t('Angka dari E-Book (satu sumber). Cetakan ini salinan pada tarikh cetak.', 'Numbers from E-Book (one source). This print is a copy on the print date.') + '</p>';
-    var area = document.getElementById('print-area');
-    if (!area) { area = document.createElement('div'); area.id = 'print-area'; document.body.appendChild(area); }
-    area.innerHTML = '<section class="pr-pg">' + p1 + '</section><section class="pr-pg">' + p2 + '</section>';
-    document.title = 'Laporan_' + est + '_' + m;
-    setTimeout(function () { try { window.print(); } catch (e) {} }, 50);
+    EA.ui.printDoc('<section class="pr-pg">' + p1 + '</section><section class="pr-pg">' + p2 + '</section>', 'Laporan_' + est + '_' + m);   // 1.142: the paper copy on screen first, then CETAK
   };
   window.addEventListener('afterprint', function () { document.title = 'Estate Book'; });
 

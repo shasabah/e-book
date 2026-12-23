@@ -762,6 +762,13 @@ body.rb-room header.top { display: none; }
 .rn-more { margin: 8px 0; } .rn-more summary { cursor: pointer; font-weight: 700; padding: 8px 2px; min-height: 40px; }
 #rn-box, .rn-more { min-width: 0; max-width: 100%; }
 .rn-scroll { overflow-x: auto; max-width: calc(100vw - 32px); }
+/* 1.140 KALENDAR | BORANG */
+.rn-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 8px 0; border: 2px solid var(--ok); border-radius: 14px; overflow: hidden; }
+.rn-seg button { min-height: 52px; border: 0; background: var(--surface); color: var(--ok); font-weight: 800; font-size: .95rem; line-height: 1.1; }
+.rn-seg button.on { background: var(--ok); color: #fff; }
+.rn-seg .l-bm, .rn-seg .l-en { display: none; }
+html[data-lang="bm"] .rn-seg .l-bm, html[data-lang="en"] .rn-seg .l-en { display: inline; }
+.rn-formv { margin: 4px 0; }
 .rn-form, .rn-all { border-collapse: collapse; width: 100%; font-size: .78rem; font-variant-numeric: tabular-nums; }
 .rn-form th, .rn-form td, .rn-all th, .rn-all td { border: 1px solid rgba(0,0,0,.18); padding: 4px 5px; text-align: center; white-space: nowrap; }
 .rn-form th small { display: block; font-weight: 400; font-size: .68rem; color: var(--muted); }
@@ -771,30 +778,52 @@ body.rb-room header.top { display: none; }
 .rn-all .l { text-align: left; } .rn-all td.bad { color: var(--wait); font-weight: 800; }
 #rn-all { width: 100%; margin: 4px 0; }
 #print-area { display: none; }
+/* 1.140: the printed document's look, shared by the paper (print) and the paper copy on screen (.pvw-paper). Before 1.140 it
+   lived only inside @media print, so nothing could be seen before printing. */
+.pr-doc { color: #17301f; font-family: Arial, sans-serif; font-size: 9px; background: #fff; }
+.pr-pg { page-break-after: always; break-after: page; }
+.pr-pg:last-child { page-break-after: auto; break-after: auto; }
+.pr-hd { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1f7a45; padding-bottom: 4px; margin-bottom: 6px; }
+.pr-hd h1 { margin: 0; font-size: 16px; } .pr-hd .s { color: #5f6e63; } .pr-hd .r { text-align: right; color: #5f6e63; font-size: 8.5px; }
+.pr-kp { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 6px 0; } .pr-kp div { border: 1px solid #d9d3c4; border-radius: 5px; padding: 4px 6px; } .pr-kp b { display: block; font-size: 15px; } .pr-kp small { color: #5f6e63; display: block; }
+.pr-doc h2 { font-size: 11px; margin: 8px 0 3px; color: #1f7a45; }
+.pr-doc table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.pr-doc th, .pr-doc td { border: 1px solid #d9d3c4; padding: 2px 2px; text-align: right; font-size: 8.5px; white-space: nowrap; position: static; background: none; }
+.pr-doc th { background: #eef5ef !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pr-doc .l, .pr-doc .nm { text-align: left; } .pr-doc tr.tot td { font-weight: 800; } .pr-doc tr.v td { color: #b3261e; } .pr-doc tr.v td.p { color: #1f7a45; } .pr-doc td.z { color: #bbb; }
+.pr-doc .rk-old { font-size: 7px; } .pr-doc .td { background: none; }
+.pr-two { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; }
+.pr-cal td { height: 11px; padding: 0 !important; } .pr-cal td.y { background: #1f7a45 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pr-sig { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 34px; } .pr-sig div { border-top: 1px solid #17301f; padding-top: 3px; }
+.pr-doc .note { color: #5f6e63; font-size: 8px; }
+.pr-doc .rn-pr th, .pr-doc .rn-pr td { text-align: center; font-size: 10px; padding: 3px 4px; }
+.pr-doc .rn-pr tr.no td { color: #b3261e; background: #fbe3e1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pr-doc .rn-pr tr.in td { color: #5f6e63; font-style: italic; }
 @media print {
   @page { size: A4 landscape; margin: 9mm; }
   html, body { background: #fff !important; }
   body > *:not(#print-area) { display: none !important; }
-  #print-area { display: block !important; color: #17301f; font-family: Arial, sans-serif; font-size: 9px; background: #fff; }
-  .pr-pg { page-break-after: always; break-after: page; }
-  .pr-pg:last-child { page-break-after: auto; break-after: auto; }
-  .pr-hd { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1f7a45; padding-bottom: 4px; margin-bottom: 6px; }
-  .pr-hd h1 { margin: 0; font-size: 16px; } .pr-hd .s { color: #5f6e63; } .pr-hd .r { text-align: right; color: #5f6e63; font-size: 8.5px; }
-  .pr-kp { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 6px 0; } .pr-kp div { border: 1px solid #d9d3c4; border-radius: 5px; padding: 4px 6px; } .pr-kp b { display: block; font-size: 15px; } .pr-kp small { color: #5f6e63; display: block; }
-  #print-area h2 { font-size: 11px; margin: 8px 0 3px; color: #1f7a45; }
-  #print-area table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-  #print-area th, #print-area td { border: 1px solid #d9d3c4; padding: 2px 2px; text-align: right; font-size: 8.5px; white-space: nowrap; position: static; background: none; }
-  #print-area th { background: #eef5ef !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  #print-area .l, #print-area .nm { text-align: left; } #print-area tr.tot td { font-weight: 800; } #print-area tr.v td { color: #b3261e; } #print-area tr.v td.p { color: #1f7a45; } #print-area td.z { color: #bbb; }
-  #print-area .rk-old { font-size: 7px; } #print-area .td { background: none; }
-  .pr-two { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; }
-  .pr-cal td { height: 11px; padding: 0 !important; } .pr-cal td.y { background: #1f7a45 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .pr-sig { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 34px; } .pr-sig div { border-top: 1px solid #17301f; padding-top: 3px; }
-  #print-area .note { color: #5f6e63; font-size: 8px; }
-  #print-area .rn-pr th, #print-area .rn-pr td { text-align: center; font-size: 10px; padding: 3px 4px; }
-  #print-area .rn-pr tr.no td { color: #b3261e; background: #fbe3e1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  #print-area .rn-pr tr.in td { color: #5f6e63; font-style: italic; }
+  #print-area { display: block !important; }
+  .pvw { display: none !important; }
 }
+/* 1.140 Salinan kertas · the paper copy on screen, before the phone's own print step */
+.pvw { position: fixed; inset: 0; z-index: 60; background: #5d6a61; display: flex; flex-direction: column; }
+.pvw[hidden] { display: none; }
+body.pvw-open { overflow: hidden; }
+.pvw-bar { display: flex; gap: 6px; align-items: center; padding: 8px 10px 4px; background: var(--surface); }
+.pvw-bar .back-btn { min-width: 0; min-height: 48px; padding: 0 12px; font-size: 1rem; border-width: 2px; }
+.pvw-z { display: flex; gap: 4px; margin-left: auto; }
+.pvw-zb, .pvw-zp { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 800; }
+.pvw-zb { width: 42px; font-size: 1.3rem; line-height: 1; }
+.pvw-zp { min-width: 58px; padding: 0 4px; font-size: .92rem; line-height: 1.1; } .pvw-zp b { display: block; } .pvw-zp span { display: block; font-weight: 500; font-size: .68rem; color: var(--muted); }
+.pvw-pr { width: auto; min-width: 0; min-height: 48px; padding: 0 14px; margin: 0; }
+.pvw-t { margin: 0; padding: 0 12px 8px; background: var(--surface); color: var(--muted); font-size: .8rem; }
+.pvw-stage { flex: 1; overflow: auto; padding: 12px; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+.pvw-wrap { position: relative; }
+.pvw-paper { width: 1123px; transform-origin: 0 0; position: absolute; left: 0; top: 0; background: none; }
+.pvw-paper .pr-pg { background: #fff; width: 1123px; min-height: 794px; padding: 34px; margin-bottom: 16px; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+.pvw-busy { position: absolute; left: 12px; right: 12px; bottom: 16px; background: #17301f; color: #fff; border-radius: 14px; padding: 12px 14px; font-size: .92rem; }
+.pvw-busy[hidden] { display: none; }
 
 /* v1.27 Semak sebelum simpan */
 .ck-warn { background: var(--wait-soft); border-radius: 12px; padding: 9px 11px; margin: 6px 0; font-size: .86rem; }

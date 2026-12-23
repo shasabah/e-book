@@ -164,7 +164,11 @@ window.EA = window.EA || {};
     // 1.137 (Brief_Hasil_Ikut_Kawasan, signed by YC Lee 17 Dec 2026 2:48 pm): the crop split by area where an estate has more than one
     { key: 'kawasan', bm: 'Hasil ikut kawasan', en: 'Crop by area',
     nbm: 'Rekod: butang Semua · Paitan · TKRS · 43 Acres, kad setiap kawasan, kalendar di mana kumpulan menuai, tanda kawasan setiap hari; laporan bulan dengan jadual setiap kawasan. Hanya estet yang ada lebih dari satu kawasan. Tiada isian baru.',
-    nen: 'Records: All · Paitan · TKRS · 43 Acres buttons, a card per area, a calendar of where the gang harvested, an area tag on each day; the month report with a table per area. Only estates with more than one area. Nothing new to key.' }];
+    nen: 'Records: All · Paitan · TKRS · 43 Acres buttons, a card per area, a calendar of where the gang harvested, an area tag on each day; the month report with a table per area. Only estates with more than one area. Nothing new to key.' },
+    // 1.142 (YC Lee 23 Dec 2026, sample "Salinan kertas hujan", "ok build"): see the paper before printing
+    { key: 'kertas', bm: 'Salinan kertas sebelum cetak', en: 'Paper copy before printing',
+    nbm: 'Butang cetak membuka salinan kertas dahulu (A4 melintang): − / + untuk besar kecil, cubit dua jari, tekan dua kali. CETAK di atas untuk cetak. Hujan: KALENDAR | BORANG.',
+    nen: 'Print buttons open the paper copy first (A4 landscape): − / + to size it, pinch, double tap. CETAK at the top prints. Rain: CALENDAR | FORM.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

@@ -46,8 +46,9 @@ const { chromium } = require('playwright');
   await p.evaluate(() => EA.renderToday(document.getElementById('today'), EA.currentUser(), 'SSGT'));
   check('work and a lorry → ramp ticked, close the day is next', (await steps()).startsWith('rain✓ chit✓ work✓ ramp✓ close·'), await steps());
   // closed and planned → every step green, no big button
-  await p.evaluate(() => { const t = EA.today(); const d = new Date(t + 'T00:00:00'); let n = new Date(d); do { n.setDate(n.getDate() + 1); } while (n.getDay() === 0);
-    const nd = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+  await p.evaluate(() => { const ymd = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+    const t = EA.today(); const d = new Date(t + 'T00:00:00'); let n = new Date(d); do { n.setDate(n.getDate() + 1); } while (n.getDay() === 0 || EA.lists.holidays.indexOf(ymd(n)) >= 0);   // 24 Dec 2026: the next working day also skips a public holiday (25 Dec)
+    const nd = ymd(n);
     localStorage.setItem('fh.dayclose', JSON.stringify([{ id: 'X', estate: 'SSGT', date: t, chit: 'SSGT-T', at: '17:30', rainMm: '0' }]));
     localStorage.setItem('fh.plans', JSON.stringify([{ estate: 'SSGT', date: nd, jobs: [], rows: [] }])); });
   await p.evaluate(() => EA.renderToday(document.getElementById('today'), EA.currentUser(), 'SSGT'));

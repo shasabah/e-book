@@ -430,7 +430,7 @@
         // days for harvesting and for general & maintenance work (shown only).
         var d = function (x) { var t = new Date(x + 'T00:00:00'); return EA.t(DAY_BM, DAY_EN)[t.getDay()] + ', ' + t.getDate() + ' ' + EA.t(MON_BM, MON_EN)[t.getMonth()] + ' ' + t.getFullYear(); };
         var cal = L.calendarFor ? L.calendarFor(estate) : null, today = EA.today(), yr = today.slice(0, 4);
-        // 1.138: the estate's own off days are loaded a year at a time. A calendar for another year is not shown as this
+        // 1.140: the estate's own off days are loaded a year at a time. A calendar for another year is not shown as this
         // year's (no "tuai bekerja" marks from it, no off days, no days a month); the sheet says when this year's comes.
         var calOld = cal && cal.year && cal.year !== yr; if (calOld) cal = null;
         var ul = function (a, mark) { return a.length ? '<ul class="ref-list">' + a.map(function (x) { return '<li' + (x < today ? ' class="past"' : '') + '>' + esc(d(x)) + (mark && mark(x) ? ' <small>' + mark(x) + '</small>' : '') + '</li>'; }).join('') + '</ul>' : '<p class="hint">' + EA.t('Tiada.', 'None.') + '</p>'; };

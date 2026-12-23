@@ -5,7 +5,7 @@
 //   rest day at the day close, work outside crop / manuring / CPS needs the manager's approval).
 // - EA.lists.calendar[estate]: the estate's own off days (month end, the 8th…) for harvesting and for general &
 //   maintenance work. They are SHOWN in Senarai › Cuti umum; nothing in the app acts on them.
-// 1.138 (Yu Chen, 18 Dec 2026: "ok"): the 2027 public holidays are added to EA.lists.holidays: the 15 week days of the
+// 1.140 (Yu Chen, 18 Dec 2026: "ok"): the 2027 public holidays are added to EA.lists.holidays: the 15 week days of the
 // list in Christy's 2027 business plans (Setup sheet; 298 working days), the same at every estate. As in 2026, a holiday
 // that falls on a Sunday is left out (7 Feb, 30 May, 6 Jun, 15 Aug 2027): Sunday already rests, and its replacement day is
 // in the list (8 Feb, 31 May, 8 Jun, 16 Aug). Good Friday, Wesak and the second Kaamatan day

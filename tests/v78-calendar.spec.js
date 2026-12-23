@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
     return { ph: EA.lists.holidays, est: Object.keys(c).sort().join(','), h: Object.keys(c).map(e => sum(c[e].harvestDays)).join(','), g: Object.keys(c).sort().map(e => e + sum(c[e].gmDays)).join(','),
       ptan: c.PTAN.harvestDays.join(','), noSun: Object.keys(c).every(e => !c[e].harvestOff.some(sun) && !c[e].gmOff.some(sun)), noDup: Object.keys(c).every(e => !c[e].harvestOff.concat(c[e].gmOff).some(d => EA.lists.holidays.indexOf(d) >= 0)),
       tkrs: !c.TKRS && EA.lists.calendarFor('TKRS') === null }; });
-  L.ph = L.ph.filter(d => d.slice(0, 4) === '2026');   // 1.138: 2027 is in the list too (tests/v138-cuti-2027.spec.js)
+  L.ph = L.ph.filter(d => d.slice(0, 4) === '2026');   // 1.140: 2027 is in the list too (tests/v140-cuti-2027.spec.js)
   check('15 public holidays in 2026, 25 Dec the last, none on a Sunday', L.ph.length === 15 && L.ph[14] === '2026-12-25' && L.ph[0] === '2026-01-01', L.ph.join(' '));
   check('every estate has a calendar, also Meliau and Kawananan', L.est === 'KWNN,MELU,PTAN,SSGT', L.est);
   check('harvesting: 313 working days a year at every estate', L.h === '313,313,313,313', L.h);

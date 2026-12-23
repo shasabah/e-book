@@ -1,4 +1,4 @@
-// E-Book test (1.138) The 2027 public holidays (Yu Chen, 18 Dec 2026: "ok"). The 15 week days of the list in Christy's
+// E-Book test (1.140) The 2027 public holidays (Yu Chen, 18 Dec 2026: "ok"). The 15 week days of the list in Christy's
 // 2027 business plans (298 working days), the same at every estate; Good Friday, Wesak and the second Kaamatan day are
 // not estate holidays (Christy 15 Dec, accepted 16 Dec). The estates' own off days are still 2026 only, so in 2027 the
 // sheet must not show 2026's off days or days a month as 2027's.
@@ -53,7 +53,7 @@ async function open(b, time, user) {
   check('sheet 2027: says the estate\'s own 2027 off days come with the approved plan', /dimuat naik bila Pelan 2027 diluluskan|loaded when the 2027 plan is approved/.test(sh));
   const wide = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   check('the sheet is not wider than the phone screen', wide[0] <= wide[1] + 1, wide.join(' '));
-  await p.screenshot({ path: (process.argv[2] || '/tmp') + '/v138-cuti-2027.png' });
+  await p.screenshot({ path: (process.argv[2] || '/tmp') + '/v140-cuti-2027.png' });
   check('no page errors (2027)', errs.length === 0, errs.join(' | '));
   await b.close();
 })();

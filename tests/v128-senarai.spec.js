@@ -160,7 +160,7 @@ const { chromium } = require('playwright');
   await p.waitForSelector('#senarai:not([hidden]) .sn-fix', { timeout: 15000 });
   const sen = await p.innerText('#senarai');
   check('phone: the Owner sees the new Lists page; the old tiles are not shown', await p.isHidden('#tiles-lists') && await p.isHidden('#tiles-ref') && /Perlu dibaiki|To fix/.test(sen));
-  // 1.138: next year's holidays are amber only in December and only while that year is not loaded (2027 now is).
+  // 1.140: next year's holidays are amber only in December and only while that year is not loaded (2027 now is).
   const nextYrMissing = await p.evaluate(() => { const d = new Date(), n = String(d.getFullYear() + 1); return d.getMonth() === 11 && !EA.lists.holidays.some(x => x.slice(0, 4) === n); });
   const fixes = await p.$$eval('.sn-fix', a => a.map(x => x.dataset.sn + ':' + (x.classList.contains('sn-bad') ? 'bad' : 'warn')));
   check('phone: lists to fix come first, red before amber (workers, machines red; rates, mills, next year\'s holidays amber)', fixes.slice(0, 4).join() === 'workers:bad,machines:bad,rates:warn,mills:warn' && fixes.length === (nextYrMissing ? 5 : 4), fixes.join());

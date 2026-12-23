@@ -90,7 +90,8 @@ const DEC = [chit('2026-12-01', '0', 'hari=2026-11-30'), chit('2026-12-02', '4',
     await p.goto('http://localhost:8765/index.html');
     await p.evaluate(() => { localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P13')); localStorage.setItem('ea.estate', JSON.stringify('SSGT')); localStorage.setItem('ea.sendLink', JSON.stringify('https://script.google.com/macros/s/X/exec'));
       localStorage.setItem('fh.dayclose.office.SSGT', JSON.stringify({ at: Date.now(), from: '2020-01-01', days: [] })); });
-    await p.reload(); await p.fill('#key', '123456'); await p.waitForSelector('#home:not([hidden])');
+    await p.reload(); await p.evaluate(() => { window.EA_TEST_NOBARU_kertas = 1; });   // 1.140: this test keeps the screen as before (v140-salinan-kertas has the new one)
+    await p.fill('#key', '123456'); await p.waitForSelector('#home:not([hidden])');
     return { p, asks };
   }
   // this month, for the screen: 12 mm yesterday afternoon, none the day before

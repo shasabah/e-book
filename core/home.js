@@ -85,7 +85,89 @@
     inp.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
-  EA.ui = { toast: toast, openSheet: openSheet, closeSheet: closeSheet, esc: esc, copy: copy, help: help, stepper: stepper, undo: undo,
+  // 1.140 Salinan kertas · paper copy (YC Lee 23 Dec 2026 10:01 am: "when i press printing copy for rainfall it take a while";
+  // 10:04 "it take more than 10 sec … can it show the paper format before the printing"; sample "E-Book sample · Salinan kertas
+  // hujan"; 10:09 "can it be more flex than i can only zoom one time"; 10:11 "ok build"). Built once here for every print button
+  // (Rule 5). The paper opens on screen at once, exactly as it prints (A4 landscape); − / + step the size, two fingers pinch,
+  // a double tap goes between 100% and fit; CETAK hands it to the phone's own print, which can take 10 seconds, and says so.
+  var pvw = null, pvZ = 0, pvFit = 1, pvW = 1123, pvBusyT = null;
+  function printDoc(html, title) {
+    var area = document.getElementById('print-area');
+    if (!area) { area = document.createElement('div'); area.id = 'print-area'; document.body.appendChild(area); }
+    area.className = 'pr-doc'; area.innerHTML = html;
+    document.title = title || 'Estate Book';
+    // Ciri baru 'kertas': Owner and Latihan first; an estate gets it when YC Lee switches it Live. Without it, as before 1.140.
+    if (!(EA.baru && EA.baru('kertas'))) { setTimeout(function () { try { window.print(); } catch (e) {} }, 50); return; }
+    if (!pvw) {
+      pvw = document.createElement('div'); pvw.id = 'pvw'; pvw.className = 'pvw'; pvw.setAttribute('role', 'dialog'); pvw.setAttribute('aria-label', EA.t('Salinan kertas', 'Paper copy'));
+      document.body.appendChild(pvw);
+      window.addEventListener('hashchange', function () { closePrint(); });
+      window.addEventListener('afterprint', function () { busy(false); document.title = 'Estate Book'; });
+    }
+    pvw.innerHTML = '<div class="pvw-bar"><button type="button" class="back-btn" id="pvw-x">‹ BACK<small>‹ BALIK</small></button>' +
+      '<span class="pvw-z"><button type="button" class="pvw-zb" id="pvw-out" aria-label="' + EA.t('Kecilkan', 'Smaller') + '">−</button>' +
+      '<button type="button" class="pvw-zp" id="pvw-fit" data-l2="1" aria-label="' + EA.t('Muat skrin', 'Fit the screen') + '"></button>' +
+      '<button type="button" class="pvw-zb" id="pvw-in" aria-label="' + EA.t('Besarkan', 'Larger') + '">+</button></span>' +
+      '<button type="button" class="btn btn-main pvw-pr" id="pvw-print">PRINT<small>CETAK</small></button></div>' +
+      '<p class="pvw-t">' + EA.t('Salinan kertas · A4 melintang · seperti dicetak', 'Paper copy · A4 landscape · as it prints') + '</p>' +
+      '<div class="pvw-stage" id="pvw-st"><div class="pvw-wrap" id="pvw-wrap"><div class="pvw-paper pr-doc" id="pvw-paper">' + html + '</div></div></div>' +
+      '<div class="pvw-busy" id="pvw-busy" role="status" hidden>' + EA.t('Telefon sedang sediakan cetakan… boleh ambil 10 saat. Jangan tekan lagi.', 'The phone is preparing the print… it can take 10 seconds. Do not press again.') + '</div>';
+    pvw.hidden = false; document.body.classList.add('pvw-open'); pvZ = 0;
+    var st = $('pvw-st');
+    $('pvw-x').onclick = closePrint;
+    $('pvw-in').onclick = function () { pvStep(1); };
+    $('pvw-out').onclick = function () { pvStep(-1); };
+    $('pvw-fit').onclick = function () { pvSet(0); };
+    $('pvw-print').onclick = function () {
+      busy(true);
+      setTimeout(function () { try { window.print(); } catch (e) { busy(false); } }, 60);
+    };
+    var lastTap = 0, pinch = null;
+    st.addEventListener('pointerup', function (e) {
+      var t = Date.now(); if (t - lastTap < 300) { var r = st.getBoundingClientRect(); pvSet(pvZ ? 0 : 1, e.clientX - r.left, e.clientY - r.top); } lastTap = t;
+    });
+    st.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 2) return; var a = e.touches[0], b = e.touches[1], r = st.getBoundingClientRect();
+      pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), s: pvScale(), x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top };
+    }, { passive: true });
+    st.addEventListener('touchmove', function (e) {
+      if (!pinch || e.touches.length !== 2) return; e.preventDefault(); var a = e.touches[0], b = e.touches[1];
+      pvSet(pinch.s * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.d, pinch.x, pinch.y);
+    }, { passive: false });
+    st.addEventListener('touchend', function () { pinch = null; });
+    pvDraw();
+    var first = $('pvw-x'); if (first) first.focus();
+  }
+  function busy(on) {
+    var b = $('pvw-busy'), p = $('pvw-print'); if (!b) return;
+    clearTimeout(pvBusyT); b.hidden = !on; if (p) p.disabled = !!on;
+    if (on) pvBusyT = setTimeout(function () { busy(false); }, 20000);   // the phone's print screen may never say it closed
+  }
+  function closePrint() { if (!pvw || pvw.hidden) return; busy(false); pvw.hidden = true; pvw.innerHTML = ''; document.body.classList.remove('pvw-open'); }
+  function pvScale() { return pvZ || pvFit; }
+  function pvDraw(keep) {
+    var st = $('pvw-st'), paper = $('pvw-paper'), wrap = $('pvw-wrap'); if (!st || !paper) return;
+    pvFit = Math.min(1, (st.clientWidth - 24) / pvW) || 1;
+    var s = pvScale(), h = paper.offsetHeight;
+    paper.style.transform = 'scale(' + s + ')'; wrap.style.width = Math.round(pvW * s) + 'px'; wrap.style.height = Math.round(h * s) + 'px';
+    $('pvw-fit').innerHTML = '<b>' + Math.round(s * 100) + '%</b><span>' + (pvZ ? EA.t('Muat', 'Fit') : EA.t('muat skrin', 'fits')) + '</span>';   // its own label: not a two-language button (core/lang.js)
+    if (keep) { st.scrollLeft = keep.x * s - keep.px; st.scrollTop = keep.y * s - keep.py; }
+  }
+  function pvSet(z, px, py) {
+    var st = $('pvw-st'); if (!st) return;
+    var s0 = pvScale(); px = px == null ? st.clientWidth / 2 : px; py = py == null ? st.clientHeight / 2 : py;
+    var keep = { x: (st.scrollLeft + px - 12) / s0, y: (st.scrollTop + py - 12) / s0, px: px - 12, py: py - 12 };
+    pvZ = z && Math.abs(z - pvFit) > 0.01 ? Math.min(3, Math.max(pvFit, z)) : 0;
+    pvDraw(keep);
+  }
+  function pvStep(d) {
+    var s = pvScale(), list = [0.5, 0.75, 1, 1.25, 1.5, 2].concat([pvFit]).sort(function (a, b) { return a - b; });
+    var n = d > 0 ? list.filter(function (v) { return v > s + 0.01; })[0] : list.filter(function (v) { return v < s - 0.01; }).pop();
+    if (n) pvSet(n);
+  }
+  window.addEventListener('resize', function () { if (pvw && !pvw.hidden) pvDraw(); });
+
+  EA.ui = { toast: toast, openSheet: openSheet, closeSheet: closeSheet, esc: esc, copy: copy, help: help, stepper: stepper, undo: undo, printDoc: printDoc, closePrint: closePrint,
             dayBm: DAY_BM, dayEn: DAY_EN, monBm: MON_BM, monEn: MON_EN, hhmm: hhmm,
             // 1.128: "13 Dis" from 2026-12-13 (built once here)
             dShort: function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? Number(m[3]) + ' ' + EA.t(MON_BM, MON_EN)[Number(m[2]) - 1] : String(iso || ''); } };

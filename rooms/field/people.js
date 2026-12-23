@@ -231,11 +231,7 @@
         '<div class="pr-sig"><div>' + EA.t('Disediakan oleh · Prepared by', 'Prepared by · Disediakan oleh') + '<br><b>' + EA.t('Staf bertugas', 'Field staff') + '</b></div><div>' + EA.t('Disemak oleh · Checked by', 'Checked by · Disemak oleh') + '<br><b>' + EA.t('Kerani', 'Clerk') + '</b></div><div>' + EA.t('Diluluskan oleh · Approved by', 'Approved by · Diluluskan oleh') + '<br><b>' + EA.t('Pengurus', 'Manager') + '</b></div></div>' +
         '<p class="note">' + EA.t('Angka dari E-Book (satu sumber). Cetakan ini salinan pada tarikh cetak. Tiada yang dipadam; pembetulan adalah rekod baru.', 'Numbers from E-Book (one source). This print is a copy on the print date. Nothing is deleted; a correction is a new record.') + '</p></section>';
     });
-    var area = document.getElementById('print-area');
-    if (!area) { area = document.createElement('div'); area.id = 'print-area'; document.body.appendChild(area); }
-    area.innerHTML = pages.join('');
-    document.title = 'Kedatangan_' + est + '_' + month;
-    setTimeout(function () { try { window.print(); } catch (e) {} }, 50);
+    EA.ui.printDoc(pages.join(''), 'Kedatangan_' + est + '_' + month);   // 1.140: the paper copy on screen first, then CETAK
   }
 
   EA.fh.people = { html: html, wire: wire, calc: calc, letter: letter };

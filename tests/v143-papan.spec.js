@@ -120,6 +120,26 @@ const all = kinds.map((k, i) => ({ id: k + ':x', p: 1 + i % 4, ic: '!', bm: 'Bar
     return [f(d, '2026-11-11'), f(d, '2026-11-12', { nextMorning: true }), f({ chits: [{}], work: [{}], harvest: 0, close: 'closed' }, '2026-11-11'), f({ chits: [{}], work: [{}], harvest: 9, lorries: [{ ticket: null }] }, '2026-11-12')]; });
   check('the marks: work missing; Meliau\'s next-morning work waits; a day with no harvest has no DN or ticket; today\'s ticket is not late', c.join(' ') === 'ok,no,wait,wait,wait ok,wait,wait,wait,wait ok,ok,none,none,ok ok,ok,ok,wait,wait', c.join(' ')); await s.cx.close();
 
+  s = await session('Owner', ['SSGT'], { SSGT: [L('DN:1', 1, 'Tiket A', '#field-harvest/ticket'), L('DN:2', 1, 'Tiket B', '#field-harvest/ticket'), L('WK:1', 1, 'Pekerja', '#workers'), L('DN:3', 3, 'Tiket C', '#field-harvest/ticket')] }, { data: DATA, late: LATE }); p = s.p; await p.waitForTimeout(1500);
+  check('+ Kunci: the red count is the late key-ins only', (await p.textContent('#pp-kk .pp-kn')) === '2', await p.textContent('#pp-kk'));
+  // no signal: the page draws again from what the phone holds
+  const before = await p.textContent('#papan .pp-cols'); await s.cx.setOffline(true);
+  await p.evaluate(() => { document.getElementById('papan').innerHTML = ''; EA.renderHome(); }); await p.waitForTimeout(300);
+  check('no signal: the same page, from the phone', (await p.textContent('#papan .pp-cols')) === before && /setakat|as at/.test(before));
+  await p.evaluate(() => { EA.local.set('ea.papanAt', {}); Object.keys(localStorage).filter(k => /fh\.(crop|hist|backlog)/.test(k)).forEach(k => localStorage.removeItem(k)); EA.renderHome(); });
+  check('no signal and nothing kept: it says not loaded, no error', /Belum dimuat|Not loaded yet/.test(await p.textContent('#pp-mt')) && !s.errs.length, s.errs.join()); await s.cx.setOffline(false); await s.cx.close();
+  // dark mode: every word readable on its own ground (contrast 4.5, or 3 for large)
+  s = await session('Owner', ['SSGT', 'PTAN'], TD, { data: DATA, late: LATE }); p = s.p; await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForTimeout(2500);
+  const low = () => p.evaluate(() => { const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const rgb = c => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+    const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+    const bg = e => { for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c[3] > .9) return c; } return [0, 0, 0, 1]; };
+    return [...document.querySelectorAll('#papan *, #home-bar *, #top *, #sync *')].filter(e => e.checkVisibility() && !e.closest('button:disabled') && !e.closest('.pp-sr') && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())).map(e => { const s = getComputedStyle(e), a = lum(rgb(s.color)), b = lum(bg(e)), r = (Math.max(a, b) + .05) / (Math.min(a, b) + .05), big = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.6 && s.fontWeight >= 700); return r < (big ? 3 : 4.5) ? e.className + ' "' + e.textContent.trim().slice(0, 20) + '" ' + r.toFixed(1) : ''; }).filter(Boolean); });
+  let lw = await low(); check('dark mode: Hari ini is readable', !lw.length, lw.join(' | ')); await p.screenshot({ path: path.join(out, 'dark.png'), fullPage: true });
+  await p.click('[data-pt="cal"]'); lw = await low(); check('dark mode: Kalendar is readable', !lw.length, lw.join(' | '));
+  await p.emulateMedia({ colorScheme: 'light' }); lw = await low(); check('light: Kalendar is readable', !lw.length, lw.join(' | '));
+  await p.click('[data-pt="today"]'); lw = await low(); check('light: Hari ini is readable', !lw.length, lw.join(' | ')); await s.cx.close();
+
   // off, and the positions of Part B
   s = await session('Owner', ['SSGT'], { SSGT: all }, { on: false }); p = s.p;
   check('switch off: Hari ini as before', !(await p.isVisible('#papan')) && await p.isVisible('#todo') && await p.isVisible('#home-main > .greet') && !(await p.$('#pp-kk')) && (await p.$$('#todo .td-it')).length === all.length && !(await p.evaluate(() => document.body.classList.contains('papan-on')))); await s.cx.close();

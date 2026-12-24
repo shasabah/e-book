@@ -827,6 +827,7 @@
   function renderBar(active) {
     var items = [['today', 'Hari ini', 'Today'], ['rekod', 'Rekod', 'Records'], ['laporan', 'Laporan', 'Reports'], ['lists', 'Senarai', 'Lists']];
     var u = EA.currentUser(), est = u ? currentEstate(u) : '', pp = !!(EA.papan && EA.papan.on(u, est));
+    var kn = pp ? EA.papan.keyCount(u, est, screensFor(u, est, barFh)) : 0;
     var late = pp ? EA.papan.count(u, est) : (document.querySelectorAll('#todo .td-it').length || 0);
     $('home-bar').className = 'tabs botbar';
     // v1.65: on a laptop (a wide screen) the same four tabs stand down the left side, with Rekod's three records
@@ -838,7 +839,7 @@
         (it[0] === 'today' && late ? '<span class="tab-n">' + late + '</span>' : '') +
         '<svg viewBox="0 0 24 24" aria-hidden="true">' + BAR_ICON[it[0]] + '</svg><span class="bm">' + it[1] + '</span><span class="en">' + it[2] + '</span></a>' +
         (it[0] === 'rekod' ? subs.map(function (x) { return '<button type="button" class="bar-sub' + (cur === x[0] ? ' on' : '') + '" data-rsub="' + x[0] + '">' + esc(EA.t(x[1], x[2])) + '</button>'; }).join('') +
-          (pp ? '<button type="button" class="pp-kk" id="pp-kk"><i aria-hidden="true">+</i><span>' + EA.t('Kunci', 'Key in') + '</span></button>' : '') : '');
+          (pp ? '<button type="button" class="pp-kk" id="pp-kk"><i aria-hidden="true">+</i><span>' + EA.t('Kunci', 'Key in') + '</span>' + (kn ? '<b class="pp-kn">' + kn + '</b>' : '') + '</button>' : '') : '');
     }).join('');
     if (pp) $('pp-kk').onclick = function () { EA.papan.keySheet(u, est, screensFor(u, est, barFh)); };
     $('home-bar').querySelectorAll('[data-pane]').forEach(function (a) { a.onclick = function () { EA.homePane(a.dataset.pane); }; });

@@ -32,6 +32,11 @@ window.EA = window.EA || {};
   // Some estate's list has never reached this phone: the page must not say "nothing waits for you".
   P.unread = function (u, est) { return estates(u, est).filter(function (e) { var r = EA.todoItems(u, e); return !r || !r.at; }); };
   P.count = function (u, est) { return P.items(u, est).length; };
+  // Late key-ins: urgent lines that open a screen this position keys (the same list as + Kunci).
+  P.keyCount = function (u, est, screens) {
+    var ks = screens.map(function (s) { return '#field-harvest' + (s[0] ? '/' + s[0] : ''); });
+    return P.items(u, est).filter(function (it) { return it.x.p <= 1 && ks.indexOf(it.x.go) >= 0; }).length;
+  };
   // Ask the office for each estate's lines, one at a time (EA.todoPeek lets one question out; its answer redraws the page).
   P.peek = function (u, est) { estates(u, est).forEach(function (e) { EA.todoPeek(u, e); }); };
 

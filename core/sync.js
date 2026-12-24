@@ -184,7 +184,11 @@ window.EA = window.EA || {};
     // 1.148 (Brief_Borang_Kadar_Upah v1.0, signed by YC Lee 25 Dec 2026 11:55 am): the piece rate form, Part A
     { key: 'kadar', bm: 'Borang kadar upah', en: 'Piece rate form',
     nbm: 'Rekod › Kadar upah: satu kotak bagi setiap kerja dan blok, satu baris bagi setiap pekerja: kuantiti dan hari dari Kerja, kadar dari senarai kadar yang diluluskan. Tiada kadar, tiada jumlah. Ringgit hanya untuk Kerani, Pengurus, Ibu Pejabat dan Pemilik. Kerani tanda sama atau beza dengan kertas; Pengurus lulus bulan itu. Gaji masih di Ekklesia.',
-    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' }];
+    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' },
+    // Brief_Papan_Pemuka v1.0 (signed by YC Lee 24 Dec 2026 7:01 pm), Part A: the first page by position
+    { key: 'papan', bm: 'Papan pemuka', en: 'Dashboard by position',
+    nbm: 'Muka pertama baru untuk Pemilik, Pengurus dan Ibu Pejabat: Buat ini dahulu, Selepas itu, butang + Kunci. Skrin kunci masuk tidak berubah.',
+    nen: 'A new first page for the Owner, Manager and HQ: Do this first, After that, a + Key in button. The key-in screens do not change.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

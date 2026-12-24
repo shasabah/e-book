@@ -92,6 +92,10 @@ window.EA = window.EA || {};
       '<div class="actions"><button class="btn ' + (n ? 'btn-main' : 'btn-ghost') + '" type="button" id="lt-open">OPEN LIST<small>BUKA SENARAI' + (n ? ' · ' + n : '') + '</small></button></div></section>';
     box.querySelector('#lt-open').onclick = function () { sheet(u, d); };
   };
+  // For the Papan pemuka (core/papan.js): the same follow-up, the same list and the same board text, never a second copy.
+  EA.lateData = function (u) { var c = ok(u) ? cached(u) : null; return c && c.data && (c.data.estates || []).length ? c.data : null; };
+  EA.lateOpen = function (u) { var d = EA.lateData(u); if (d) sheet(u, d); };
+  EA.lateShare = function (u) { var d = EA.lateData(u); if (d) share(EA.lateBoard(d)); };
   function sheet(u, d) {
     EA.ui.openSheet('<h2 id="sheet-title">' + EA.t('Susulan harian', 'Daily follow-up') + ' · ' + esc(dayLbl(d.today)) + '</h2>' +
       '<p class="hint">' + EA.t('Hantar satu mesej kepada setiap ladang sekali sehari (10:30 pagi). Baris hilang sendiri apabila kerja siap.', 'Send each estate one message once a day (10:30 am). A line goes by itself when the work is done.') + '</p>' +

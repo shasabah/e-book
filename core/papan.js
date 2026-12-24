@@ -47,6 +47,7 @@ window.EA = window.EA || {};
   function txt(x) { return esc(t(x.bm, x.en || x.bm)); }
   function sub(it) { return [it.est ? EA.lists.estateName(it.est) : '', it.x.sub || ''].filter(Boolean).map(esc).join(' · '); }
 
+  var tab = 'today', calDay = '', calMonth = '';
   P.render = function (box, u, est) {
     if (!box) return;
     var on = P.on(u, est);
@@ -55,19 +56,193 @@ window.EA = window.EA || {};
     var list = P.items(u, est), unread = P.unread(u, est);
     var first = list.filter(function (it) { return !!it.x.go; })[0] || null, rest = list.filter(function (it) { return it !== first; });
     var h = '<h1 class="pp-h1">' + (list.length ? list.length + t(' perkara tunggu anda', list.length > 1 ? ' things wait for you' : ' thing waits for you') : unread.length ? t('Hari ini', 'Today') : t('Semua siap hari ini', 'All done today')) + '</h1>' +
-      '<p class="pp-sub">' + esc(P.dateText()) + '</p>';
-    if (first) h += '<section class="pp-card pp-hero p' + first.x.p + '" aria-labelledby="pp-first"><h2 class="pp-eye" id="pp-first">' + t('Buat ini dahulu', 'Do this first') + '</h2>' +
+      '<p class="pp-sub">' + esc(P.dateText()) + '</p>' +
+      '<div class="pp-seg" role="group">' + [['today', 'Hari ini', 'Today'], ['cal', 'Kalendar', 'Calendar']].map(function (x) { return '<button type="button" data-pt="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + t(x[1], x[2]) + '</button>'; }).join('') + '</div>';
+    if (tab === 'cal') { box.innerHTML = h + calHtml(list); wire(box, u, est, null, rows); return; }
+    var L = '', R = '';
+    if (first) L += '<section class="pp-card pp-hero p' + first.x.p + '" aria-labelledby="pp-first"><h2 class="pp-eye" id="pp-first">' + t('Buat ini dahulu', 'Do this first') + '</h2>' +
       '<b class="pp-t">' + txt(first.x) + '</b><small>' + sub(first) + '</small><button type="button" class="btn btn-main" id="pp-go">' + label(first.x) + '</button></section>';
-    else if (!list.length && !unread.length) h += '<div class="pp-ok">✓ ' + t('Tiada yang tunggu anda', 'Nothing waits for you') + '</div>';
-    if (unread.length) h += '<p class="hint pp-un">' + t('Belum dapat senarai: ', 'List not received yet: ') + unread.map(function (e) { return esc(EA.lists.estateName(e)); }).join(', ') + '. ' + t('Perlu isyarat.', 'Needs signal.') + '</p>';
-    if (rest.length) h += '<h2 class="pp-h2">' + (first ? t('Selepas itu', 'After that') : t('Untuk makluman', 'For your information')) + '</h2><div class="pp-card pp-list">' + rest.map(function (it, i) {
-      var tap = !!it.x.go;
-      return '<' + (tap ? 'button type="button"' : 'div') + ' class="pp-it" data-i="' + i + '"><i class="pp-dot p' + it.x.p + '" aria-hidden="true"></i><span><b>' + txt(it.x) + '</b><small>' + sub(it) + '</small></span>' + (tap ? '<span class="pp-ar" aria-hidden="true">›</span>' : '') + '</' + (tap ? 'button' : 'div') + '>';
-    }).join('') + '</div>';
-    box.innerHTML = h;
-    if (first) box.querySelector('#pp-go').onclick = function () { go(u, est, first); };
-    box.querySelectorAll('button.pp-it').forEach(function (b) { b.onclick = function () { go(u, est, rest[Number(b.dataset.i)]); }; });
+    else if (!list.length && !unread.length) L += '<div class="pp-ok">✓ ' + t('Tiada yang tunggu anda', 'Nothing waits for you') + '</div>';
+    if (unread.length) L += '<p class="hint pp-un">' + t('Belum dapat senarai: ', 'List not received yet: ') + names(unread) + '. ' + t('Perlu isyarat.', 'Needs signal.') + '</p>';
+    L += u.role === 'HQ' ? daysHtml(u, est) : tonnesHtml(u, est);
+    if (rest.length) L += '<h2 class="pp-h2">' + (first ? t('Selepas itu', 'After that') : t('Untuk makluman', 'For your information')) + '</h2><div class="pp-card pp-list">' + rest.map(line).join('') + '</div>';
+    R += estatesHtml(u, est) + followHtml(u);
+    box.innerHTML = h + '<div class="pp-cols"><div>' + L + '</div><div>' + R + '</div></div>';
+    wire(box, u, est, first, rest);
   };
+  function names(a) { return a.map(function (e) { return esc(EA.lists.estateName(e)); }).join(', '); }
+  function line(it, i) {
+    var tap = !!it.x.go;
+    return '<' + (tap ? 'button type="button"' : 'div') + ' class="pp-it" data-i="' + i + '"><i class="pp-dot p' + it.x.p + '" aria-hidden="true"></i><span><b>' + txt(it.x) + '</b><small>' + sub(it) + '</small></span>' + (tap ? '<span class="pp-ar" aria-hidden="true">›</span>' : '') + '</' + (tap ? 'button' : 'div') + '>';
+  }
+  function wire(box, u, est, first, list) {
+    var redraw = function () { P.render(box, u, est); };
+    if (first) box.querySelector('#pp-go').onclick = function () { go(u, est, first); };
+    box.querySelectorAll('button.pp-it').forEach(function (b) { b.onclick = function () { go(u, est, list[Number(b.dataset.i)]); }; });
+    box.querySelectorAll('[data-pt]').forEach(function (b) { b.onclick = function () { tab = b.dataset.pt; calDay = ''; calMonth = ''; redraw(); }; });
+    box.querySelectorAll('[data-cd]').forEach(function (b) { b.onclick = function () { calDay = b.dataset.cd; redraw(); }; });
+    box.querySelectorAll('[data-cm]').forEach(function (b) { b.onclick = function () { calMonth = b.dataset.cm; calDay = calMonth === EA.today().slice(0, 7) ? '' : calMonth + '-01'; redraw(); }; });
+    box.querySelectorAll('[data-es]').forEach(function (b) { b.onclick = function () {   // the estate's day by day record, as Rekod › Harian opens it
+      EA.local.set('ea.estate', b.dataset.es);
+      if (EA.fh.recView) EA.fh.recView(''); if (EA.fh.history && EA.fh.history.reset) EA.fh.history.reset();
+      location.hash = 'field-harvest/history'; }; });
+    var o = box.querySelector('#pp-late'), w = box.querySelector('#pp-board');
+    if (o) o.onclick = function () { EA.lateOpen(u); };
+    if (w) w.onclick = function () { EA.lateShare(u); };
+  }
+
+  // ---------- the numbers: read from the office's own answers, kept under the same names the records use (Rules 3 and 5) ----------
+  function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function addDays(s, n) { var d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return iso(d); }
+  function rest_(s) { return new Date(s + 'T00:00:00').getDay() === 0 || (EA.lists.holidays || []).indexOf(s) >= 0; }
+  function lastWork(s) { var d = addDays(s, -1), i = 0; while (rest_(d) && i++ < 9) d = addDays(d, -1); return d; }
+  function dm(s) { return EA.ui.dayBm ? t(EA.ui.dayBm[new Date(s + 'T00:00:00').getDay()], ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(s + 'T00:00:00').getDay()]) + ' ' + Number(s.slice(8)) + '/' + Number(s.slice(5, 7)) : s; }
+  function f1(n) { return (Math.round(n * 10) / 10).toLocaleString('en-US', { minimumFractionDigits: 1 }); }
+  function hist(e, d) { var c = EA.local.get('fh.hist.' + e + '.' + d.slice(0, 7), null); return c && c.days ? (c.days.filter(function (x) { return x.date === d; })[0] || {}) : null; }   // null = never loaded; {} = loaded, nothing that day
+  function crop(e) { return EA.local.get('fh.crop.' + e + '.' + EA.today().slice(0, 7), null); }
+
+  // One question at a time, each at most every 30 minutes; a refusal waits a minute. Never sends anything.
+  var busy = false, failAt = 0;
+  P.load = function (u, est) {
+    if (busy || !EA.sendLink() || !navigator.onLine || Date.now() - failAt < 60000) return;
+    var now = EA.today(), m = now.slice(0, 7), pm = lastWork(now).slice(0, 7), at = EA.local.get('ea.papanAt', {}) || {}, jobs = [];
+    estates(u, est).forEach(function (e) {
+      jobs.push(['crop', e, m, 'fh.crop.' + e + '.' + m], ['history', e, m, 'fh.hist.' + e + '.' + m]);
+      if (pm !== m) jobs.push(['history', e, pm, 'fh.hist.' + e + '.' + pm]);
+      jobs.push(['backlog', e, '', 'fh.backlog.' + e]);
+    });
+    var j = jobs.filter(function (x) { return !at[x[3]] || Date.now() - at[x[3]] > 30 * 60000 || !EA.local.get(x[3], null); })[0];
+    if (!j) return;
+    busy = true;
+    EA.ask(j[0], j[2] ? { estate: j[1], month: j[2] } : { estate: j[1] }).then(function (r) {
+      busy = false;
+      var ok = r && (j[0] === 'crop' ? r.harvesters : j[0] === 'history' ? r.days : Array.isArray(r.field));
+      if (!ok) { failAt = Date.now(); return; }
+      EA.local.set(j[3], j[0] === 'history' ? { at: r.at, days: r.days } : r);
+      at = EA.local.get('ea.papanAt', {}) || {}; Object.keys(at).forEach(function (k) { if (Date.now() - at[k] > 3 * 864e5) delete at[k]; });
+      at[j[3]] = Date.now(); EA.local.set('ea.papanAt', at);
+      if (!location.hash && EA.renderHome) EA.renderHome(); else P.load(u, est);
+    }, function () { busy = false; failAt = Date.now(); });
+  };
+
+  // The five steps of one day (shared: Rantaian hari Part A uses this too). d = that day as the office's 'history' gives it.
+  // ok = done · no = missing · wait = not due yet, or waiting for the step before · none = nothing to do that day.
+  EA.dayChain = function (d, date, o) {
+    o = o || {}; d = d || {};
+    var chit = (d.chits || []).length > 0, work = (d.work || []).length > 0 || Number(d.harvest) > 0, lor = d.lorries || [], open = lor.filter(function (l) { return !l.ticket; }).length;
+    var now = new Date(), next = addDays(date, 1), today = iso(now), hm = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+    function due(day, h) { return today > day || (today === day && hm >= h); }
+    var wd = o.nextMorning ? due(next, '09:00') : due(next, '00:00'), S = {};
+    S.chit = chit ? 'ok' : due(date, '06:30') ? 'no' : 'wait';
+    S.work = work ? 'ok' : chit && wd ? 'no' : 'wait';
+    S.dn = lor.length ? 'ok' : !work ? 'wait' : Number(d.harvest) > 0 ? 'wait' : 'none';        // fruit may leave the next day: never a cross by itself
+    S.ticket = lor.length ? (open ? (due(next, '10:00') ? 'no' : 'wait') : 'ok') : (d.tickets || []).length ? 'ok' : S.dn;
+    S.close = d.close === 'closed' ? 'ok' : !work ? 'wait' : due(next, '00:00') ? 'no' : 'wait';
+    return [['chit', 'Chit', 'Chit'], ['work', 'Kerja', 'Work'], ['dn', 'DN', 'DN'], ['ticket', 'Tiket', 'Ticket'], ['close', 'Tutup', 'Close']].map(function (x) { return { k: x[0], bm: x[1], en: x[2], st: S[x[0]] }; });
+  };
+  var MARK = { ok: '✓', no: '✗', wait: '○', none: '–' }, SAY = { ok: ['siap', 'done'], no: ['belum', 'missing'], wait: ['menunggu', 'waiting'], none: ['tiada', 'none'] };
+  function chainHtml(c) { return '<span class="pp-ch">' + c.map(function (s) { return '<span class="' + s.st + '"><i aria-hidden="true">' + MARK[s.st] + '</i>' + t(s.bm, s.en) + '<span class="pp-sr"> ' + t(SAY[s.st][0], SAY[s.st][1]) + '</span></span>'; }).join('') + '</span>'; }
+  function nextMorning(e) { return !!(EA.keraniKerja && EA.keraniKerja(e)); }
+
+  // Tonnes this month against budget. An estate with several areas (the Paitan group) has a budget for each area and none
+  // for the group, so each area is its own line; a line with no budget is named and left out of the percentage.
+  function tonneRows(e) {
+    var c = crop(e); if (!c) return null;
+    function mt(x) { var m = (x.months || []).filter(function (y) { return y.month === c.month; })[0]; return m ? Number(m.mt) || 0 : 0; }
+    var A = c.areas ? Object.keys(c.areas) : [], nm = EA.lists.areasOf ? EA.lists.areasOf(e) : [];
+    if (A.length < 2) return [{ name: EA.lists.estateName(e), mt: mt(c), b: (c.budget && c.budget.mt) || 0 }];
+    return A.map(function (co) { var a = nm.filter(function (x) { return x.company === co; })[0], q = c.areas[co]; return { name: a ? a.name : co, mt: mt(q), b: (q.budget && q.budget.mt) || 0 }; });
+  }
+  function tonnesHtml(u, est) {
+    var es = estates(u, est), miss = es.filter(function (e) { return !crop(e); }), R = [].concat.apply([], es.map(function (e) { return tonneRows(e) || []; }));
+    var h = '<h2 class="pp-h2">' + t('Tan bulan ini', 'Tonnes this month') + '</h2><section class="pp-card pp-num" id="pp-mt">';
+    if (!R.length) return h + '<p class="hint">' + t('Belum dimuat. Perlu isyarat.', 'Not loaded yet. Needs signal.') + '</p></section>';
+    var share = EA.fh.workShare(EA.today().slice(0, 7)), all = 0, mt = 0, b = 0;
+    R.forEach(function (r) { all += r.mt; if (r.b) { mt += r.mt; b += r.b; } });
+    var due = b * share.frac, pct = due ? Math.round(mt / due * 100) : 0, cl = pct >= 100 ? 'g' : pct >= 85 ? 'a' : 'r', no = R.filter(function (r) { return !r.b; });
+    h += '<b class="pp-big">' + f1(all) + ' <small>' + t('tan', 'tonnes') + '</small></b>';
+    if (due) h += '<p class="pp-pct ' + cl + '">' + pct + '% ' + t('daripada yang patut hingga hari ini', 'of what is due by today') + '</p><p class="hint">' + t('Patut ', 'Due ') + f1(due) + ' · ' + t('bajet bulan ', 'month budget ') + f1(b) + '</p><div class="pp-bar"><i class="' + cl + '" style="width:' + Math.min(100, mt / b * 100) + '%"></i><em style="left:' + Math.min(100, share.frac * 100) + '%"></em></div>';
+    if (R.length > 1) h += R.map(function (r) { return '<div class="pp-kv"><span>' + esc(r.name) + '</span><b>' + f1(r.mt) + (r.b ? ' / ' + f1(r.b) : '') + '</b></div>'; }).join('');
+    if (no.length) h += '<p class="hint">' + t('Bajet belum dimuat: ', 'Budget not loaded: ') + no.map(function (r) { return esc(r.name); }).join(', ') + (due ? t(' (tidak dikira dalam %)', ' (not counted in the %)') : '') + '</p>';
+    if (miss.length) h += '<p class="hint">' + t('Belum dimuat: ', 'Not loaded yet: ') + names(miss) + '</p>';
+    return h + '</section>';
+  }
+  // HQ's number: days fully keyed this month (every step done, or nothing to do), out of the working days before today.
+  function daysHtml(u, est) {
+    var today = EA.today(), m = today.slice(0, 7), days = [], d = m + '-01', done = 0, all = 0, rows = '', miss = [];
+    for (; d < today; d = addDays(d, 1)) if (!rest_(d)) days.push(d);
+    estates(u, est).forEach(function (e) {
+      if (!EA.local.get('fh.hist.' + e + '.' + m, null)) { miss.push(e); return; }
+      var n = days.filter(function (x) { return EA.dayChain(hist(e, x), x, { nextMorning: nextMorning(e) }).every(function (s) { return s.st === 'ok' || s.st === 'none'; }); }).length;
+      done += n; all += days.length; rows += '<div class="pp-kv"><span>' + esc(EA.lists.estateName(e)) + '</span><b>' + n + ' / ' + days.length + '</b></div>';
+    });
+    return '<h2 class="pp-h2">' + t('Hari lengkap bulan ini', 'Complete days this month') + '</h2><section class="pp-card pp-num" id="pp-days">' +
+      (rows ? '<b class="pp-big">' + done + ' <small>/ ' + all + '</small></b><p class="hint">' + t('Chit, kerja, DN, tiket dan tutup hari semua siap', 'Chit, work, DN, ticket and day close all done') + '</p>' + rows : '') +
+      (miss.length ? '<p class="hint">' + t('Belum dimuat: ', 'Not loaded yet: ') + names(miss) + '</p>' : '') + '</section>';
+  }
+
+  function estatesHtml(u, est) {
+    var today = EA.today(), y = lastWork(today);
+    return '<h2 class="pp-h2">' + t('Ladang hari ini', 'Estates today') + '</h2><div class="pp-card pp-list" id="pp-est">' + estates(u, est).map(function (e) {
+      var a = hist(e, today), b = hist(e, y), k = EA.local.get('fh.backlog.' + e, null), s = [], L = '';
+      if (a && !rest_(today)) {
+        var rows = (a.chits || []).reduce(function (r, c) { return r.concat(c.rows || []); }, []), on = rows.filter(function (r) { return r.muster === 'H'; });
+        var id = function (l) { var o = {}; l.forEach(function (r) { o[r.worker_id] = 1; }); return Object.keys(o).length; };   // a man on two jobs is one man
+        s.push((a.chits || []).length ? t('Chit hari ini ', 'Chit today ') + esc(a.chits[a.chits.length - 1].at || '✓') + ' · ' + id(on) + '/' + id(rows) + t(' hadir', ' present') + ' · ' + id(on.filter(function (r) { return r.task_code === (EA.lists.HARVEST || 'HA'); })) + t(' penuai', ' harvesters') : t('Chit hari ini belum ada', 'No chit yet today'));
+      } else if (rest_(today)) s.push(t('Hari rehat', 'Rest day'));
+      if (k && (k.fieldTotal || (k.ramp && k.ramp.bunches))) s.push(t('Di ladang ', 'In the field ') + (k.fieldTotal || 0) + ' · ramp ' + ((k.ramp && k.ramp.bunches) || 0) + t(' tandan', ' bunches'));
+      var c = EA.local.get('fh.hist.' + e + '.' + today.slice(0, 7), null);
+      L = '<button type="button" class="pp-it pp-es" data-es="' + e + '"><span><b>' + esc(EA.lists.estateName(e)) + '</b>' + (b ? '<small>' + esc(dm(y)) + '</small>' + chainHtml(EA.dayChain(b, y, { nextMorning: nextMorning(e) })) : '<small>' + t('Belum dimuat', 'Not loaded yet') + '</small>') +
+        s.map(function (x) { return '<small>' + x + '</small>'; }).join('') + (c && c.at ? '<small class="pp-at">' + t('setakat ', 'as at ') + esc(String(c.at).slice(0, 10) === today ? String(c.at).slice(11, 16) : dm(String(c.at).slice(0, 10)) + ' ' + String(c.at).slice(11, 16)) + '</small>' : '') + '</span><span class="pp-ar" aria-hidden="true">›</span></button>';
+      return L;
+    }).join('') + '</div><p class="hint">✓ ' + t('siap', 'done') + ' · ✗ ' + t('belum', 'missing') + ' · ○ ' + t('menunggu', 'waiting') + ' · – ' + t('tiada', 'none') + '</p>';
+  }
+
+  // Susulan harian and the team, for the Owner and HQ (the office gives this list to them only).
+  function followHtml(u) {
+    var d = EA.lateData ? EA.lateData(u) : null; if (!d) return '';
+    var by = {}, order = [], n = 0;
+    d.estates.forEach(function (e) {
+      [[e.staff, 'Staf bertugas', 'Staff in charge'], [e.clerk, 'Kerani', 'Clerk']].forEach(function (p) { if (p[0] && !by[p[0]]) { by[p[0]] = { n: 0, es: [], r: p }; order.push(p[0]); } if (p[0] && by[p[0]].es.indexOf(e.estate) < 0) by[p[0]].es.push(e.estate); });
+      e.items.forEach(function (i) { n++; if (!by[i.who]) { by[i.who] = { n: 0, es: [e.estate], r: ['', '', ''] }; order.push(i.who); } by[i.who].n++; });
+    });
+    order.sort(function (a, b) { return by[b].n - by[a].n; });
+    function row(w) { var x = by[w]; return '<div class="pp-it"><i class="pp-dot ' + (x.n ? 'p1' : 'p4') + '" aria-hidden="true"></i><span><b>' + esc(w) + '</b><small>' + (x.r[1] && w !== x.r[1] ? t(x.r[1], x.r[2]) + ' · ' : '') + names(x.es) + '</small></span><b class="' + (x.n ? 'pp-r' : 'pp-g') + '">' + (x.n ? x.n + t(' lewat', ' late') : '✓') + '</b></div>'; }
+    var late = order.filter(function (w) { return by[w].n; }), ok = order.filter(function (w) { return !by[w].n; });
+    return '<h2 class="pp-h2">' + t('Susulan harian', 'Daily follow-up') + '</h2><div class="pp-two"><button type="button" class="btn btn-ghost" id="pp-late">LIST · WHATSAPP TO ESTATES<small>SENARAI · WHATSAPP KE LADANG' + (n ? ' · ' + n : '') + '</small></button>' +
+      '<button type="button" class="btn btn-ghost" id="pp-board">BOARD TO THE GROUP<small>PAPAN KE KUMPULAN</small></button></div>' +
+      '<h2 class="pp-h2">' + t('Pasukan', 'The team') + '</h2><div class="pp-card pp-list" id="pp-team">' + late.map(row).join('') +
+      (ok.length ? '<details' + (late.length ? '' : ' open') + '><summary>' + ok.length + t(' orang ikut masa', ' on time') + '</summary>' + ok.map(row).join('') + '</details>' : '') + '</div>';
+  }
+
+  // ---------- Kalendar saya: the same lines on their own day, and the public holidays. Company dates come with Christy's list. ----------
+  var rows = [];
+  function dayOf(x, today) {
+    if (x.st === 'doing' && x.ans && x.ans.due) return String(x.ans.due).slice(0, 10);
+    var m = /(\d{4}-\d\d-\d\d)/.exec(x.id + ' ' + (x.ref || '')); return m && m[1] < today && x.p <= 1 ? m[1] : today;   // a line with no late day of its own waits today
+  }
+  function calHtml(list) {
+    var today = EA.today(), by = {}, m = calMonth || today.slice(0, 7), hol = EA.lists.holidays || [];
+    list.forEach(function (it) { var d = dayOf(it.x, today); (by[d] = by[d] || []).push(it); });
+    var y = Number(m.slice(0, 4)), mo = Number(m.slice(5)), n = new Date(y, mo, 0).getDate(), lead = (new Date(y, mo - 1, 1).getDay() + 6) % 7, c = '';
+    var MN = t('Jan,Feb,Mac,Apr,Mei,Jun,Jul,Ogos,Sep,Okt,Nov,Dis', 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec').split(',');
+    for (var i = 0; i < lead; i++) c += '<span></span>';
+    for (i = 1; i <= n; i++) { var d = m + '-' + ('0' + i).slice(-2), q = (by[d] || []).length; c += '<button type="button" data-cd="' + d + '" class="' + (d === today ? 'now ' : '') + (hol.indexOf(d) >= 0 ? 'hol ' : '') + '" aria-pressed="' + (d === calDay) + '">' + i + (q ? '<i class="' + (d < today ? 'late' : '') + '">' + q + '</i>' : '') + '</button>'; }
+    var prev = iso(new Date(y, mo - 2, 1)).slice(0, 7), next = iso(new Date(y, mo, 1)).slice(0, 7);
+    var h = '<section class="pp-card pp-cal"><div class="pp-cm"><button type="button" data-cm="' + prev + '" aria-label="' + t('Bulan lepas', 'Previous month') + '">‹</button><b>' + MN[mo - 1] + ' ' + y + '</b><button type="button" data-cm="' + next + '" aria-label="' + t('Bulan depan', 'Next month') + '">›</button></div>' +
+      '<div class="pp-g7">' + t('I,S,R,K,J,S,A', 'M,T,W,T,F,S,S').split(',').map(function (x) { return '<small>' + x + '</small>'; }).join('') + c + '</div></section>';
+    rows = [];
+    function put(title, days) {
+      var a = [].concat.apply([], days.map(function (d) { return by[d] || []; })), hs = days.filter(function (d) { return hol.indexOf(d) >= 0; });
+      if (!a.length && !hs.length) return '';
+      return '<h2 class="pp-h2">' + title + '</h2><div class="pp-card pp-list">' + hs.map(function (d) { return '<div class="pp-it"><i class="pp-dot p2" aria-hidden="true"></i><span><b>' + t('Cuti umum', 'Public holiday') + '</b><small>' + esc(dm(d)) + '</small></span></div>'; }).join('') +
+        a.map(function (it) { rows.push(it); return line(it, rows.length - 1); }).join('') + '</div>';
+    }
+    if (calDay) { var one = put(esc(dm(calDay)), [calDay]); return h + (one || '<p class="hint">' + esc(dm(calDay)) + ' · ' + t('tiada apa-apa', 'nothing') + '</p>'); }
+    var keys = Object.keys(by).sort(), up = keys.filter(function (d) { return d > today; }).concat(hol.filter(function (d) { return d > today && d <= addDays(today, 45) && !by[d]; })).sort();
+    return h + put(t('Lewat', 'Late'), keys.filter(function (d) { return d < today; })) + put(t('Hari ini', 'Today'), [today]) + put(t('Akan datang', 'Coming'), up);
+  }
+
   P.dateText = function () {
     var d = new Date(), m = t('Januari,Februari,Mac,April,Mei,Jun,Julai,Ogos,September,Oktober,November,Disember', 'January,February,March,April,May,June,July,August,September,October,November,December').split(',');
     return t('Ahad,Isnin,Selasa,Rabu,Khamis,Jumaat,Sabtu', 'Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday').split(',')[d.getDay()] + ', ' + d.getDate() + ' ' + m[d.getMonth()] + ' ' + d.getFullYear();

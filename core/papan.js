@@ -74,13 +74,14 @@ window.EA = window.EA || {};
     // The app's two questions on a late line (what happened, by when): the same button as before, for each estate.
     if (field) estates(u, est).forEach(function (e) { var n = EA.todoAskCount(u, e); if (n) L += '<button type="button" class="btn btn-ghost pp-ans" data-ask="' + e + '">ANSWER · ' + n + ' · ' + esc(EA.lists.estateName(e)) + '<small>JAWAB · ' + n + ' · ' + esc(EA.lists.estateName(e)) + '</small></button>'; });
     if (unread.length) L += '<p class="hint pp-un">' + t('Belum dapat senarai: ', 'List not received yet: ') + names(unread) + '. ' + t('Perlu isyarat.', 'Needs signal.') + '</p>';
-    if (field && EA.fhOpen(est)) L += '<h2 class="pp-h2">' + t('Kunci masuk hari ini', 'Key in today') + '</h2>' + P.keysHtml(u, est) + weekHtml(u, est);
+    var more = rest.length ? '<h2 class="pp-h2">' + (first || next ? t('Selepas itu', 'After that') : t('Untuk makluman', 'For your information')) + '</h2><div class="pp-card pp-list">' + rest.map(line).join('') + '</div>' : '';
+    if (field && EA.fhOpen(est)) L += '<h2 class="pp-h2">' + t('Kunci masuk hari ini', 'Key in today') + '</h2>' + P.keysHtml(u, est) + more + weekHtml(u, est);   // what else is late stays above the numbers
+    else if (field) L += more;
     if (u.role === 'Staff') L += dayTonnesHtml(u, est) + (managerView(est) ? tonnesHtml(u, est) : '');
     else if (u.role === 'HQ' || u.role === 'Clerk') L += daysHtml(u, est);
     else if (!PLAIN.test(u.role)) L += tonnesHtml(u, est);
-    var more = rest.length ? '<h2 class="pp-h2">' + (first || next ? t('Selepas itu', 'After that') : t('Untuk makluman', 'For your information')) + '</h2><div class="pp-card pp-list">' + rest.map(line).join('') + '</div>' : '';
     if (!PLAIN.test(u.role)) R += estatesHtml(u, est) + comingHtml(u, est) + followHtml(u);
-    if (field) R = more + R; else L += more;
+    if (!field) L += more;
     box.innerHTML = h + '<div class="pp-cols"><div>' + L + '</div><div>' + R + '</div></div>';
     wire(box, u, est, first, rest);
     wireKeys(box, u, est);
@@ -311,7 +312,7 @@ window.EA = window.EA || {};
     if (k === 'workers' || k === 'mills' || k === 'durian') { location.hash = k; return; }
     if (k === 'plan') { var s = steps(u, e).filter(function (x) { return x.k === 'plan'; })[0]; if (s) EA.local.set('fh.planGo', { estate: e, date: s.plan }); }
     location.hash = 'field-harvest' + (GO[k] || '');
-    if (k === 'leave') setTimeout(function () { var c = document.getElementById('fh-plans'); if (c) c.scrollIntoView(); }, 300);
+    if (k === 'leave') setTimeout(function () { var c = document.getElementById('fh-plan'); if (c) c.scrollIntoView({ block: 'center' }); }, 300);
   }
   function wireKeys(box, u, est) { box.querySelectorAll('[data-key]').forEach(function (b) { b.onclick = function () { var k = b.dataset.key.split('|'); openKey(u, k[0], k[1]); }; }); }
 
@@ -323,7 +324,7 @@ window.EA = window.EA || {};
       if (backup('work', est)) m('work', 'Kerja · sandaran Kerani', 'Work · backup for the clerk');
       if (backup('ramp', est)) m('ramp', 'Ramp & lori · sandaran Kerani', 'Ramp & lorry · backup for the clerk');
       m('leave', 'Rancang cuti · hari lain', 'Plan leave · another day');
-      m('sun', 'Kerja Ahad atau cuti umum · dalam chit', 'Sunday or holiday work · in the chit');
+      if (rest_(EA.today())) m('sun', 'Ada kerja hari rehat ini? · buat chit', 'Work on this rest day? · make the chit');   // the chit itself asks for the approval
     }
     if (u.role === 'Clerk') m('mills', 'Minta kilang baru', 'Ask for a new mill');
     if (EA.roomsFor(u, est).some(function (r) { return r.id === 'durian'; })) m('durian', 'Durian · buka DMS', 'Durian · opens the DMS');

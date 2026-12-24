@@ -64,7 +64,7 @@ const { chromium } = require('playwright');
   check('the leave planned last night is one short line "C · Cuti"', /C · Cuti/.test(await p.innerText('[data-rbrow="' + s.leave + '"]')));
   // On a Sunday nobody has to be marked (muster.js isSunday: the rest day), so the button names no BELUM DITANDA then;
   // these checks failed by date on Sunday 13 Dec 2026 (the same on 1.124), not by the code.
-  const sundayToday = new Date().getDay() === 0;
+  const sundayToday = await p.evaluate(() => new Date().getDay() === 0 || EA.lists.holidays.indexOf(EA.today()) >= 0);   // a public holiday is a rest day too (25 Dec 2026)
   check('the bottom button says what is still missing (belum ditanda, kerja belum lengkap)', (sundayToday || /BELUM DITANDA/.test(await p.innerText('#fh-check'))) && /KERJA BELUM LENGKAP/.test(await p.innerText('#fh-check')), await p.innerText('#fh-check'));
   // finish: the rest are away, CPS removed
   await p.evaluate(() => { const a = JSON.parse(localStorage.getItem('fh.draft2')); const d = a.SSGT; d.jobs = d.jobs.filter(j => j.task !== 'CPS'); EA.lists.workersFor('SSGT').concat(EA.lists.mandorsFor('SSGT')).forEach(w => { if (!d.marks[w.id]) d.marks[w.id] = 'C'; }); localStorage.setItem('fh.draft2', JSON.stringify(a)); location.hash = ''; });

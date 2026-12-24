@@ -36,7 +36,7 @@ const { chromium } = require('playwright');
   const draft = () => p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fh.draft2') || '{}'))[0] || {});
   // On a Sunday nobody has to be marked (muster.js isSunday: the rest day), so the button names no BELUM DITANDA then;
   // these checks failed by date on Sunday 13 Dec 2026 (the same on 1.124), not by the code.
-  const sundayToday = new Date().getDay() === 0;
+  const sundayToday = await p.evaluate(() => new Date().getDay() === 0 || EA.lists.holidays.indexOf(EA.today()) >= 0);   // a public holiday is a rest day too (25 Dec 2026)
   check('SIMPAN CHIT says what is missing: "TAMBAH KERJA · N BELUM DITANDA" (on a Sunday: TAMBAH KERJA alone)', (sundayToday ? /TAMBAH KERJA/.test(await p.innerText('#fh-check')) && !/BELUM DITANDA/.test(await p.innerText('#fh-check')) : /TAMBAH KERJA · \d+ BELUM DITANDA/.test(await p.innerText('#fh-check'))), await p.innerText('#fh-check'));
 
   await p.click('#fh-addjob'); await p.waitForTimeout(400);

@@ -760,13 +760,16 @@
 
   // v1.62: the screens the room's bottom bar used to open, now on Hari ini, by position. The staff in charge has
   // them as "Langkah hari ini"; Operasi / Rekod is the Rekod tab.
-  function renderScreens(u, estate, fh) {
-    var box = $('work-screens'); if (!box) return;
-    var steps = u.role === 'Staff' && $('today') && !$('today').hidden;   // v1.64: the steps are the buttons, no second row
-    var list = !fh || steps ? [] : u.role === 'Clerk' ? (EA.keraniKerja && EA.keraniKerja(estate) ? [['work', 'WORK', 'KERJA']] : []).concat(EA.keraniDn && EA.keraniDn(estate) ? [['collect', 'RAMP & LORRY', 'RAMP & LORI']] : []).concat([['ticket', 'MILL TICKET', 'TIKET KILANG']])
+  function screensFor(u, estate, fh) {
+    return !fh ? [] : u.role === 'Clerk' ? (EA.keraniKerja && EA.keraniKerja(estate) ? [['work', 'WORK', 'KERJA']] : []).concat(EA.keraniDn && EA.keraniDn(estate) ? [['collect', 'RAMP & LORRY', 'RAMP & LORI']] : []).concat([['ticket', 'MILL TICKET', 'TIKET KILANG']])
       : u.role === 'Worker' ? [['collect', 'RAMP & LORRY', 'RAMP & LORI']]
       : /^(Owner|HQ)$/.test(u.role) ? [['ticket', 'MILL TICKET', 'TIKET KILANG']]   // v1.66: they key no chit, work or ramp
       : u.role === 'Staff' ? [['', 'MORNING CHIT', 'CHIT PAGI'], ['work', 'WORK', 'KERJA'], ['collect', 'RAMP & LORRY', 'RAMP & LORI'], ['close', 'CLOSE THE DAY', 'TUTUP HARI']] : [];
+  }
+  function renderScreens(u, estate, fh) {
+    var box = $('work-screens'); if (!box) return;
+    var steps = u.role === 'Staff' && $('today') && !$('today').hidden;   // v1.64: the steps are the buttons, no second row
+    var list = steps ? [] : screensFor(u, estate, fh);
     box.hidden = !list.length;
     $('rooms-h').hidden = !list.length && !$('tiles').children.length;
     box.innerHTML = list.map(function (x) { return '<button type="button" class="btn btn-ghost" data-scr="' + x[0] + '">' + x[1] + '<small>' + x[2] + '</small></button>'; }).join('');
@@ -823,7 +826,8 @@
   var barFh = false;
   function renderBar(active) {
     var items = [['today', 'Hari ini', 'Today'], ['rekod', 'Rekod', 'Records'], ['laporan', 'Laporan', 'Reports'], ['lists', 'Senarai', 'Lists']];
-    var late = (document.querySelectorAll('#todo .td-it').length || 0);
+    var u = EA.currentUser(), est = u ? currentEstate(u) : '', pp = !!(EA.papan && EA.papan.on(u, est));
+    var late = pp ? EA.papan.count(u, est) : (document.querySelectorAll('#todo .td-it').length || 0);
     $('home-bar').className = 'tabs botbar';
     // v1.65: on a laptop (a wide screen) the same four tabs stand down the left side, with Rekod's three records
     // under it (the mock's laptop view). The brand and the sub-lines are hidden on a phone by the style sheet.
@@ -833,8 +837,10 @@
       return '<a role="button" tabindex="0" data-pane="' + it[0] + '"' + (active === it[0] ? ' aria-current="page"' : '') + '>' +
         (it[0] === 'today' && late ? '<span class="tab-n">' + late + '</span>' : '') +
         '<svg viewBox="0 0 24 24" aria-hidden="true">' + BAR_ICON[it[0]] + '</svg><span class="bm">' + it[1] + '</span><span class="en">' + it[2] + '</span></a>' +
-        (it[0] === 'rekod' ? subs.map(function (x) { return '<button type="button" class="bar-sub' + (cur === x[0] ? ' on' : '') + '" data-rsub="' + x[0] + '">' + esc(EA.t(x[1], x[2])) + '</button>'; }).join('') : '');
+        (it[0] === 'rekod' ? subs.map(function (x) { return '<button type="button" class="bar-sub' + (cur === x[0] ? ' on' : '') + '" data-rsub="' + x[0] + '">' + esc(EA.t(x[1], x[2])) + '</button>'; }).join('') +
+          (pp ? '<button type="button" class="pp-kk" id="pp-kk"><i aria-hidden="true">+</i><span>' + EA.t('Kunci', 'Key in') + '</span></button>' : '') : '');
     }).join('');
+    if (pp) $('pp-kk').onclick = function () { EA.papan.keySheet(u, est, screensFor(u, est, barFh)); };
     $('home-bar').querySelectorAll('[data-pane]').forEach(function (a) { a.onclick = function () { EA.homePane(a.dataset.pane); }; });
     $('home-bar').querySelectorAll('[data-rsub]').forEach(function (b) { b.onclick = function () {
       EA.local.set(PANE_KEY, 'rekod');
@@ -930,6 +936,7 @@
     if (EA.askLateAuto) EA.askLateAuto(u, estate);                                        // v1.57: the app asks first, once a day
     if (EA.renderLate) { EA.renderLate($('late'), u); EA.latePeek(u); }                   // v1.56: Susulan harian (HQ and the Owner)
     if (EA.renderToday) EA.renderToday($('today'), u, estate);                            // v1.61: Hari ini, the day's steps (staff in charge)
+    if (EA.papan) { EA.papan.render($('papan'), u, estate); if (EA.papan.on(u, estate)) EA.papan.peek(u, estate); }   // Papan pemuka (Ciri baru)
     renderPanes(u, estate);                                                                // v1.61: the four tabs
     renderRupa();                                                                          // v1.92: Rupa Baru door
     // v1.16: fetch the trial switches from the office now and then (a phone may stay logged in for weeks).
@@ -944,6 +951,7 @@
     var rid = parts[0], screen = parts[1] || '';
     var room = rid && EA.roomsFor(u, estate).find(function (r) { return r.id === rid && enterable(r, estate); });
     $('home-main').hidden = !!room;
+    document.body.classList.toggle('papan-on', !room && !!(EA.papan && EA.papan.on(u, estate)));   // the new look, on the home page only
     // v1.62: the same four tabs inside a room; the tab lit is where the screen belongs
     renderBar(room ? (LIST_ROOMS.indexOf(room.id) >= 0 ? 'lists' : room.id === 'field-harvest' && screen === 'history' ? 'rekod' : 'today') : pane());
     $('room').hidden = !room;

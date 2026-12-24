@@ -1573,3 +1573,43 @@ table.jk.lf-tab th, table.jk.lf-tab td { padding-left: 4px; padding-right: 4px; 
 .bt-q li { margin: 4px 0; }
 .bt-mine li span { display: flex; flex-direction: column; gap: 2px; }
 .bt-ans { color: var(--ok); font-weight: 600; }
+
+/* Papan pemuka (Brief_Papan_Pemuka v1.0, 24 Dec 2026), the iPhone style YC Lee chose. Home page only, and only where
+   Ciri baru "papan" is on (body.papan-on). The key-in screens keep their own look. */
+body.papan-on { --paper: #f2f2f7; --surface: #ffffff; --ink: #1c1c1e; --muted: #636366; --line: #e5e5ea; background: var(--paper); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.papan-on { --paper: #000; --surface: #1c1c1e; --ink: #f2f2f7; --muted: #aeaeb2; --line: #38383a; } }
+:root[data-theme="dark"] body.papan-on { --paper: #000; --surface: #1c1c1e; --ink: #f2f2f7; --muted: #aeaeb2; --line: #38383a; }
+body.papan-on #home-main > .greet, body.papan-on #home-main > #todo { display: none !important; }
+#home-main[data-pane]:not([data-pane="today"]) > #papan { display: none !important; }
+.papan { margin-bottom: 26px; }
+.pp-h1 { margin: 0; font-size: 2rem; line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
+.pp-sub { margin: 4px 0 16px; color: var(--muted); }
+.pp-card { background: var(--surface); border-radius: 14px; }
+.pp-hero { padding: 16px; } .pp-hero small { display: block; color: var(--muted); font-size: .95rem; margin: 4px 0 14px; } .pp-hero .btn { width: 100%; } .pp-hero .btn small { color: inherit; margin: 0; }
+.pp-eye { margin: 0 0 6px; font-size: .82rem; letter-spacing: .03em; text-transform: uppercase; color: var(--ok); }
+.pp-hero.p0 .pp-eye, .pp-hero.p1 .pp-eye { color: var(--bad); }
+.pp-t { font-size: 1.25rem; line-height: 1.25; }
+.pp-h2 { margin: 26px 0 10px; font-size: 1.3rem; letter-spacing: -.01em; }
+.pp-list { padding: 0 16px; }
+.pp-it { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 0; min-height: 56px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: left; }
+.pp-it:first-child { border-top: 0; } button.pp-it { cursor: pointer; }
+.pp-it > span:not(.pp-ar) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .pp-it b { font-weight: 600; } .pp-it small { display: block; color: var(--muted); font-size: .9rem; }
+.pp-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--hq); } .pp-dot.p0, .pp-dot.p1 { background: var(--bad); } .pp-dot.p2 { background: var(--wait); } .pp-dot.p4 { background: var(--ok); }
+.pp-ar { color: var(--muted); font-size: 1.4rem; }
+.pp-ok { background: var(--ok-soft); color: var(--ok); font-weight: 700; font-size: 1.15rem; padding: 18px 16px; border-radius: 14px; }
+.pp-un { margin: 12px 4px; }
+.pp-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.pp-kk { flex: none; width: 66px; height: 66px; margin: -24px 2px 0; border: 3px solid var(--paper); border-radius: 50%; background: #1f7a45; color: #fff; font: 700 12px/1.1 var(--font); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.pp-kk i { font-style: normal; font-size: 24px; line-height: 1; }
+@media (min-width: 900px) {
+  .pp-kk { order: -1; width: auto; height: 50px; margin: 0 0 12px; border: 0; border-radius: 12px; flex-direction: row; gap: 8px; font-size: 1rem; }
+  .papan { max-width: 760px; }
+}
+/* the top row in the same light look; practice mode keeps its own colour so nobody mistakes it */
+body.papan-on .top:not(.practice) { background: var(--paper); color: var(--ink); box-shadow: none; border: 0; }
+body.papan-on .top:not(.practice) .brand-name { color: var(--ink); } body.papan-on .top:not(.practice) .brand .brand-name { color: #1f7a45; font-size: 1rem; }
+body.papan-on .top:not(.practice) .brand-sub { color: var(--muted); } body.papan-on .top .brand .brand-sub { display: none; }
+body.papan-on .top:not(.practice) .est-btn { background: var(--surface); color: var(--ink); }
+body.papan-on .top:not(.practice) .help-btn { color: var(--ink); border-color: var(--ink); background: none; }
+body.papan-on .top .top-in { flex-wrap: nowrap; } body.papan-on .top .brand-mark { width: 30px; height: 30px; } body.papan-on .top .who { margin-left: auto; min-width: 0; }
+body.papan-on .sync { background: var(--paper); border-bottom: 0; }

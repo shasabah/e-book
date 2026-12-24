@@ -47,7 +47,7 @@ const DATA = (e, x) => ({ crop: crop([{ date: '2026-11-11', nett: 9 }, { date: '
     if (est.length > 1) check('  each estate is named above its own tiles', (await p.$$eval('#papan .pp-h3', a => a.map(x => x.textContent).join())) === 'Sugut,Paitan');
     await p.click('#pp-kk'); check('  + Kunci offers the same', (await tiles(p, '#sheet')) === want && await p.isVisible('#pp-rep'), await tiles(p, '#sheet'));
     const more = await p.$$eval('#sheet .pp-two [data-key]', a => a.map(x => x.dataset.key.split('|')[1]).join());
-    check('  "Lagi" for this person', more.replace(',durian', '') === (role === 'Clerk' ? 'mills' : est[0] === 'MELU' ? 'work,ramp,leave,sun' : 'leave,sun'), more);
+    check('  "Lagi" for this person', more.replace(',durian', '') === (role === 'Clerk' ? 'mills' : est[0] === 'MELU' ? 'work,ramp,leave' : 'leave'), more);
     await p.evaluate(() => EA.ui.closeSheet());
     for (const k of want.split(' ')) {
       await p.click('#papan .pp-tiles [data-key="' + k + '"]'); await p.waitForTimeout(150);
@@ -79,6 +79,16 @@ const DATA = (e, x) => ({ crop: crop([{ date: '2026-11-11', nett: 9 }, { date: '
   check('clerk: this week needs both estates complete', (await p.$$eval('.pp-wk > span', a => a.map(x => x.className.split(' ')[0]).join())) === 'ok,ok,no,wait,wait,wait,none', await p.$$eval('.pp-wk > span', a => a.map(x => x.className).join()));
   await p.click('[data-ask="PTAN"]'); await p.waitForTimeout(150); check('JAWAB opens the same two questions', /Tiket Paitan lewat/.test(await p.textContent('#sheet')) && await p.isVisible('#sheet .aq-why')); await s.cx.close();
 
+  // Rancang cuti: the button lands on "Rancang hari lain", with a chit made and without
+  for (const made of [true, false]) {
+    s = await session('Staff', ['SSGT'], { ls: Object.assign({ 'ea.people.SSGT': [{ worker_id: 'W1', estate: 'SSGT', name: 'Pekerja Contoh', job: 'HARVESTER', active: 'Y' }], 'ea.people.at': Date.now() }, made ? { 'fh.chits2': [CHIT('SSGT')] } : {}) }); p = s.p;
+    await p.click('#pp-kk'); await p.click('#sheet [data-key="SSGT|leave"]'); await p.waitForTimeout(700);
+    const y = await p.evaluate(() => { const e = document.getElementById('fh-plan'); return e ? e.getBoundingClientRect().top : -1; });
+    check('Rancang cuti, chit ' + (made ? 'made' : 'not made') + ': the button to plan another day is on the screen', y > 0 && y < 700, String(y)); await s.cx.close();
+  }
+  s = await session('Staff', ['SSGT'], { data: { SSGT: DATA('SSGT') }, ls: { 'fh.chits2': [CHIT('SSGT')] }, todo: { SSGT: [L('TH:1', 1, 'Satu', '#field-harvest/close'), L('FO:1', 1, 'Dua lewat', '#field-harvest/collect')] } }); p = s.p;
+  check('a second late line stands above the numbers, not under them', await p.evaluate(() => { const l = [...document.querySelectorAll('.pp-list .pp-it b')].find(x => x.textContent === 'Dua lewat'); return l.getBoundingClientRect().top < document.getElementById('pp-day').getBoundingClientRect().top; })); await s.cx.close();
+
   // ---------- numbers ----------
   s = await session('Staff', ['SSGT'], { data: { SSGT: DATA('SSGT', { lorries: [{ dn: '1', ticket: { mt: 9 } }, { dn: '2', ticket: null }] }) } }); p = s.p;
   let t = await p.textContent('#pp-day'); check('staff: tonnes of the last working day against a day\'s need (12 of 250/25 = 10), and the ticket still missing is said', /12\.0/.test(t) && /120%/.test(t) && /10\.0/.test(t) && /1 (lori|lorr)/.test(t), t); await s.cx.close();
@@ -90,7 +100,8 @@ const DATA = (e, x) => ({ crop: crop([{ date: '2026-11-11', nett: 9 }, { date: '
   check('the next 7 days name the public holiday', /Cuti umum|Public holiday/.test(await p.textContent('#papan')) && /25\/12/.test(await p.textContent('#papan')));
   check('nothing loaded: said, no error', /Belum dimuat|Not loaded yet/.test(await p.textContent('#pp-day')) && !s.errs.length, s.errs.join()); await s.cx.close();
   s = await session('Staff', ['SSGT'], { now: '2026-11-15T09:00:00+08:00', ls: { 'ea.asked': { code: 'X-1', day: '2026-11-15' } } }); p = s.p;
-  check('Sunday: no step is pushed', !(await p.$('.pp-hero'))); await s.cx.close();
+  check('Sunday: no step is pushed', !(await p.$('.pp-hero')));
+  await p.click('#pp-kk'); check('Sunday: work on a rest day has its own button in "Lagi"', await p.isVisible('#sheet [data-key="SSGT|sun"]')); await s.cx.close();
 
   // ---------- the plain page, the laptop, and off ----------
   for (const role of ['Mandor', 'Store', 'Worker']) { s = await session(role, ['SSGT']); p = s.p; check(role + ': a plain page, no key-in, no error', /Tiada yang tunggu anda|Nothing waits/.test(await p.textContent('#papan')) && !(await p.$('.pp-tiles')) && !(await p.$('.pp-un')) && !s.errs.length, await p.textContent('#papan') + s.errs.join()); await s.cx.close(); }

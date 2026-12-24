@@ -61,7 +61,7 @@ window.EA = window.EA || {};
     var field = u.role === 'Staff' || u.role === 'Clerk', list = P.items(u, est), unread = P.unread(u, est), next = u.role === 'Staff' ? nextStep(u, est) : null;
     // The staff: what is late comes first, then the day's next step. The others: the most urgent line that has a button.
     var first = list.filter(function (it) { return !!it.x.go && (!next || it.x.p <= 1); })[0] || null, rest = list.filter(function (it) { return it !== first; });
-    var h = '<h1 class="pp-h1">' + (list.length ? list.length + t(' perkara tunggu anda', list.length > 1 ? ' things wait for you' : ' thing waits for you') : unread.length || next ? t('Hari ini', 'Today') : t('Semua siap hari ini', 'All done today')) + '</h1>' +
+    var h = '<h1 class="pp-h1">' + (list.length ? list.length + t(' perkara tunggu anda', list.length > 1 ? ' things wait for you' : ' thing waits for you') : unread.length || field ? t('Hari ini', 'Today') : t('Semua siap hari ini', 'All done today')) + '</h1>' +
       '<p class="pp-sub">' + esc(P.dateText()) + '</p>' +
       '<div class="pp-seg" role="group">' + [['today', 'Hari ini', 'Today'], ['cal', 'Kalendar', 'Calendar']].map(function (x) { return '<button type="button" data-pt="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + t(x[1], x[2]) + '</button>'; }).join('') + '</div>';
     if (tab === 'cal') { box.innerHTML = h + calHtml(list); wire(box, u, est, null, rows); return; }

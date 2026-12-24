@@ -14,6 +14,7 @@ window.EA = window.EA || {};
     var r = (EA.rooms || []).find(function (x) { return x.id === 'field-harvest'; });
     return !!r && (EA.roomLive(r, estate) || EA.testMode() || !!(EA.practice && EA.practice()));
   }
+  EA.fhOpen = fhOpen;   // for the Papan pemuka
   function mmText(mm) { var n = Number(mm) || 0; return n > 0 ? (Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, '') + ' mm' : EA.t('tiada hujan', 'no rain'); }
 
   // The steps of the day, from what this phone holds.

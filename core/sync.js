@@ -171,8 +171,8 @@ window.EA = window.EA || {};
     nen: 'Print buttons open the paper copy first (A4 landscape): − / + to size it, pinch, double tap. CETAK at the top prints. Rain: CALENDAR | FORM.' },
     // Brief_Papan_Pemuka v1.0 (signed by YC Lee 24 Dec 2026 7:01 pm), Part A: the first page by position
     { key: 'papan', bm: 'Papan pemuka', en: 'Dashboard by position',
-    nbm: 'Muka pertama baru untuk Pemilik, Pengurus dan Ibu Pejabat: Buat ini dahulu, Selepas itu, butang + Kunci. Skrin kunci masuk tidak berubah.',
-    nen: 'A new first page for the Owner, Manager and HQ: Do this first, After that, a + Key in button. The key-in screens do not change.' }];
+    nbm: 'Muka pertama baru ikut jawatan: Buat ini dahulu, Selepas itu, butang + Kunci. Skrin kunci masuk tidak berubah.',
+    nen: 'A new first page by position: Do this first, After that, a + Key in button. The key-in screens do not change.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

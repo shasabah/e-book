@@ -766,6 +766,7 @@
       : /^(Owner|HQ)$/.test(u.role) ? [['ticket', 'MILL TICKET', 'TIKET KILANG']]   // v1.66: they key no chit, work or ramp
       : u.role === 'Staff' ? [['', 'MORNING CHIT', 'CHIT PAGI'], ['work', 'WORK', 'KERJA'], ['collect', 'RAMP & LORRY', 'RAMP & LORI'], ['close', 'CLOSE THE DAY', 'TUTUP HARI']] : [];
   }
+  EA.homeScreens = function (u, e) { return screensFor(u, e, true); };   // for the Papan pemuka: what this position keys at that estate
   function renderScreens(u, estate, fh) {
     var box = $('work-screens'); if (!box) return;
     var steps = u.role === 'Staff' && $('today') && !$('today').hidden;   // v1.64: the steps are the buttons, no second row
@@ -841,7 +842,7 @@
         (it[0] === 'rekod' ? subs.map(function (x) { return '<button type="button" class="bar-sub' + (cur === x[0] ? ' on' : '') + '" data-rsub="' + x[0] + '">' + esc(EA.t(x[1], x[2])) + '</button>'; }).join('') +
           (pp ? '<button type="button" class="pp-kk" id="pp-kk"><i aria-hidden="true">+</i><span>' + EA.t('Kunci', 'Key in') + '</span>' + (kn ? '<b class="pp-kn">' + kn + '</b>' : '') + '</button>' : '') : '');
     }).join('');
-    if (pp) $('pp-kk').onclick = function () { EA.papan.keySheet(u, est, screensFor(u, est, barFh)); };
+    if (pp) $('pp-kk').onclick = function () { EA.papan.keySheet(u, est, barFh); };
     $('home-bar').querySelectorAll('[data-pane]').forEach(function (a) { a.onclick = function () { EA.homePane(a.dataset.pane); }; });
     $('home-bar').querySelectorAll('[data-rsub]').forEach(function (b) { b.onclick = function () {
       EA.local.set(PANE_KEY, 'rekod');

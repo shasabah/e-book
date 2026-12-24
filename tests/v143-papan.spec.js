@@ -50,8 +50,8 @@ const all = kinds.map((k, i) => ({ id: k + ':x', p: 1 + i % 4, ic: '!', bm: 'Bar
       check(role + ': a tap on "' + g + '" does what it did', g[0] === '#' ? r.h === g : r.s && r.id === { jobok: 'td-ok', direct: 'td-dir,td-ok', mgr: 'mg-done', help: 'hp-ok' }[g], JSON.stringify(r));
       await p.evaluate(() => { EA.ui.closeSheet(); location.hash = ''; }); await p.waitForTimeout(150);
     }
-    await p.click('#pp-kk'); const k = await p.$$eval('.pp-keys button', a => a.map(x => x.dataset.k));
-    check(role + ': + Kunci offers only what this position can key today', k.join() === (role === 'Manager' ? '' : 'ticket') && await p.isVisible('#pp-rep'), k.join());
+    await p.click('#pp-kk'); const k = await p.$$eval('#sheet .pp-tiles button', a => a.map(x => x.dataset.key));
+    check(role + ': + Kunci offers only what this position can key today', k.join() === (role === 'Manager' ? '' : 'SSGT|ticket') && await p.isVisible('#pp-rep'), k.join());
     check(role + ': no page errors', !s.errs.length, s.errs.join(' | ')); await s.cx.close();
   }
 
@@ -140,9 +140,8 @@ const all = kinds.map((k, i) => ({ id: k + ':x', p: 1 + i % 4, ic: '!', bm: 'Bar
   await p.emulateMedia({ colorScheme: 'light' }); lw = await low(); check('light: Kalendar is readable', !lw.length, lw.join(' | '));
   await p.click('[data-pt="today"]'); lw = await low(); check('light: Hari ini is readable', !lw.length, lw.join(' | ')); await s.cx.close();
 
-  // off, and the positions of Part B
+  // off
   s = await session('Owner', ['SSGT'], { SSGT: all }, { on: false }); p = s.p;
   check('switch off: Hari ini as before', !(await p.isVisible('#papan')) && await p.isVisible('#todo') && await p.isVisible('#home-main > .greet') && !(await p.$('#pp-kk')) && (await p.$$('#todo .td-it')).length === all.length && !(await p.evaluate(() => document.body.classList.contains('papan-on')))); await s.cx.close();
-  for (const role of ['Staff', 'Clerk']) { s = await session(role, ['SSGT'], { SSGT: [L('ZZ:1', 2, 'Baris', '')] }); check(role + ': not in Part A, page as before', !(await s.p.isVisible('#papan')) && await s.p.isVisible('#todo') && !(await s.p.$('#pp-kk'))); await s.cx.close(); }
   await b.close();
 })();

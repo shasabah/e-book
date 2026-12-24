@@ -136,8 +136,14 @@ const { chromium } = require('playwright');
   const pr = await p.evaluate(() => ({ n: window.__printed || 0, pages: document.querySelectorAll('#print-area .pr-pg').length, t: (document.getElementById('print-area') || {}).innerText || '', grids: document.querySelectorAll('#print-area .rk-x').length }));
   check('print: page 1 has a grid for each area and where the gang harvested; page 2 the tickets of each area', pr.n === 1 && pr.pages === 2 && /1 · Paitan/.test(pr.t) && /TKRS/.test(pr.t) && /43 Acres/.test(pr.t) && /Kumpulan tuai di mana/.test(pr.t) && /Pelita Jujur Sdn Bhd/.test(pr.t) && /Disediakan oleh/.test(pr.t), JSON.stringify({ n: pr.n, pages: pr.pages, grids: pr.grids }));
   await p.emulateMedia({ media: 'print' });
+  await p.setViewportSize({ width: 1055, height: 720 });
+  const lay = await p.evaluate(() => { const a = document.getElementById('print-area').getBoundingClientRect(); const y = document.querySelector('#print-area .pr-cal td.y'); return { left: a.left, w: a.width, vw: document.documentElement.clientWidth, ink: getComputedStyle(y).color, bg: getComputedStyle(y).backgroundColor }; });
+  check('print: the paper starts at the left edge and is full width (no space for the laptop side menu)', lay.left === 0 && lay.w >= lay.vw - 1, JSON.stringify(lay));
+  check('print: bunches on a green square are white', lay.ink === 'rgb(255, 255, 255)', lay.ink);
+  const tg = await p.evaluate(() => [...document.querySelectorAll('#print-area .rk-x')].slice(0, 3).map(t => { const r = [...t.rows].find(x => /Sasaran/.test(x.cells[0].textContent)), z = [...t.rows].find(x => /Beza hingga/.test(x.cells[0].textContent)); const v = [...r.cells].slice(1, 31).map(c => Number(c.textContent.replace(/,/g, ''))); return { sum: v.reduce((a, b) => a + b, 0), sun: v[0], end: Number(z.cells[30].textContent.replace(/,/g, '')) }; }));
+  check('print: each area\'s daily targets add up to its month target (TKRS 3,924), none on a Sunday, and the last balance is the true one (300 - 3,924)', tg[1].sum === 3924 && tg.every(x => x.sun === 0) && tg[1].end === 300 - 3924, JSON.stringify(tg));
   await p.pdf({ path: out + '/v137-report.pdf', format: 'A4', landscape: true, printBackground: true });
-  await p.emulateMedia({ media: 'screen' });
+  await p.emulateMedia({ media: 'screen' }); await p.setViewportSize({ width: 390, height: 844 });
   // switch off for Paitan: the screen is as before
   live = [];
   await open();

@@ -793,15 +793,18 @@ html[data-lang="bm"] .rn-seg .l-bm, html[data-lang="en"] .rn-seg .l-en { display
 .pr-doc .l, .pr-doc .nm { text-align: left; } .pr-doc tr.tot td { font-weight: 800; } .pr-doc tr.v td { color: #b3261e; } .pr-doc tr.v td.p { color: #1f7a45; } .pr-doc td.z { color: #bbb; }
 .pr-doc .rk-old { font-size: 7px; } .pr-doc .td { background: none; }
 .pr-two { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; }
-.pr-cal td { height: 11px; padding: 0 !important; } .pr-cal td.y { background: #1f7a45 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pr-cal td { height: 11px; padding: 0 !important; } .pr-cal td.y { background: #1f7a45 !important; color: #fff; font-weight: 700; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pr-sig { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 34px; } .pr-sig div { border-top: 1px solid #17301f; padding-top: 3px; }
 .pr-doc .note { color: #5f6e63; font-size: 8px; }
+/* The report of an estate with areas: three grids on one page, so the rows are closer. Fits a gang of 8 on page 1 (Paitan today); a bigger gang runs on to the next page. */
+.pr-tight th, .pr-tight td { font-size: 8.2px; line-height: 1.08; padding: .5px 2px; } .pr-tight h2 { margin: 5px 0 1px; line-height: 1.2; } .pr-tight .note { margin: 1px 0 2px; line-height: 1.2; }
+.pr-tight .pr-hd { padding-bottom: 2px; margin-bottom: 4px; line-height: 1.25; } .pr-tight .pr-kp { margin: 3px 0; } .pr-tight .pr-kp div { padding: 2px 6px; line-height: 1.2; } .pr-tight .pr-kp b { font-size: 13px; } .pr-tight .pr-sig { margin-top: 26px; }
 .pr-doc .rn-pr th, .pr-doc .rn-pr td { text-align: center; font-size: 10px; padding: 3px 4px; }
 .pr-doc .rn-pr tr.no td { color: #b3261e; background: #fbe3e1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pr-doc .rn-pr tr.in td { color: #5f6e63; font-style: italic; }
 @media print {
   @page { size: A4 landscape; margin: 9mm; }
-  html, body { background: #fff !important; }
+  html, body { background: #fff !important; padding: 0 !important; margin: 0 !important; }   /* the laptop side menu's 232 px must not push the paper to the right */
   body > *:not(#print-area) { display: none !important; }
   #print-area { display: block !important; }
   .pvw { display: none !important; }

@@ -553,6 +553,15 @@
     var abw = totals([], cr).abw || (cr.budget && cr.budget.abw) || 0, perDay = 0;
     if (cr.budget && cr.budget.mt && cr.budget.days && (cr.budget.abw || abw)) perDay = Math.round(cr.budget.mt * 1000 / (cr.budget.abw || abw) / cr.budget.days);
     var D = []; for (var i = 1; i <= last; i++) D.push(i);
+    // An area the gang visits only a few days (TKRS 7, 43 Acres 4): its month target is shared over the month's working days
+    // and is 0 on a Sunday or a public holiday, so the last "to date" figure is the month's true balance. One-area estates as before.
+    var tgt = D.map(function () { return perDay; });
+    if (cr.area && perDay) {
+      var off = function (d) { var s = month + '-' + ('0' + d).slice(-2); return new Date(s + 'T00:00:00').getDay() === 0 || (EA.lists.holidays || []).indexOf(s) >= 0; };
+      var wd = 0; for (var q = 1; q <= dm; q++) if (!off(q)) wd++;
+      var mTot = Math.round(cr.budget.mt * 1000 / (cr.budget.abw || abw)), n = 0, prev = 0;
+      tgt = D.map(function (d) { if (off(d)) return 0; n++; var c = Math.round(mTot * n / wd), v = c - prev; prev = c; return v; });
+    }
     var h = '<table class="rk-x"><tr><th class="nm">' + (opts && opts.block ? EA.t('Blok', 'Block') : EA.t('Nama', 'Name')) + '</th>' + D.map(function (d) { return '<th' + (d === todayN ? ' class="td"' : '') + '>' + d + '</th>'; }).join('') +
       '<th>' + EA.t('Jumlah', 'Total') + '</th><th>MT</th><th>' + EA.t('Hari', 'Days') + '</th><th>' + EA.t('Purata', 'Avg') + '</th></tr>';
     var col = D.map(function () { return 0; });
@@ -565,9 +574,9 @@
     h += '<tr class="tot"><td class="nm">' + EA.t('Jumlah hari', 'Day total') + '</td>' + col.map(function (v, i) { return '<td' + (D[i] === todayN ? ' class="td"' : '') + '>' + (v ? n0(v) : '·') + '</td>'; }).join('') + '<td>' + n0(all) + '</td><td>' + (abw ? f2(all * abw / 1000) : '—') + '</td><td></td><td></td></tr>';
     h += '<tr><td class="nm">' + EA.t('Hingga kini', 'To date') + '</td>' + col.map(function (v, i) { run += v; return '<td' + (D[i] === todayN ? ' class="td"' : '') + '>' + n0(run) + '</td>'; }).join('') + '<td colspan="4"></td></tr>';
     if (perDay) {
-      h += '<tr><td class="nm">' + EA.t('Sasaran / hari', 'Target / day') + '</td>' + col.map(function (v, i) { return '<td' + (D[i] === todayN ? ' class="td"' : '') + '>' + perDay + '</td>'; }).join('') + '<td colspan="4"></td></tr>';
-      h += '<tr class="v"><td class="nm">' + EA.t('Beza hari', 'Day variance') + '</td>' + col.map(function (v, i) { var x = v - perDay; return '<td class="' + (x >= 0 ? 'p' : '') + (D[i] === todayN ? ' td' : '') + '">' + n0(x) + '</td>'; }).join('') + '<td colspan="4"></td></tr>';
-      if (opts && opts.print) h += '<tr class="v"><td class="nm">' + EA.t('Beza hingga kini', 'Variance to date') + '</td>' + col.map(function (v) { vrun += v - perDay; return '<td>' + n0(vrun) + '</td>'; }).join('') + '<td colspan="4"></td></tr>';
+      h += '<tr><td class="nm">' + EA.t('Sasaran / hari', 'Target / day') + '</td>' + col.map(function (v, i) { return '<td' + (D[i] === todayN ? ' class="td"' : '') + '>' + n0(tgt[i]) + '</td>'; }).join('') + '<td colspan="4"></td></tr>';
+      h += '<tr class="v"><td class="nm">' + EA.t('Beza hari', 'Day variance') + '</td>' + col.map(function (v, i) { var x = v - tgt[i]; return '<td class="' + (x >= 0 ? 'p' : '') + (D[i] === todayN ? ' td' : '') + '">' + n0(x) + '</td>'; }).join('') + '<td colspan="4"></td></tr>';
+      if (opts && opts.print) h += '<tr class="v"><td class="nm">' + EA.t('Beza hingga kini', 'Variance to date') + '</td>' + col.map(function (v, i) { vrun += v - tgt[i]; return '<td>' + n0(vrun) + '</td>'; }).join('') + '<td colspan="4"></td></tr>';
     }
     return h + '</table>';
   }
@@ -718,7 +727,7 @@
       '<h2>' + EA.t('Kerja tidak siap & sebab', 'Jobs not done & why') + '</h2>' + (notDone.length ? '<table><tr><th class="l">' + EA.t('Tarikh', 'Date') + '</th><th class="l">' + EA.t('Kerja', 'Job') + '</th><th class="l">' + EA.t('Sebab', 'Why') + '</th></tr>' + notDone.slice(0, 14).map(function (x) { return '<tr><td class="l">' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</td><td class="l">' + esc(x.job) + '</td><td class="l">' + esc(x.why) + '</td></tr>'; }).join('') + '</table>' : '<p class="note">—</p>') + '</div></div>' +
       '<div class="pr-sig"><div>' + EA.t('Disediakan oleh · Prepared by', 'Prepared by · Disediakan oleh') + '<br><b>' + EA.t('Kerani', 'Clerk') + '</b></div><div>' + EA.t('Disemak oleh · Checked by', 'Checked by · Disemak oleh') + '<br><b>' + EA.t('Staf ladang', 'Field staff') + '</b></div><div>' + EA.t('Diluluskan oleh · Approved by', 'Approved by · Diluluskan oleh') + '<br><b>' + EA.t('Pengurus', 'Manager') + '</b></div></div>' +
       '<p class="note">' + EA.t('Angka dari E-Book (satu sumber). Cetakan ini salinan pada tarikh cetak.', 'Numbers from E-Book (one source). This print is a copy on the print date.') + '</p>';
-    EA.ui.printDoc('<section class="pr-pg">' + p1 + '</section><section class="pr-pg">' + p2 + '</section>', 'Laporan_' + est + '_' + m);   // 1.142: the paper copy on screen first, then CETAK
+    EA.ui.printDoc('<section class="pr-pg pr-tight">' + p1 + '</section><section class="pr-pg pr-tight">' + p2 + '</section>', 'Laporan_' + est + '_' + m);   // 1.142: the paper copy on screen first, then CETAK
   }
   EA.fh.printReport = function (est, m, full) {
     var cr = crop(est, m), list = merged(est, m);

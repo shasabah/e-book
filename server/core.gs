@@ -331,12 +331,12 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+var READS_ = { servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
 function readCached_(user, req) {
-  var personal = req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
+  var personal = req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
   var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '') + (req.all ? 'A' : '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
   var c = CacheService.getScriptCache(), hit = null;
   try { hit = c.get(key); } catch (e) {}
@@ -377,6 +377,10 @@ function doRead_(user, req) {
   if (req.action === 'crop') {
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
     return crop_(req.estate, String(req.month));
+  }
+  if (req.action === 'kadar') {   // 1.148
+    if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
+    return kadar_(user, req.estate, String(req.month));
   }
   if (req.action === 'forms') {   // 1.147
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
@@ -3692,6 +3696,7 @@ function formMay_(user, row, kk) {
 }
 function formCheckErr_(user, tab, row) {
   if (tab !== 'FH_FORMCHECK') return '';
+  if (String(row.form).slice(0, 2) === 'KU') return kadarCheckErr_(user, row);   // 1.148: the piece rate form keeps its checks here too (Rule 5)
   if (!FORM_OF_[row.form] || !/^\d{4}-\d{2}$/.test(String(row.month)) || String(row.date).slice(0, 7) !== String(row.month)) return 'bad_form';
   if (row.kind === 'tick') return /^(same|diff|none)$/.test(String(row.result)) ? '' : 'bad_form';
   if (row.kind !== 'checked' && row.kind !== 'approved') return 'bad_form';
@@ -3757,6 +3762,95 @@ function forms_(estate, month) {
     weeks.push(w);
   }
   return { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), forms: out, weeks: weeks, cleanFrom: FORM_CLEAN_FROM };
+}
+
+// ---------------- 1.148 Borang kadar upah · the piece rate form, Part A (Brief_Borang_Kadar_Upah v1.0, 25 Dec 2026) ----------------
+// One box per work and block, one line per worker: quantity, man-days, rate, amount. Quantity and man-days are added up from
+// Kerja (FH_WORK); nothing is keyed again. The rate comes only from the approved lines of LIST_RATES in force on the day of
+// the work; no rate, or a rate with no unit, gives no amount ("tiada kadar"), never a guess. Ringgit goes only to the clerk,
+// the manager, HQ and the Owner; the staff in charge gets quantity and man-days. Latihan never reads the real rate list: it
+// uses made-up rates. Part B (not here): harvest and its incentive, the mandore incentive, asking for a new rate.
+var KADAR_SEE_ = { Owner: 1, HQ: 1, Clerk: 1, Manager: 1 };
+var KADAR_DEMO_ = { ha: 12, palm: 0.5, bag: 1.5, kg: 0.1, day: 45, mt: 30 };   // Latihan only: invented
+function kadarRate_(list, task, unit, date) {
+  var u = String(unit).toLowerCase();
+  if (PRACTICE_) { var d = task === 'CPS' ? 0 : KADAR_DEMO_[u]; return d ? { rate: d, from: '2026-01-01' } : { why: 'none' }; }
+  var best = null, nounit = false;
+  list.forEach(function (r) {
+    if (String(r.task_code) !== task || String(r.band || '') || !String(r.approved_by || '')) return;
+    if (!String(r.pay_unit || '')) { nounit = true; return; }
+    if (String(r.pay_unit).toLowerCase() !== u) return;
+    var f = String(r.from_date || '').slice(0, 10) || '0000-00-00', rm = Number(r.rate_rm);
+    if (f > date || !(rm > 0)) return;
+    if (!best || f >= best.from) best = { rate: rm, from: f };
+  });
+  return best || { why: nounit ? 'unit' : 'none' };
+}
+function kadar_(user, estate, month) {
+  var see = !!KADAR_SEE_[user.role], names = {}, un = {}, B = {}, chg = {}, lastChg = '';
+  try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}
+  readRows_('LIST_PEOPLE', estate).standing.forEach(function (r) { names[r.worker_id] = String(r.name); });
+  var rates = see && !PRACTICE_ ? standingRows_('LIST_RATES', estate) : [], W = readRows_('FH_WORK', estate);
+  function r2(n) { return Math.round(n * 100) / 100; }
+  W.all.forEach(function (r) {
+    if (String(r.date).slice(0, 7) !== month || !r.task_code) return;
+    var k = r.task_code + '|' + String(r.block || ''), at = String(r.received_at || r.keyed_at).slice(0, 16);
+    if (!chg[k] || at > chg[k]) chg[k] = at;
+  });
+  W.standing.forEach(function (r) {
+    var d = String(r.date).slice(0, 10), task = String(r.task_code || ''), qty = Number(r.qty) || 0;
+    if (d.slice(0, 7) !== month || !task || !qty) return;   // harvest lines carry bunches, not a quantity: Part B
+    var k = task + '|' + String(r.block || ''), unit = String(r.unit || 'day');
+    var b = B[k] || (B[k] = { k: k, task: task, block: String(r.block || ''), w: {}, rt: {} });
+    var wk = r.worker_id + '|' + unit, w = b.w[wk] || (b.w[wk] = { id: String(r.worker_id), name: names[r.worker_id] || String(r.worker_id), unit: unit, qty: 0, d: {}, amt: 0, miss: '', rate: {} });
+    w.qty += qty; w.d[d] = 1;
+    if (!see) return;
+    var x = kadarRate_(rates, task, unit, d);
+    if (x.rate) { w.amt += qty * x.rate; w.rate[x.rate] = 1; b.rt[unit + '|' + x.rate + '|' + x.from] = 1; } else w.miss = x.why;
+  });
+  var tick = {}, sign = {};
+  standingRows_('FH_FORMCHECK', estate).forEach(function (r) {
+    if (String(r.form).slice(0, 2) !== 'KU' || String(r.month) !== month) return;
+    var at = minAt_(r), o = { r: String(r.result), at: at, by: un[r.keyed_by] || String(r.keyed_by), code: String(r.keyed_by) };
+    var m = r.kind === 'tick' ? tick : sign, k = r.kind === 'tick' ? String(r.form).slice(3) : String(r.kind);
+    if (!m[k] || at >= m[k].at) m[k] = o;
+  });
+  var all = true, total = 0, missing = 0;
+  var boxes = Object.keys(B).sort().map(function (k) {
+    var b = B[k], t = tick[k], st = { r: '' }, sum = 0, miss = false;
+    if (t && (t.r === 'same' || t.r === 'diff')) st = t.at < (chg[k] || '') ? { r: '', was: t.r } : { r: t.r, by: t.by, at: t.at };
+    if (st.r !== 'same') all = false;
+    if ((chg[k] || '') > lastChg) lastChg = chg[k];
+    var lines = Object.keys(b.w).map(function (x) {
+      var w = b.w[x], o = { id: w.id, name: w.name, unit: w.unit, qty: Math.round(w.qty * 1000) / 1000, md: Object.keys(w.d).length };
+      if (see) { var rs = Object.keys(w.rate); if (w.miss) { o.miss = w.miss; miss = true; } else { o.rate = rs.length === 1 ? Number(rs[0]) : null; o.amt = r2(w.amt); sum += w.amt; } }
+      return o;
+    }).sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : a.unit < b.unit ? -1 : 1; });
+    var o = { k: k, task: b.task, block: b.block, lines: lines, tick: st };
+    if (see) { o.rates = Object.keys(b.rt).sort().map(function (x) { var p = x.split('|'); return { unit: p[0], rate: Number(p[1]), from: p[2] }; }); o.total = r2(sum); o.miss = miss; total += sum; if (miss) missing++; }
+    return o;
+  });
+  var c = sign.checked, a = sign.approved;
+  var checked = boxes.length && c && all && c.at >= lastChg ? { by: c.by, at: c.at, code: c.code } : null;
+  var out = { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), see: see, demo: !!PRACTICE_, boxes: boxes,
+    checked: checked, approved: checked && a && a.at >= c.at ? { by: a.by, at: a.at } : null };
+  if (see) { out.total = r2(total); out.missing = missing; }
+  return out;
+}
+function kadarCheckErr_(user, row) {
+  if (!/^\d{4}-\d{2}$/.test(String(row.month)) || String(row.date).slice(0, 7) !== String(row.month)) return 'bad_form';
+  var a = kadar_({ role: 'Staff' }, String(row.estate), String(row.month));   // the boxes only; no ringgit is worked out for a check
+  if (row.kind === 'tick') {
+    if (!/^(same|diff|none)$/.test(String(row.result)) || String(row.form).slice(0, 3) !== 'KU|') return 'bad_form';
+    return a.boxes.some(function (b) { return b.k === String(row.form).slice(3); }) ? '' : 'bad_form';
+  }
+  if (row.form !== 'KU' || (row.kind !== 'checked' && row.kind !== 'approved')) return 'bad_form';
+  if (row.kind === 'approved') {
+    if (user.role !== 'Manager' && user.role !== 'Owner') return 'not_allowed';   // the one who approves must see the amounts
+    if (!a.checked) return 'bad_form_order';
+    if (user.role !== 'Owner' && a.checked.code === user.user_code) return 'bad_form_same';
+  }
+  return '';
 }
 
 // ---------------- v1.47 Rancangan vs sebenar · plan vs actual (read only) ----------------

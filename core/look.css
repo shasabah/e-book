@@ -763,6 +763,14 @@ body.rb-room header.top { display: none; }
 #rn-box, .rn-more { min-width: 0; max-width: 100%; }
 .rn-scroll { overflow-x: auto; max-width: calc(100vw - 32px); }
 /* 1.140 KALENDAR | BORANG */
+/* 1.148 Rekod › Kadar upah (rooms/field/kadar.js); it borrows the Borang classes */
+.ku-rate { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--ok-soft, #e3f3e8); } .ku-rate small { display: block; color: var(--muted); } .ku-rate.no { background: var(--bad-soft, #fdeae7); color: var(--bad, #b3261e); }
+.ku-t { width: 100%; border-collapse: collapse; font-size: .92rem; } .ku-t th, .ku-t td { padding: 6px 6px; border-bottom: 1px solid var(--line, #d5dfd8); text-align: right; white-space: nowrap; } .ku-t .l { text-align: left; white-space: normal; }
+.ku-t td.no { color: var(--bad, #b3261e); font-weight: 700; text-align: center; } .ku-t tr.tot td { font-weight: 700; border-bottom: 0; }
+.ku-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ku-two .btn { min-height: 48px; } .ku-x.on { background: var(--bad, #b3261e); color: #fff; }
+.fm-sum div.no b { color: var(--bad, #b3261e); }
+.pr-doc .ku-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: start; } .pr-doc .ku-b { border: 1px solid #17301f; padding: 4px 6px; } .pr-doc .ku-b h2 { margin: 0 0 3px; font-size: 9.5px; }
+.pr-doc .ku-t.pr { font-size: 8px; } .pr-doc .ku-t.pr th, .pr-doc .ku-t.pr td { padding: 1.5px 3px; border-bottom: .5px solid #9aa; } .pr-doc .ku-g { text-align: right; font-size: 11px; margin: 8px 0 0; }
 /* 1.147 Rekod › Borang (rooms/field/forms.js) */
 .fm-list { display: grid; gap: 8px; margin: 10px 0; }
 .fm-f { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 58px; padding: 8px 14px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid rgba(0,0,0,.16); border-radius: 14px; cursor: pointer; }

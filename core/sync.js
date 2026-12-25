@@ -176,7 +176,11 @@ window.EA = window.EA || {};
     // 1.147 (Brief_Borang_Penyelenggaraan v1.0, signed by YC Lee 25 Dec 2026): the group's paper forms, filled from Kerja
     { key: 'borang', bm: 'Borang penyelenggaraan', en: 'Maintenance forms',
     nbm: 'Rekod › Borang: baja, racun, tebas, buah gugur dan kerja lain dalam susunan borang kertas, diisi dari Kerja. Kerani tanda setiap hari sama atau beza dengan kertas, kemudian DISEMAK; Pengurus lulus bulan itu. Kerja dan gaji tidak berubah.',
-    nen: 'Records › Forms: manuring, spraying, slashing, loose fruit and other work laid out as the paper forms, filled from Kerja. The clerk ticks each day same as paper or different, then CHECKED; the manager approves the month. Kerja and pay do not change.' }];
+    nen: 'Records › Forms: manuring, spraying, slashing, loose fruit and other work laid out as the paper forms, filled from Kerja. The clerk ticks each day same as paper or different, then CHECKED; the manager approves the month. Kerja and pay do not change.' },
+    // 1.148 (Brief_Borang_Kadar_Upah v1.0, signed by YC Lee 25 Dec 2026 11:55 am): the piece rate form, Part A
+    { key: 'kadar', bm: 'Borang kadar upah', en: 'Piece rate form',
+    nbm: 'Rekod › Kadar upah: satu kotak bagi setiap kerja dan blok, satu baris bagi setiap pekerja: kuantiti dan hari dari Kerja, kadar dari senarai kadar yang diluluskan. Tiada kadar, tiada jumlah. Ringgit hanya untuk Kerani, Pengurus, Ibu Pejabat dan Pemilik. Kerani tanda sama atau beza dengan kertas; Pengurus lulus bulan itu. Gaji masih di Ekklesia.',
+    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

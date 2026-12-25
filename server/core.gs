@@ -150,6 +150,10 @@ var ROOM_TABS = {
                 'workers', 'present', 'bunches', 'jobs_done', 'jobs_planned', 'lorries', 'note',
                 // v1.61 (Yu Chen, 15 Nov 2026): the day's own rain gauge reading — mm, and the periods it fell in (06-12, 12-18).
                 'rain_mm', 'rain_time'],
+  // 1.145 Borang penyelenggaraan (Brief_Borang_Penyelenggaraan v1.0, signed 25 Dec 2026): the maintenance forms are filled from
+  // FH_WORK; only the checks are kept here, one row a check, newest stands. form = the job code. kind tick (date = the work day,
+  // result same / diff / none), checked (the clerk's DISEMAK for the month), approved (the manager's LULUS).
+  FH_FORMCHECK: ['month', 'form', 'kind', 'result', 'note'],
   // Errors on phones, so the builder can see what went wrong without asking for screenshots.
   APP_ERROR: ['where', 'message', 'stack', 'version', 'agent'],
   // 1.128 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): what the Owner did with each problem, one line per step,
@@ -316,7 +320,7 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+var READS_ = { chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
@@ -361,6 +365,10 @@ function doRead_(user, req) {
   if (req.action === 'crop') {
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
     return crop_(req.estate, String(req.month));
+  }
+  if (req.action === 'forms') {   // 1.145
+    if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
+    return forms_(req.estate, String(req.month));
   }
   if (req.action === 'program') {
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
@@ -493,6 +501,7 @@ function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   if (r === 'Clerk' && KERANI_DN_TABS.indexOf(tab) >= 0 && row && (keraniDn || switches_().keraniDn || []).indexOf(String(row.estate)) >= 0) return true;
   // 1.123: in Latihan (the practice book) at Meliau only, so it can be tried before the switch (YC Lee 9 Dec)
   if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && ((isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
+  if (tab === 'FH_FORMCHECK') return formMay_(user, row, keraniKerja);   // 1.145
   // v1.49 SEMAK PETAK: the Staf bertugas ticks which lots have had the round (LIST_LOTSTART), for his own estate.
   // It is a record of field work, not a shared list, so the staff may write it; every tick is a new row.
   if (tab === 'LIST_LOTSTART') return r === 'Staff' || r === 'Owner' || r === 'HQ';
@@ -518,7 +527,7 @@ function saveRow(user, tab, row) {
   if (beforeLive_(user, row, tab)) return { ok: true, skipped: 'before_live' };
   CLOSED_MEMO_ = null;
   if (dayLocked_(user, tab, row)) return { ok: false, error: 'day_closed' };
-  var dc = dayCloseCheck_(user, tab, row); if (dc) return { ok: false, error: dc };
+  var dc = dayCloseCheck_(user, tab, row) || formCheckErr_(user, tab, row); if (dc) return { ok: false, error: dc };
   if (tab === 'FH_MUSTER') { CLASH_ = null; var cl = chitClash_(row); if (cl) return { ok: false, error: cl }; }   // 1.130
   row.keyed_by = user.user_code;                 // always the person whose key it is
   row.received_at = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
@@ -715,7 +724,7 @@ function saveBatch(user, items) {
       if (beforeLive_(user, row, tab)) { results.push({ id: id, ok: true, skipped: 'before_live' }); return; }
       // v1.43: a closed day takes no new rows (C / C2 corrections excepted); a day close must be for a day with a chit.
       if (dayLocked_(user, tab, row)) return fail('day_closed');
-      var dcErr = dayCloseCheck_(user, tab, row); if (dcErr) return fail(dcErr);
+      var dcErr = dayCloseCheck_(user, tab, row) || formCheckErr_(user, tab, row); if (dcErr) return fail(dcErr);
       if (tab === 'FH_MUSTER') { var clErr = chitClash_(row, t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; })); if (clErr) return fail(clErr); }   // 1.130
       row.keyed_by = user.user_code;
       row.received_at = now;
@@ -3556,6 +3565,93 @@ function crop_(estate, month) {
     list.sort(function (a, b) { return a === own ? -1 : b === own ? 1 : a < b ? -1 : 1; }).forEach(function (co) { out.areas[co] = build(co); });
   }
   return out;
+}
+
+// ---------------- 1.145 Borang penyelenggaraan · the group's maintenance forms, filled from Kerja (Brief v1.0, 25 Dec 2026) ----------------
+// F2 = Form002 Loose Fruit, F3 = Form003 Maintenance 1, F4 = Form004 Maintenance 2 (manuring, spraying). Machine operators have
+// their own log book; general jobs (creche, guard, houses) have no maintenance form.
+var FORM_OF_ = (function () {
+  var o = { LF: 'F2' };
+  ['MAN', 'PF', 'CPS', 'SS', 'BS', 'LS', 'OS', 'VOPS', 'RS'].forEach(function (k) { o[k] = 'F4'; });
+  ['SL', 'BUS', 'DEC', 'RP', 'SF', 'CR', 'BU', 'AS', 'AP', 'SP', 'LG/UL', 'PCBC', 'PCB', 'PCR', 'PCT', 'PCTB', 'PCO', 'DTL', 'DCR', 'DCO',
+    'RMF', 'RMM', 'GFR', 'GMR', 'RPC', 'CSR', 'CSC', 'CSB', 'RMR', 'CRP', 'RMPS', 'CPSP'].forEach(function (k) { o[k] = 'F3'; });
+  return o;
+})();
+var FORM_CLEAN_FROM = '2027-01-04';   // the clean weeks count from this Monday; before it is practice (YC Lee 25 Dec 2026)
+// Who may check: the clerk ticks and signs DISEMAK; the manager approves, or the staff where the clerk keys the work (Meliau).
+function formMay_(user, row, kk) {
+  if (user.role === 'Owner') return true;
+  if (!row) return ['Clerk', 'Manager', 'Staff'].indexOf(user.role) >= 0;
+  if (row.kind === 'approved') return user.role === 'Manager' || (user.role === 'Staff' && ((kk || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0 || (isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0)));
+  return user.role === 'Clerk';
+}
+function formCheckErr_(user, tab, row) {
+  if (tab !== 'FH_FORMCHECK') return '';
+  if (!FORM_OF_[row.form] || !/^\d{4}-\d{2}$/.test(String(row.month)) || String(row.date).slice(0, 7) !== String(row.month)) return 'bad_form';
+  if (row.kind === 'tick') return /^(same|diff|none)$/.test(String(row.result)) ? '' : 'bad_form';
+  if (row.kind !== 'checked' && row.kind !== 'approved') return 'bad_form';
+  var f = forms_(String(row.estate), String(row.month)).forms.filter(function (x) { return x.task === row.form; })[0];
+  if (!f) return 'bad_form';
+  if (row.kind === 'approved' && !f.checked) return 'bad_form_order';                                             // after the clerk
+  if (row.kind === 'approved' && user.role !== 'Owner' && f.checked.code === user.user_code) return 'bad_form_same';   // never one's own check
+  return '';
+}
+function minAt_(r) { var k = String(r.keyed_at).slice(0, 16), c = String(r.received_at).slice(0, 16); return c && c < k ? c : k; }
+function forms_(estate, month) {
+  var W = readRows_('FH_WORK', estate), names = {}, un = {}, chg = {}, days = {}, F = {};
+  try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}
+  readRows_('LIST_PEOPLE', estate).standing.forEach(function (r) { names[r.worker_id] = String(r.name); });
+  // The last time anything in a job's day changed (a correction or a removed line too): an older tick no longer stands.
+  W.all.forEach(function (r) {
+    if (!FORM_OF_[r.task_code]) return;
+    var k = r.task_code + '|' + String(r.date).slice(0, 10), at = String(r.received_at || r.keyed_at).slice(0, 16);
+    if (!chg[k] || at > chg[k]) chg[k] = at;
+  });
+  function n(v) { return Number(v) || 0; }
+  W.standing.forEach(function (r) {
+    if (!FORM_OF_[r.task_code]) return;
+    var d = String(r.date).slice(0, 10), in_ = d.slice(0, 7) === month;
+    if (!in_ && d < FORM_CLEAN_FROM) return;
+    (days[r.task_code] || (days[r.task_code] = {}))[d] = true;
+    if (!in_) return;
+    var f = F[r.task_code] || (F[r.task_code] = { task: r.task_code, form: FORM_OF_[r.task_code], w: {} });
+    var w = f.w[r.worker_id] || (f.w[r.worker_id] = { id: r.worker_id, name: names[r.worker_id] || String(r.worker_id), days: {} });
+    var dd = Number(d.slice(8, 10)), c = w.days[dd] || (w.days[dd] = { u: {}, bags: 0, blk: [], lot: [] }), u = String(r.unit || 'day');
+    c.u[u] = Math.round((n(c.u[u]) + n(r.qty)) * 1000) / 1000;
+    c.bags += n(r.bags);
+    if (r.block && c.blk.indexOf(String(r.block)) < 0) c.blk.push(String(r.block));
+    String(r.lot || '').split(/[\s,]+/).forEach(function (l) { if (l && c.lot.indexOf(l) < 0) c.lot.push(l); });
+  });
+  var tick = {}, sign = {};
+  standingRows_('FH_FORMCHECK', estate).forEach(function (r) {
+    var at = minAt_(r), o = { r: String(r.result), at: at, by: un[r.keyed_by] || String(r.keyed_by), code: String(r.keyed_by) };
+    var m = r.kind === 'tick' ? tick : sign, k = r.kind === 'tick' ? r.form + '|' + String(r.date).slice(0, 10) : r.kind + '|' + r.form + '|' + r.month;
+    if (!m[k] || at >= m[k].at) m[k] = o;
+  });
+  function state(task, d) {
+    var k = task + '|' + d, t = tick[k];
+    if (!t || (t.r !== 'same' && t.r !== 'diff')) return { r: '' };
+    if (t.at < (chg[k] || '')) return { r: '', was: t.r };   // Kerja changed after the tick: check that day again
+    return { r: t.r, by: t.by, at: t.at };
+  }
+  var out = Object.keys(F).sort().map(function (k) {
+    var f = F[k], ds = Object.keys(days[k]).filter(function (d) { return d.slice(0, 7) === month; }).sort(), last = '', all = true;
+    f.days = {};
+    ds.forEach(function (d) { var s = state(k, d); f.days[Number(d.slice(8, 10))] = s; if (s.r !== 'same') all = false; if ((chg[k + '|' + d] || '') > last) last = chg[k + '|' + d]; });
+    var c = sign['checked|' + k + '|' + month], a = sign['approved|' + k + '|' + month];
+    f.checked = c && all && c.at >= last ? { by: c.by, at: c.at, code: c.code } : null;
+    f.approved = f.checked && a && a.at >= c.at ? { by: a.by, at: a.at } : null;
+    f.w = Object.keys(f.w).map(function (x) { return f.w[x]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+    return f;
+  });
+  // Clean weeks, Monday to Sunday: every job with work that week ticked "same" on every day. All the estate's forms together.
+  var weeks = [], today = todayKL_();
+  for (var a = FORM_CLEAN_FROM; a <= today && weeks.length < 60; a = dayAdd_(a, 7)) {
+    var w = { a: a, b: dayAdd_(a, 5), work: 0, same: 0, diff: 0, over: dayAdd_(a, 6) < today };
+    Object.keys(days).forEach(function (k) { Object.keys(days[k]).forEach(function (d) { if (d < a || d > dayAdd_(a, 6)) return; w.work++; var r = state(k, d).r; if (r) w[r]++; }); });
+    weeks.push(w);
+  }
+  return { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), forms: out, weeks: weeks, cleanFrom: FORM_CLEAN_FROM };
 }
 
 // ---------------- v1.47 Rancangan vs sebenar · plan vs actual (read only) ----------------

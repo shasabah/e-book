@@ -1,12 +1,12 @@
 // Foundation: Kad skor · Prestasi saya (scorecard). Brief_Semakan_Harian_Mingguan_Bulanan v1.0, line M4 (signed by YC Lee
 // 22 Dec 2026); Brief_Amaran 0.7; the sample agreed 25 Dec 2026, 7:25 am ("score card ok"). Behind Ciri baru "skor".
 // It only shows. The office works the numbers out from the records already keyed (read 'score'); the phone keeps the last
-// answer (fh.skor, so Latihan has its own), so the card shows with no signal. Nothing is keyed and nothing is saved.
+// answer (ea.skor, marked with whose it is and whether it is Latihan's), so the card shows with no signal. Nothing is keyed and nothing is saved.
 // - Prestasi saya: the person's own card on Hari ini (Staf, Kerani, Pengurus); a tap opens the sheet.
 // - Prestasi pasukan: the Pengurus (his people), Ibu Pejabat and the Owner; the lowest first; a tap opens that person's sheet.
 window.EA = window.EA || {};
 (function () {
-  var K = {}, CACHE = 'fh.skor', FAIL = 'fh.skorNo', asking = false;
+  var K = {}, CACHE = 'ea.skor', FAIL = 'ea.skorNo', asking = false;
   EA.skor = K;
   function t(bm, en) { return EA.t(bm, en); }
   function esc(s) { return EA.ui.esc(s); }
@@ -39,7 +39,7 @@ window.EA = window.EA || {};
   // ---------- who sees it, and asking the office ----------
   function estates(u) { return (u.estates || []).filter(function (e) { return e !== 'SDK' && EA.baru && EA.baru('skor', e); }); }
   K.on = function (u) { return !!u && /^(Staff|Clerk|Manager|HQ|Owner)$/.test(u.role) && !!EA.baru && estates(u).length > 0; };
-  function who(u) { return u.code + '|' + u.role; }
+  function who(u) { return u.code + '|' + u.role + (EA.practice && EA.practice() ? '|L' : ''); }
   function cached(u) { var c = EA.local.get(CACHE, null); return c && c.who === who(u) ? c : null; }
   function firstOf(m, n) { var d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
   // The public holidays around the month, from the one list (lists/calendar.js).
@@ -51,13 +51,13 @@ window.EA = window.EA || {};
     if (asking || !K.on(u) || !EA.sendLink() || !navigator.onLine) return;
     var c = cached(u), no = EA.local.get(FAIL, null);
     if (c && c.day === EA.today() && Date.now() - c.at < 30 * 60000) return;
-    if (no && no.v === EA.VERSION && Date.now() < no.till) return;
-    asking = true;
+    if (no && no.who === who(u) && no.v === EA.VERSION && Date.now() < no.till) return;
+    asking = true; var w = who(u);
     ask(EA.today().slice(0, 7)).then(function (j) {
       asking = false;
-      if (j && j.ok && j.from) { EA.local.set(CACHE, { who: who(u), at: Date.now(), day: EA.today(), data: j }); EA.local.set(FAIL, null); if (!location.hash && EA.renderHome) EA.renderHome(); }
+      if (j && j.ok && j.from) { EA.local.set(CACHE, { who: w, at: Date.now(), day: EA.today(), data: j }); EA.local.set(FAIL, null); if (!location.hash && EA.renderHome) EA.renderHome(); }
       // An office that does not know the question yet is not asked again for 6 hours; a busy one for 5 minutes.
-      else EA.local.set(FAIL, { v: EA.VERSION, till: Date.now() + (j && j.error === 'unknown_action' ? 6 * 3600000 : 5 * 60000) });
+      else EA.local.set(FAIL, { who: w, v: EA.VERSION, till: Date.now() + (j && j.error === 'unknown_action' ? 6 * 3600000 : 5 * 60000) });
     });
   };
 

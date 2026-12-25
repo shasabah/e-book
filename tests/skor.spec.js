@@ -87,7 +87,7 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
   s = await open('own', { ans: ANS(null, [EKA, ADI], 85), on: false }); x = await txt(s.p, '#skor');
   check('the Owner sees the team while the switch is off for every estate', /Prestasi pasukan/.test(x) && s.asks().length === 1); await s.cx.close();
   s = await open('own', { ans: ANS(null, [], null, { today: '2026-12-29', from: J(4) }), on: false });
-  await s.p.evaluate(() => { const c = JSON.parse(localStorage.getItem('fh.skor')); c.data.from = '2027-02-01'; localStorage.setItem('fh.skor', JSON.stringify(c)); EA.renderHome(); }); x = await txt(s.p, '#skor');
+  await s.p.evaluate(() => { const c = JSON.parse(localStorage.getItem('ea.skor')); c.data.from = '2027-02-01'; localStorage.setItem('ea.skor', JSON.stringify(c)); EA.renderHome(); }); x = await txt(s.p, '#skor');
   check('before the start date it says when counting starts', /Mula dikira Isn 1 Feb 2027/.test(x), x); await s.cx.close();
 
   // ---------- the month before ----------
@@ -114,6 +114,13 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
   const no = await open('own', { ans: { ok: false, error: 'unknown_action' }, on: false });
   await no.p.evaluate(() => { EA.renderHome(); EA.renderHome(); }); await no.p.waitForTimeout(300);
   check('an office without the new part: no card, no error, asked once and then left alone', !(await no.p.isVisible('#skor')) && no.asks().length === 1 && !no.errs.length, String(no.asks().length)); await no.cx.close();
+
+  // ---------- Latihan ----------
+  const lt = await open('adi', { ans: bd => bd.latihan ? ANS(P('Adi Contoh', 'Staff', ['SSGT'], { pct: 11 })) : ANS(ADI), on: false });
+  check('Latihan: off outside it', !(await lt.p.isVisible('#skor')));
+  const isL = await lt.p.evaluate(() => { EA.setPractice(true); EA.renderHome(); return EA.practice(); });
+  await lt.p.waitForTimeout(900);
+  check('Latihan: on with the switch off, with the practice book\'s own score', isL && /11%/.test(await txt(lt.p, '#skor')), String(isL)); await lt.cx.close();
 
   // ---------- dark mode ----------
   const dk = await open('adi', { ans: ANS(ADI) }); await dk.p.emulateMedia({ colorScheme: 'dark' }); await dk.p.waitForTimeout(100); await dk.p.screenshot({ path: OUT + '/skor-dark.png' });

@@ -113,8 +113,9 @@
   function typeName(t, big) { return t === 'major' ? (big ? T('servis BESAR', 'MAJOR service') : T('BESAR', 'MAJOR')) : (big ? T('servis kecil', 'minor service') : T('Kecil', 'Minor')); }
   function row(u, L) {
     var p = pill(u);
-    return '<button type="button" class="sv-row" data-o="' + esc(u.est + '|' + u.reg) + '">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(kd(u)) + ' · ' + (L ? esc(u.est) + ' · ' : '') + typeName(typeNow(u), true) + '</small><small>' + dueText(u) + '</small></span><span class="sv-p ' + p[0] + '">' + esc(p[1]) + '</span></button>';
+    return '<button type="button" class="sv-row" data-o="' + esc(u.est + '|' + u.reg) + '">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(kd(u)) + ' · ' + (L ? esc(nm(u.est)) + ' · ' : '') + typeName(typeNow(u), true) + '</small><small>' + dueText(u) + '</small></span><span class="sv-p ' + p[0] + '">' + esc(p[1]) + '</span></button>';
   }
+  function nm(code) { return EA.lists.estateName ? EA.lists.estateName(code) : code; }   // 1.145: the estate's name, not its code
   function head(h1, s2) {
     return '<div class="room-top"><button type="button" class="back-btn" id="sv-back">‹ BACK<small>‹ BALIK</small></button><div class="grow"><h1>' + esc(h1) + '</h1><span class="brand-sub">' + esc(s2) + '</span></div></div>';
   }
@@ -201,7 +202,7 @@
   }
   function machine(u, a) {
     var L = view() === 'L', s = u.open ? u.svc.find(function (x) { return x.id === u.open; }) : null, first = L || s ? T('Servis ini', 'This service') : T('Kunci servis', 'Key the service');
-    var h = head(u.reg, kd(u) + ' · ' + u.est + (u.drv ? ' · ' + u.drv : '') + ' · ' + typeName(typeNow(u), true)) + (form.rev ? '' : seg('sv-sub', [first, T('Jadual & sejarah', 'Schedule & history')], sub, 'data-sub'));
+    var h = head(u.reg, kd(u) + ' · ' + nm(u.est) + (u.drv ? ' · ' + u.drv : '') + ' · ' + typeName(typeNow(u), true)) + (form.rev ? '' : seg('sv-sub', [first, T('Jadual & sejarah', 'Schedule & history')], sub, 'data-sub'));
     if (sub === 1) return h + jadual(u, a);
     if (s) return h + svcView(u, s, L);
     if (!L && canKey(ctx.user)) return h + keyIn(u, a);
@@ -218,7 +219,7 @@
     var keyed = units.filter(function (u) { return !fromChit(u) && !u.bad; });
     var B = { Servis: L ? units.filter(function (u) { return u.stage === 'wait'; }).length : units.filter(late).length, Meter: keyed.filter(function (u) { return !u.week; }).length, Status: units.filter(function (u) { return stOf(u) === 'B'; }).length };
     var tb = seg('sv-tabs', TABS.map(function (x) { return x + bdg(B[x]); }), tab, 'data-t'), name = TABS[tab], h = whoSeg() + tb + toastHtml();
-    if (!units.length) return wrap(whoSeg() + '<p class="hint">' + T('Tiada kenderaan dalam senarai servis untuk estet ini. Pejabat muatkan senarai sekali.', 'No vehicle on the service list for this estate. The office loads the list once.') + '</p>', T('Servis kenderaan', 'Vehicle service'), ctx.estate);
+    if (!units.length) return wrap(whoSeg() + '<p class="hint">' + T('Tiada kenderaan dalam senarai servis untuk estet ini. Pejabat muatkan senarai sekali.', 'No vehicle on the service list for this estate. The office loads the list once.') + '</p>', T('Servis kenderaan', 'Vehicle service'), nm(ctx.estate));
     if (name === 'Meter') {
       var mine = units.filter(fromChit);
       h += '<p>' + T('Satu nombor bagi setiap kenderaan, seminggu sekali.', 'One number per vehicle, once a week.') + '<small class="sv-mut">' + T('Langkau yang tidak bergerak.', 'Skip one that did not move.') + '</small></p>' +
@@ -227,34 +228,37 @@
             (fromChit(u) ? '<span class="sv-p gy">' + T('dari Kerja · tidak perlu kunci', 'from Kerja · nothing to key') + '</span>' : u.bad ? '<span class="sv-p bad">' + T('Meter rosak', 'Meter broken') + '</span>' :
               '<input class="sv-num" data-mt="' + esc(u.reg) + '" inputmode="numeric" aria-label="Meter ' + esc(u.reg) + '" placeholder="' + num(u.cur) + '" value="' + esc(mt[u.reg] || '') + '"><small class="sv-dif" data-md="' + esc(u.reg) + '"></small>') + '</div>';
         }).join('') + (mine.length === units.length ? '' : '<div class="sv-sticky"><p id="sv-err" class="sv-err" role="alert"></p><button type="button" class="btn btn-main" data-msave="1">SAVE THE READINGS<small>SIMPAN BACAAN</small></button></div>');
-      return wrap(h, T('Bacaan meter mingguan', 'Weekly meter reading'), ctx.estate);
+      return wrap(h, T('Bacaan meter mingguan', 'Weekly meter reading'), nm(ctx.estate));
     }
     if (name === 'Status') {
       h += '<div class="sv-sum">' + [['W', T('Kerja', 'Working'), 'sv-okt'], ['SN', T('Sedia / tiada pemandu', 'Standby / no driver'), ''], ['B', T('Rosak', 'Breakdown'), 'sv-red']].map(function (x) { return '<div><b class="' + x[2] + '">' + units.filter(function (u) { return x[0].indexOf(stOf(u)) >= 0; }).length + '</b>' + x[1] + '</div>'; }).join('') + '</div>' +
         (L ? '' : '<p>' + T('Tekan hanya bila status berubah.', 'Tap only when the status changes.') + '<small class="sv-mut">' + T('Ia kekal sehingga anda tukar.', 'It stays until you change it.') + '</small></p>') +
         units.slice().sort(function (x, z) { return (stOf(z) === 'B') - (stOf(x) === 'B'); }).map(function (u) {
           var can = !L && !fromChit(u) && canKey(ctx.user), s = stOf(u), t = can ? 'button type="button" data-p="' + esc(u.est + '|' + u.reg) + '"' : 'div';
-          return '<' + t + ' class="sv-row">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(kd(u)) + ' · ' + (L ? esc(u.est) + ' · ' : '') + (u.st.since ? T('sejak ', 'since ') + dmy(u.st.since) + ' · ' + u.st.days + T(' hari', ' days') : T('belum dikunci', 'not keyed yet')) + (s === 'B' && u.st.why ? ' · ' + esc(u.st.why) : '') + (fromChit(u) ? T(' · dari chit pagi', ' · from the morning chit') : '') + '</small></span><span class="sv-p ' + ST[s][2] + '">' + T(ST[s][0], ST[s][1]) + '</span></' + (can ? 'button' : 'div') + '>';
+          return '<' + t + ' class="sv-row">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(kd(u)) + ' · ' + (L ? esc(nm(u.est)) + ' · ' : '') + (u.st.since ? T('sejak ', 'since ') + dmy(u.st.since) + ' · ' + u.st.days + T(' hari', ' days') : T('belum dikunci', 'not keyed yet')) + (s === 'B' && u.st.why ? ' · ' + esc(u.st.why) : '') + (fromChit(u) ? T(' · dari chit pagi', ' · from the morning chit') : '') + '</small></span><span class="sv-p ' + ST[s][2] + '">' + T(ST[s][0], ST[s][1]) + '</span></' + (can ? 'button' : 'div') + '>';
         }).join('');
-      return wrap(h, L ? T('Status kenderaan · semua estet', 'Vehicle status · all estates') : T('Status kenderaan', 'Vehicle status'), L ? T('Semua estet', 'All estates') : ctx.estate);
+      return wrap(h, L ? T('Status kenderaan · semua estet', 'Vehicle status · all estates') : T('Status kenderaan', 'Vehicle status'), L ? units.length + T(' jentera', ' machines') : nm(ctx.estate));
     }
     var due = units.filter(function (u) { return u.stage !== 'wait'; }).sort(function (x, z) { return (late(z) * 2 + (z.stage === 'soon')) - (late(x) * 2 + (x.stage === 'soon')); }), wait = units.filter(function (u) { return u.stage === 'wait'; }), w = waiting();
     if (L) {
       var dn = units.filter(function (u) { return stOf(u) === 'B'; });
-      h += (dn.length ? '<h2 class="sv-h sv-red">' + T('Rosak sekarang', 'Down now') + '<small>' + T('Sampai kepada Liew sebaik dikunci', 'Reaches Liew the moment it is keyed') + '</small></h2>' + dn.map(function (u) { return '<div class="sv-row red">' + ico(u) + '<span><b>' + esc(u.reg) + ' · ' + esc(u.st.why || T('rosak', 'breakdown')) + '</b><small>' + esc(kd(u)) + ' · ' + esc(u.est) + T(' · sejak ', ' · since ') + dmy(u.st.since) + ' · ' + u.st.days + T(' hari', ' days') + '</small></span><span class="sv-p bad">' + T('Rosak', 'Breakdown') + '</span></div>'; }).join('') : '') +
+      h += (dn.length ? '<h2 class="sv-h sv-red">' + T('Rosak sekarang', 'Down now') + '<small>' + T('Sampai kepada Liew sebaik dikunci', 'Reaches Liew the moment it is keyed') + '</small></h2>' + dn.map(function (u) { return '<div class="sv-row red">' + ico(u) + '<span><b>' + esc(u.reg) + ' · ' + esc(u.st.why || T('rosak', 'breakdown')) + '</b><small>' + esc(kd(u)) + ' · ' + esc(nm(u.est)) + T(' · sejak ', ' · since ') + dmy(u.st.since) + ' · ' + u.st.days + T(' hari', ' days') + '</small></span><span class="sv-p bad">' + T('Rosak', 'Breakdown') + '</span></div>'; }).join('') : '') +
         '<h2 class="sv-h">' + T('Menunggu disahkan', 'Waiting to be confirmed') + '</h2>' + (wait.map(function (u) { return row(u, true); }).join('') || '<p class="hint">' + T('Tiada.', 'None.') + '</p>') +
         '<h2 class="sv-h">' + T('Belum dibuat', 'Not done yet') + '<small>' + T('Jam atau bulan, mana dahulu', 'Hours or months, whichever comes first') + '</small></h2>' + due.map(function (u) { return row(u, true); }).join('');
-      return wrap(h, T('Servis · semua estet', 'Service · all estates'), T('Semua estet', 'All estates'));
+      return wrap(h, T('Servis · semua estet', 'Service · all estates'), units.length + T(' jentera', ' machines'));
     }
+    // 1.145: To do holds only what needs the keeper now (due, nearly due, sent back); the rest sit under their own heading.
+    var need = function (u) { return late(u) || u.stage === 'soon' || (u.back && !u.open); }, todo = due.filter(need), rest = due.filter(function (u) { return !need(u); });
     h += '<div class="sv-sum"><div><b class="sv-red">' + due.filter(late).length + '</b>' + T('Sampai masa', 'Due') + '</div><div><b class="sv-amb">' + due.filter(function (u) { return u.stage === 'soon'; }).length + '</b>' + T('Hampir', 'Nearly due') + '</div><div><b class="sv-okt">' + wait.length + '</b>' + T('Tunggu Liew', 'With Liew') + '</div></div>' +
-      '<div class="sv-box"><b>' + T('Hari ini · untuk anda', 'Today · for you') + '</b><span>' + B.Servis + T(' servis sampai masa · ', ' services due · ') + due.filter(function (u) { return u.stage === 'soon'; }).length + T(' hampir · ', ' nearly due · ') + B.Status + T(' rosak', ' down') + (keyed.length ? T(' · meter minggu ini ', ' · meter this week ') + (keyed.length - B.Meter) + ' / ' + keyed.length : '') + '</span>' +
+      '<div class="sv-box"><b>' + T('Hari ini · untuk anda', 'Today · for you') + '</b><span>' + B.Servis + T(' servis sampai masa · ', B.Servis === 1 ? ' service due · ' : ' services due · ') + due.filter(function (u) { return u.stage === 'soon'; }).length + T(' hampir · ', ' nearly due · ') + B.Status + T(' rosak', ' down') + (keyed.length ? T(' · meter minggu ini ', ' · meter this week ') + (keyed.length - B.Meter) + ' / ' + keyed.length : '') + '</span>' +
       '<small class="' + (w ? 'sv-amb' : '') + '" id="sv-wait">' + (w ? w + T(' rekod menunggu dihantar', ' records waiting to be sent') : T('Semua sudah dihantar', 'Everything is sent')) + '</small></div>' +
-      '<h2 class="sv-h">' + T('Perlu dibuat', 'To do') + '<small>' + T('Jam atau bulan, mana dahulu', 'Hours or months, whichever comes first') + '</small></h2>' + (due.map(function (u) { return row(u); }).join('') || '<p class="hint">' + T('Semua sudah.', 'All done.') + '</p>') +
+      '<h2 class="sv-h">' + T('Perlu dibuat', 'To do') + '<small>' + T('Jam atau bulan, mana dahulu', 'Hours or months, whichever comes first') + '</small></h2>' + (todo.map(function (u) { return row(u); }).join('') || '<p class="hint">' + T('Semua sudah.', 'All done.') + '</p>') +
+      (rest.length ? '<h2 class="sv-h">' + T('Belum sampai masa', 'Not due yet') + '</h2>' + rest.map(function (u) { return row(u); }).join('') : '') +
       (wait.length ? '<h2 class="sv-h">' + T('Tunggu Liew', 'Waiting for Liew') + '</h2>' + wait.map(function (u) { return row(u); }).join('') : '');
-    return wrap(h, T('Servis kenderaan', 'Vehicle service'), ctx.estate);
+    return wrap(h, T('Servis kenderaan', 'Vehicle service'), nm(ctx.estate));
   }
   function statusPick(u) {
-    var s = stOf(u), h = head(u.reg, kd(u) + ' · ' + u.est + T(' · status sekarang: ', ' · status now: ') + T(ST[s][0], ST[s][1]));
+    var s = stOf(u), h = head(u.reg, kd(u) + ' · ' + nm(u.est) + T(' · status sekarang: ', ' · status now: ') + T(ST[s][0], ST[s][1]));
     if (s === 'B' && form.ns === undefined) return h + '<p><b class="sv-red">' + T('Rosak sejak ', 'Down since ') + dmy(u.st.since) + ' · ' + u.st.days + T(' hari', ' days') + '</b><small class="sv-mut">' + esc(u.st.why || '') + '</small></p><button type="button" class="btn btn-main" data-fix="1">REPAIRED<small>SUDAH BAIK · ' + T('kerja semula hari ini', 'back to work today') + '</small></button><button type="button" class="btn btn-ghost" data-ns="X">ANOTHER STATUS<small>Tukar status lain</small></button>';
     return h + '<h2 class="sv-h">' + T('Status baharu', 'New status') + '<small>' + T('Mulai hari ini', 'From today') + '</small></h2><div class="sv-two">' + ['W', 'S', 'B', 'N'].map(function (k) { return '<button type="button" class="sv-foto' + (form.ns === k ? ' on' : '') + '" data-ns="' + k + '"><b>' + T(ST[k][0], ST[k][1]) + '</b></button>'; }).join('') + '</div>' +
       (form.ns === 'B' ? '<h2 class="sv-h">' + T('Apa yang rosak?', 'What is wrong?') + '</h2><div class="sv-chips">' + WHY.map(function (w) { return '<button type="button" data-why="' + w[0] + '" aria-pressed="' + (form.why === w[0]) + '">' + T(w[0], w[1]) + '</button>'; }).join('') + '</div>' + foto(1, 'Ambil gambar', 'Take a photo', 'Satu gambar kerosakan', 'One photo of the fault') : '') +
@@ -262,7 +266,7 @@
   }
   function html() {
     var a = data(), k = key(ctx.estate, view() === 'L');
-    if (!a) return head(T('Servis kenderaan', 'Vehicle service'), ctx.estate) + whoSeg() + '<p class="hint" id="sv-wait0">' + (bad[k] === 'old' ? T('Pejabat belum ada servis kenderaan. Pemilik perlu kemas kini skrip pejabat.', 'The office has no vehicle service yet. The Owner must update the office script.') :
+    if (!a) return head(T('Servis kenderaan', 'Vehicle service'), nm(ctx.estate)) + whoSeg() + '<p class="hint" id="sv-wait0">' + (bad[k] === 'old' ? T('Pejabat belum ada servis kenderaan. Pemilik perlu kemas kini skrip pejabat.', 'The office has no vehicle service yet. The Owner must update the office script.') :
       bad[k] ? T('Tiada jawapan pejabat. Cuba bila ada isyarat.', 'No answer from the office. Try when there is signal.') : T('Sedang tanya pejabat…', 'Asking the office…')) + '</p>';
     if (pick) { var pu = find(a, pick); if (pu) return statusPick(pu); pick = ''; }
     if (open) { var u = find(a, open); if (u) return machine(u, a); open = ''; }
@@ -315,7 +319,8 @@
       if (open || pick) { open = ''; pick = ''; form = {}; sub = 0; cm = 0; draw(); return; }
       location.hash = '';
     };
-    el.oninput = function (e) { var t = e.target; if (t.id === 'sv-m') dif(); if (t.dataset && t.dataset.mt) { mt[t.dataset.mt] = t.value; dif(); } };
+    el.oninput = function (e) { var t = e.target, er = el.querySelector('#sv-err'); if (er) er.textContent = '';   // 1.145: the red line goes once he types again
+      if (t.id === 'sv-m') dif(); if (t.dataset && t.dataset.mt) { mt[t.dataset.mt] = t.value; dif(); } };
     el.onchange = function (e) {
       var t = e.target; if (!t.dataset) return;
       if (t.dataset.i) { keep(); draw(); }

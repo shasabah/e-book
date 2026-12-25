@@ -254,12 +254,28 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await go(p);
   t = await txt(p);
   check('Latihan: the Owner switches between Penjaga and Liew, on made-up machines', await p.locator('#sv-who button').count() === 2 && /TR8010/.test(t) && /Sampai masa/.test(t), t.slice(0, 300));
+  // 1.145: five small fixes from the Owner's first try
+  const relang = async l => { await p.evaluate(x => { EA.setLang(x); location.hash = ''; }, l); await p.waitForTimeout(100); await p.reload(); await p.evaluate(() => { window.EA_TEST_BARU_servis = 1; }); await p.waitForSelector('#home:not([hidden])'); await p.clock.runFor(1500); await p.waitForTimeout(400); await go(p); };
+  check('1.145: the estate shows by its name, not its code', /Kawananan/.test(await p.innerText('#room .room-top')) && !/KWNN/.test(await p.innerText('#room .room-top')), await txt(p, '#room .room-top'));
+  check('1.145: To do holds only what needs the keeper; the rest sit under "Belum sampai masa"', /Perlu dibuat[\s\S]*TR8008[\s\S]*Belum sampai masa[\s\S]*EX8040/.test(await p.innerText('#room')) && !/Perlu dibuat[\s\S]*EX8040[\s\S]*Belum sampai masa/.test(await p.innerText('#room')), t.slice(0, 400));
+  await p.locator('#sv-tabs button').nth(1).click(); await p.waitForTimeout(100); await p.fill('[data-mt="TR8008"]', '1'); await p.click('[data-msave]'); await p.waitForTimeout(100);
+  const e145 = await p.innerText('#sv-err'); await p.locator('[data-mt="TR8008"]').pressSequentially('2'); await p.waitForTimeout(80);
+  check('1.145: the red line under the meter goes once he types again', e145.length > 0 && (await p.innerText('#sv-err')) === '', e145);
+  const c145 = sv('clk', 'KWNN', LAT).units.find(x => x.reg === 'TR8008');
+  await p.fill('[data-mt="TR8008"]', String(c145.cur + c145.left)); await p.click('[data-msave]'); await settle(p); await p.evaluate(() => EA.send && EA.send()); await settle(p);
+  await relang('en');
+  check('1.145: English says "1 service due", never "1 services"', /1 service due/.test(await txt(p)) && !/1 services/.test(await txt(p)), (await txt(p)).slice(0, 300));
+  await relang('bm');
   await p.click('[data-o="KWNN|EX8040"]'); await p.waitForTimeout(100); await p.fill('#sv-m', '3300'); await p.click('[data-all]'); await shot(p, '[data-f="1"]'); await shot(p, '[data-f="2"]'); await p.click('[data-save]'); await p.waitForTimeout(100);
   check('Latihan: a service before it is due is allowed, with a note', /Servis awal/.test(await txt(p)));
   await p.click('[data-send]'); await settle(p); await p.evaluate(() => EA.send && EA.send()); await settle(p);
   await p.click('#sv-who [data-w="1"]'); await settle(p);
   check('Latihan: as Liew he sees it waiting, and the made-up machines stand at this estate only', /Menunggu disahkan/.test(await txt(p)) && await p.locator('[data-o="KWNN|EX8040"]').count() === 1 && await p.locator('[data-o]').count() === 6, (await txt(p)).slice(0, 300));
   await p.click('[data-o="KWNN|EX8040"]'); await p.waitForTimeout(100); await p.click('[data-c]'); await settle(p); await p.evaluate(() => EA.send && EA.send()); await settle(p);
+  await p.click('#sv-who [data-w="1"]'); await settle(p);
+  check('1.145: Liew\'s title is not repeated under itself; the cards name the estate', !/semua estet\s+Semua estet/i.test(await p.innerText('#room .room-top')) && /6 jentera/.test(await p.innerText('#room .room-top')) && /Kawananan/.test(await p.innerText('[data-o="KWNN|TR8008"]')), await txt(p, '#room .room-top'));
+  await p.click('#sv-who [data-w="0"]'); await settle(p);
+  check('1.145: a confirmed machine is under "Belum sampai masa", not under "Perlu dibuat"', /Belum sampai masa[\s\S]*EX8040/.test(await p.innerText('#room')) && !/Perlu dibuat[\s\S]*EX8040[\s\S]*Belum sampai masa/.test(await p.innerText('#room')));
   check('Latihan: confirmed in the practice book; the real book has nothing new', sv('clk', 'KWNN', LAT).units.find(x => x.reg === 'EX8040').svc[0].chk.r === 'ok' && rowsOf('FL_SVCCHK') === liveChk + 1);
   await p.context().close();
 

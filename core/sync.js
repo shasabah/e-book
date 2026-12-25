@@ -172,7 +172,11 @@ window.EA = window.EA || {};
     // 1.144 (Brief_Servis_Kenderaan v1.0, signed by YC Lee 25 Dec 2026 11:27 am): vehicle service and status, Part A
     { key: 'servis', bm: 'Servis kenderaan', en: 'Vehicle service',
     nbm: 'Jubin Kenderaan & Jentera di Hari ini. Penjaga kenderaan kunci servis (tarikh, meter, bahan, gambar), meter seminggu sekali dan status bila berubah. Liew sahkan atau pulangkan. Sampai masa ikut jam atau bulan, mana dahulu. Namakan Penjaga dan Pengesah di Pengguna & PIN.',
-    nen: 'The Fleet tile on Hari ini. The vehicle keeper keys a service (date, meter, materials, photos), the meter once a week and the status when it changes. Liew confirms or sends back. Due by hours or months, whichever comes first. Name the keeper and the confirmer in Users & PIN.' }];
+    nen: 'The Fleet tile on Hari ini. The vehicle keeper keys a service (date, meter, materials, photos), the meter once a week and the status when it changes. Liew confirms or sends back. Due by hours or months, whichever comes first. Name the keeper and the confirmer in Users & PIN.' },
+    // Kad skor (Brief_Semakan_Harian_Mingguan_Bulanan v1.0, line M4; sample agreed by YC Lee 25 Dec 2026 7:25 am)
+    { key: 'skor', bm: 'Kad skor · Prestasi saya', en: 'Scorecard',
+    nbm: 'Di Hari ini: peratus ikut masa bulan ini, minggu lepas dan minggu ini, apa yang perlu dibaiki dahulu. Tekan untuk butiran. Pengurus, Ibu Pejabat dan Pemilik nampak pasukan. Staf tidak nampak markah orang lain. Mula dikira 4 Jan 2027. Tiada isian baru.',
+    nen: 'On Today: percent on time this month, last week against this week, and what to fix first. Tap for the details. The Manager, HQ and the Owner see the team. Staff never see each other\'s score. Counting starts 4 Jan 2027. Nothing new to key.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

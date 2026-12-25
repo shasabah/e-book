@@ -931,6 +931,7 @@
     if (EA.askLateAuto) EA.askLateAuto(u, estate);                                        // v1.57: the app asks first, once a day
     if (EA.renderLate) { EA.renderLate($('late'), u); EA.latePeek(u); }                   // v1.56: Susulan harian (HQ and the Owner)
     if (EA.renderToday) EA.renderToday($('today'), u, estate);                            // v1.61: Hari ini, the day's steps (staff in charge)
+    if (EA.skor) { EA.skor.render($('skor'), u); EA.skor.peek(u); }                       // Kad skor (Ciri baru): Prestasi saya, Prestasi pasukan
     renderPanes(u, estate);                                                                // v1.61: the four tabs
     renderRupa();                                                                          // v1.92: Rupa Baru door
     // v1.16: fetch the trial switches from the office now and then (a phone may stay logged in for weeks).

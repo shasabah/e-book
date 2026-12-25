@@ -791,6 +791,7 @@
           recTile('prog', 'Program', 'Plan vs actual', 'Rancangan vs sebenar, ikut blok dan petak', 'Plan against actual, by block and lot') +
           recTile('org', 'Orang', 'People', 'Kehadiran bulan ini, ikut orang', 'This month\'s attendance, by person') +
           (EA.baru && EA.baru('hujan', estate) ? recTile('hujan', 'Hujan', 'Rain', 'Bacaan tolok bulan ini, ikut hari', 'This month\'s gauge readings, by day') : '') +
+          (EA.baru && EA.baru('borang', estate) ? recTile('borang', 'Borang', 'Forms', 'Borang penyelenggaraan, sama susunan dengan kertas', 'Maintenance forms, laid out as on paper') : '') +
           (dur ? '<button class="tile live" type="button" data-room="durian"><span class="mark" aria-hidden="true">DR</span><span class="name"><span class="bm">Durian</span><span class="en">Durian farm</span></span><span class="when"><span class="bm">Buka DMS</span><span class="en">Opens the DMS</span></span></button>' : '') + '</div>' :
           '<p class="hint">' + EA.t('Tiada rekod untuk ' + esc(estate) + ' lagi.', 'No records for ' + esc(estate) + ' yet.') + '</p>');
       $('pane-rekod').querySelectorAll('[data-rec]').forEach(function (b) {
@@ -999,6 +1000,9 @@
     need_why: ['Rosak: pilih apa yang rosak dan ambil satu gambar.', 'Breakdown: pick what is wrong and take one photo.'],
     bad_state: ['Status tidak dikenali.', 'Unknown status.'],
     bad_svc: ['Rekod servis ini tidak boleh disimpan. Muat semula dan cuba lagi.', 'This service record cannot be saved. Reload and try again.'],
+    // 1.145 Borang penyelenggaraan
+    bad_form_order: ['Borang belum disemak oleh kerani. Pengurus lulus selepas itu.', 'The clerk has not checked the form yet. The manager approves after that.'],
+    bad_form_same: ['Orang yang semak tidak boleh lulus borang yang sama.', 'The person who checked a form may not approve it too.'],
     // 1.130 Pekerja estet lain
     on_chit: ['Pekerja ini sudah dalam chit estet lain hari itu. Seorang, satu chit sehari: minta estet itu keluarkan dia dulu.', 'This worker is already on another estate\'s chit that day. One man, one chit a day: ask that estate to take him off first.']
   };

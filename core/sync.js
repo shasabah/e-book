@@ -172,7 +172,11 @@ window.EA = window.EA || {};
     // 1.144 (Brief_Servis_Kenderaan v1.0, signed by YC Lee 25 Dec 2026 11:27 am): vehicle service and status, Part A
     { key: 'servis', bm: 'Servis kenderaan', en: 'Vehicle service',
     nbm: 'Jubin Kenderaan & Jentera di Hari ini. Penjaga kenderaan kunci servis (tarikh, meter, bahan, gambar), meter seminggu sekali dan status bila berubah. Liew sahkan atau pulangkan. Sampai masa ikut jam atau bulan, mana dahulu. Namakan Penjaga dan Pengesah di Pengguna & PIN.',
-    nen: 'The Fleet tile on Hari ini. The vehicle keeper keys a service (date, meter, materials, photos), the meter once a week and the status when it changes. Liew confirms or sends back. Due by hours or months, whichever comes first. Name the keeper and the confirmer in Users & PIN.' }];
+    nen: 'The Fleet tile on Hari ini. The vehicle keeper keys a service (date, meter, materials, photos), the meter once a week and the status when it changes. Liew confirms or sends back. Due by hours or months, whichever comes first. Name the keeper and the confirmer in Users & PIN.' },
+    // 1.145 (Brief_Borang_Penyelenggaraan v1.0, signed by YC Lee 25 Dec 2026): the group's paper forms, filled from Kerja
+    { key: 'borang', bm: 'Borang penyelenggaraan', en: 'Maintenance forms',
+    nbm: 'Rekod › Borang: baja, racun, tebas, buah gugur dan kerja lain dalam susunan borang kertas, diisi dari Kerja. Kerani tanda setiap hari sama atau beza dengan kertas, kemudian DISEMAK; Pengurus lulus bulan itu. Kerja dan gaji tidak berubah.',
+    nen: 'Records › Forms: manuring, spraying, slashing, loose fruit and other work laid out as the paper forms, filled from Kerja. The clerk ticks each day same as paper or different, then CHECKED; the manager approves the month. Kerja and pay do not change.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

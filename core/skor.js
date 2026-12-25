@@ -21,8 +21,10 @@ window.EA = window.EA || {};
   var LINE = { CH: ['chit', 'chit'], TH: ['tutup hari', 'day close'], FO: ['buah di ladang', 'fruit in the field'], DN: ['tiket', 'ticket'], FA: ['betulkan chit', 'chit fix'] };
   function L(p) { return p ? t(p[0], p[1]) : ''; }
   function dt(d) { return new Date(d + 'T00:00:00'); }
-  function mon(m) { return t(EA.ui.monBm, EA.ui.monEn)[Number(String(m).slice(5, 7)) - 1]; }
-  function dm(d) { return Number(d.slice(8, 10)) + ' ' + mon(d).slice(0, 3); }
+  var MBM = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'], MEN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function mi(m) { return Number(String(m).slice(5, 7)) - 1; }
+  function mon(m) { return t(MBM, MEN)[mi(m)]; }
+  function dm(d) { return Number(d.slice(8, 10)) + ' ' + t(EA.ui.monBm, EA.ui.monEn)[mi(d)]; }
   function day(d) { return t(EA.ui.dayBm, EA.ui.dayEn)[dt(d).getDay()].slice(0, 3) + ' ' + dm(d); }
   function clock(hm) { var h = Number(hm.slice(0, 2)), m = hm.slice(3, 5); return (h % 12 || 12) + ':' + m + ' ' + (h < 12 ? t('pagi', 'am') : h < 14 ? t('tgh hari', 'pm') : h < 19 ? t('ptg', 'pm') : t('mlm', 'pm')); }
   function col(p) { return p === 100 ? 'ok' : p >= 90 ? 'wt' : 'bd'; }
@@ -71,7 +73,7 @@ window.EA = window.EA || {};
   function team(d, u) {
     var a = d.team || [];
     if (!a.length) return '';
-    return '<section class="card sk-team" aria-labelledby="sk-th"><h2 id="sk-th"><span class="bm">Prestasi pasukan · ' + esc(EA.ui.monBm[Number(d.month.slice(5, 7)) - 1]) + '</span><span class="en">Team scorecard · ' + esc(EA.ui.monEn[Number(d.month.slice(5, 7)) - 1]) + '</span></h2>' +
+    return '<section class="card sk-team" aria-labelledby="sk-th"><h2 id="sk-th"><span class="bm">Prestasi pasukan · ' + esc(MBM[mi(d.month)]) + '</span><span class="en">Team scorecard · ' + esc(MEN[mi(d.month)]) + '</span></h2>' +
       '<p class="hint">' + (d.avg == null ? t('Belum ada yang dikira bulan ini.', 'Nothing counted yet this month.') : t('Purata pasukan ', 'Team average ') + d.avg + '% · ' + t('paling rendah di atas', 'lowest first')) + '</p>' +
       a.map(function (o, i) {
         var r = EA.roleNames[o.role] || { bm: o.role, en: o.role }, tr = o.last != null && o.now != null ? ' · ' + o.last + '% → ' + o.now + '%' + arrow(o) : '';
@@ -124,11 +126,13 @@ window.EA = window.EA || {};
   };
   function acts(d) {
     var pm = firstOf(d.today.slice(0, 7), -1), has = d.month === d.today.slice(0, 7) && pm >= d.from.slice(0, 7);
-    return '<div class="actions">' + (has ? '<button class="btn btn-ghost" type="button" id="sk-prev" data-m="' + pm + '">' + esc(EA.ui.monEn[Number(pm.slice(5)) - 1].toUpperCase()) + '<small>Bulan lepas · ' + esc(EA.ui.monBm[Number(pm.slice(5)) - 1]) + '</small></button>' : '') + '<button class="btn btn-main" type="button" id="sk-x">CLOSE<small>TUTUP</small></button></div>';
+    return '<div class="actions">' + (has ? '<button class="btn btn-ghost" type="button" id="sk-prev" data-m="' + pm + '">' + esc(MEN[mi(pm)].toUpperCase()) + '<small>Bulan lepas · ' + esc(MBM[mi(pm)]) + '</small></button>' : '') + '<button class="btn btn-main" type="button" id="sk-x">CLOSE<small>TUTUP</small></button></div>';
   }
   K.sheet = function (o, d, u, own) {
     EA.ui.openSheet('<div class="sk-sheet">' + K.html(o, d, own) + acts(d) + '</div>', function (s) {
       s.querySelector('#sk-x').onclick = EA.ui.closeSheet;
+      var h = s.querySelector('#sheet-title'); h.tabIndex = -1; h.focus();        // openSheet goes to the first button, which is at the bottom here: open at the top
+      for (var q = h; q; q = q.parentElement) if (q.id === 'sheet' || q.id === 'sheet-back') q.scrollTop = 0;
       var p = s.querySelector('#sk-prev');
       if (p) p.onclick = async function () {
         p.disabled = true;

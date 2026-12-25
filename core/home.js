@@ -341,6 +341,7 @@
   // A room can be entered when it has a screen and is live; on the test copy
   // a room still being built can be tried too.
   function enterable(r, estate) {
+    if (r.id === 'fleet') return !!(EA.roomViews && EA.roomViews.fleet && EA.svcSees && EA.svcSees(EA.currentUser(), estate));   // 1.144: behind Ciri baru "Servis kenderaan"
     return !!(EA.roomViews && EA.roomViews[r.id]) && (EA.roomLive(r, estate) || EA.testMode() || !!(EA.practice && EA.practice()));
   }
 
@@ -986,6 +987,18 @@
     day_closed: ['Hari itu sudah ditutup (TUTUP HARI). Pembetulan hanya melalui MINTA BETULKAN CHIT (kerani), dalam ' + (EA.fh && EA.fh.FIX_DAYS || 5) + ' hari.', 'That day is already closed (TUTUP HARI). Changes only through MINTA BETULKAN CHIT (the clerk), within ' + (EA.fh && EA.fh.FIX_DAYS || 5) + ' days.'],
     already_closed: ['Hari itu sudah ditutup sebelum ini.', 'That day was already closed.'],
     no_chit: ['Tiada chit pagi untuk hari itu; hari tidak boleh ditutup.', 'No morning chit for that day; it cannot be closed.'],
+    // 1.144 Servis kenderaan
+    bad_machine: ['Kenderaan ini tiada dalam senarai servis estet.', 'This vehicle is not on the estate\'s service list.'],
+    svc_waiting: ['Servis kenderaan ini sudah dikunci dan menunggu Liew.', 'This vehicle\'s service is already keyed and waits for Liew.'],
+    bad_meter: ['Bacaan meter tidak boleh lebih rendah daripada bacaan lepas.', 'The meter reading cannot be lower than the last one.'],
+    bad_items: ['Tanda sekurang-kurangnya satu bahan yang ditukar.', 'Tick at least one material that was changed.'],
+    bad_photos: ['Gambar tidak cukup: meter dan penapis lama, dan bil jika bengkel luar.', 'Not enough photos: the meter and the old filters, and the bill for an outside workshop.'],
+    need_note: ['Tulis sebab servis dipulangkan.', 'Write why the service is sent back.'],
+    svc_same: ['Orang yang kunci tidak boleh sahkan servis yang sama.', 'The person who keyed a service may not confirm it too.'],
+    from_kerja: ['Estet ini kunci meter dan status dalam chit dan Kerja. Tidak perlu kunci di sini.', 'This estate keys the meter and status in the chit and Kerja. Nothing to key here.'],
+    need_why: ['Rosak: pilih apa yang rosak dan ambil satu gambar.', 'Breakdown: pick what is wrong and take one photo.'],
+    bad_state: ['Status tidak dikenali.', 'Unknown status.'],
+    bad_svc: ['Rekod servis ini tidak boleh disimpan. Muat semula dan cuba lagi.', 'This service record cannot be saved. Reload and try again.'],
     // 1.130 Pekerja estet lain
     on_chit: ['Pekerja ini sudah dalam chit estet lain hari itu. Seorang, satu chit sehari: minta estet itu keluarkan dia dulu.', 'This worker is already on another estate\'s chit that day. One man, one chit a day: ask that estate to take him off first.']
   };

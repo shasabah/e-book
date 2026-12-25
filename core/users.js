@@ -321,6 +321,11 @@ EA.roomViews = EA.roomViews || {};
           '<p class="hint">' + EA.t('Telefon hilang: buang kod itu sahaja. Peranti lain terus berfungsi.', 'Lost phone: remove that code only. The other devices keep working.') + '</p>' : '') +
         (!iAmKeeper() && u.role === 'HQ' && !u.practice ? '<button class="btn ' + (isKeeper(u) ? 'btn-ghost' : 'btn-main') + '" type="button" id="ps-keeper">' + (isKeeper(u) ? 'NOT USER KEEPER<small>Bukan penjaga pengguna lagi</small>' : 'MAKE USER KEEPER<small>Jadikan penjaga pengguna</small>') + '</button>' +
           '<p class="hint">' + EA.t('Penjaga boleh tambah pengguna, PIN baru, peranti, pindah, tutup akses — bukan Pemilik atau HQ, bukan Suis.', 'The keeper may add users, new PINs, devices, transfers, switch off — never Owner or HQ, never Switches.') + '</p>' : '') +
+        // 1.144 Servis kenderaan: the Owner names who keys the vehicles (Penjaga kenderaan) and who confirms a service (Liew)
+        (!iAmKeeper() && !u.practice && !u.test && EA.baru && EA.baru('servis') ? ['svcKeeper', 'svcLiew'].map(function (w) {
+          var on2 = svcOn(w, u), nm = w === 'svcKeeper' ? ['VEHICLE KEEPER', 'Penjaga kenderaan'] : ['SERVICE CONFIRMER', 'Pengesah servis'];
+          return '<button class="btn ' + (on2 ? 'btn-ghost' : 'btn-main') + '" type="button" data-svc="' + w + '">' + (on2 ? 'NOT ' : 'MAKE ') + nm[0] + '<small>' + (on2 ? 'Bukan ' + nm[1].toLowerCase() + ' lagi' : 'Jadikan ' + nm[1].toLowerCase()) + '</small></button>';
+        }).join('') + '<p class="hint">' + EA.t('Penjaga kenderaan kunci servis, meter dan status. Pengesah servis (Liew) sahkan atau pulangkan. Orang yang kunci tidak boleh sahkan.', 'The vehicle keeper keys service, meter and status. The service confirmer (Liew) confirms or sends back. The one who keyed may not confirm.') + '</p>' : '') +
         '<button class="btn btn-ghost" type="button" id="ps-edit">CHANGE ESTATES / POSITION<small>Ubah ladang / jawatan</small></button>' +
         '<p class="hint">' + EA.t('Tambah atau buang ladang, naik pangkat.', 'Add or remove an area, a promotion.') + '</p>' +
         (self ? '' : '<button class="btn btn-main" type="button" id="ps-move">TRANSFER<small>Pindah</small></button>') +
@@ -348,6 +353,13 @@ EA.roomViews = EA.roomViews || {};
       s.querySelectorAll('[data-unl]').forEach(function (b) { b.onclick = function () {
         if (!b.dataset.sure) { b.dataset.sure = '1'; b.innerHTML = EA.t('YA, BUANG ', 'YES, REMOVE ') + esc(b.dataset.unl) + '<small>' + EA.t('Tidak boleh masuk lagi dengan kod ini', 'This code can no longer log in') + '</small>'; return; }
         simple('userUnlink', { code: u.code, device: b.dataset.unl }, EA.t('Peranti dibuang', 'Device removed')); }; });
+      s.querySelectorAll('[data-svc]').forEach(function (sb) { sb.onclick = async function () {
+        sb.disabled = true; var w = sb.dataset.svc;
+        var j = await EA.askFull('adminSwitch', { which: w, code: u.code, on: !svcOn(w, u) });
+        ui().closeSheet();
+        if (!j || !j.ok) { ui().toast(errText((j && j.error) || 'busy'), 'bad'); return; }
+        await EA.ask('switches'); draw(); ui().toast((w === 'svcKeeper' ? EA.t('Penjaga kenderaan', 'Vehicle keeper') : EA.t('Pengesah servis', 'Service confirmer')) + ': ' + u.name + (svcOn(w, u) ? '' : EA.t(' · tidak lagi', ' · no longer')));
+      }; });
       var kp = s.querySelector('#ps-keeper'); if (kp) kp.onclick = async function () {
         kp.disabled = true;
         var j = await EA.askFull('adminSwitch', { which: 'userKeeper', code: u.code, on: !isKeeper(u) });
@@ -375,6 +387,7 @@ EA.roomViews = EA.roomViews || {};
   // 1.128 the User keeper (Penjaga pengguna): one HQ login the Owner names. She looks after Staff, Kerani, Pengurus and
   // workers' logins, never an Owner or HQ login and never her own.
   function isKeeper(u) { return ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; }
+  function svcOn(w, u) { return ((EA.switches()[w]) || []).indexOf(u.code) >= 0; }   // 1.144
   function iAmKeeper() { return ctx && ctx.user.role === 'HQ'; }
   function topRole(r) { return r === 'Owner' || r === 'HQ'; }
   function rupaOn(u) { return !u.test && !u.practice && (u.role === 'Owner' || ((EA.switches().rupaBaru) || []).indexOf(u.code) >= 0); }

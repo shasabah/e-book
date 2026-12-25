@@ -68,7 +68,7 @@ window.EA = window.EA || {};
   EA.switches = function () { return get('ea.switches', { testModeOff: false, live: {} }) || { testModeOff: false, live: {} }; };
   EA.setSwitches = function (sw) {
     if (!sw || typeof sw !== 'object') return;
-    set('ea.switches', { testModeOff: !!sw.testModeOff, live: sw.live || {}, rupaBaru: Array.isArray(sw.rupaBaru) ? sw.rupaBaru : [], rupaEstates: Array.isArray(sw.rupaEstates) ? sw.rupaEstates : [], keraniDn: Array.isArray(sw.keraniDn) ? sw.keraniDn : [], keraniKerja: Array.isArray(sw.keraniKerja) ? sw.keraniKerja : [], jentera: Array.isArray(sw.jentera) ? sw.jentera : [], at: Date.now() , userKeeper: Array.isArray(sw.userKeeper) ? sw.userKeeper : [] });
+    set('ea.switches', { testModeOff: !!sw.testModeOff, live: sw.live || {}, rupaBaru: Array.isArray(sw.rupaBaru) ? sw.rupaBaru : [], rupaEstates: Array.isArray(sw.rupaEstates) ? sw.rupaEstates : [], keraniDn: Array.isArray(sw.keraniDn) ? sw.keraniDn : [], keraniKerja: Array.isArray(sw.keraniKerja) ? sw.keraniKerja : [], jentera: Array.isArray(sw.jentera) ? sw.jentera : [], at: Date.now() , userKeeper: Array.isArray(sw.userKeeper) ? sw.userKeeper : [], svcKeeper: Array.isArray(sw.svcKeeper) ? sw.svcKeeper : [], svcLiew: Array.isArray(sw.svcLiew) ? sw.svcLiew : [] });
     if (sw.cleanFrom && !practiceNow() && get('ea.cleanDone', '') !== sw.cleanFrom) EA.cleanBefore(sw.cleanFrom);
   };
 
@@ -168,7 +168,11 @@ window.EA = window.EA || {};
     // 1.142 (YC Lee 23 Dec 2026, sample "Salinan kertas hujan", "ok build"): see the paper before printing
     { key: 'kertas', bm: 'Salinan kertas sebelum cetak', en: 'Paper copy before printing',
     nbm: 'Butang cetak membuka salinan kertas dahulu (A4 melintang): − / + untuk besar kecil, cubit dua jari, tekan dua kali. CETAK di atas untuk cetak. Hujan: KALENDAR | BORANG.',
-    nen: 'Print buttons open the paper copy first (A4 landscape): − / + to size it, pinch, double tap. CETAK at the top prints. Rain: CALENDAR | FORM.' }];
+    nen: 'Print buttons open the paper copy first (A4 landscape): − / + to size it, pinch, double tap. CETAK at the top prints. Rain: CALENDAR | FORM.' },
+    // 1.144 (Brief_Servis_Kenderaan v1.0, signed by YC Lee 25 Dec 2026 11:27 am): vehicle service and status, Part A
+    { key: 'servis', bm: 'Servis kenderaan', en: 'Vehicle service',
+    nbm: 'Jubin Kenderaan & Jentera di Hari ini. Penjaga kenderaan kunci servis (tarikh, meter, bahan, gambar), meter seminggu sekali dan status bila berubah. Liew sahkan atau pulangkan. Sampai masa ikut jam atau bulan, mana dahulu. Namakan Penjaga dan Pengesah di Pengguna & PIN.',
+    nen: 'The Fleet tile on Hari ini. The vehicle keeper keys a service (date, meter, materials, photos), the meter once a week and the status when it changes. Liew confirms or sends back. Due by hours or months, whichever comes first. Name the keeper and the confirmer in Users & PIN.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

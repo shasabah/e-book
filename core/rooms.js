@@ -19,10 +19,12 @@ EA.rooms = [
             en: 'Request, approve, order, receive into store, issue to a block or machine. Pilot 1 Jun 2027.' },
     roles: ['Owner', 'HQ', 'Clerk', 'Store'] },
   { id: 'fleet', mark: 'FL', bm: 'Kenderaan & Jentera', en: 'Fleet',
-    state: 'later', when: 'Dibuka · Opens Oct 2027',
-    note: { bm: 'Diesel, servis dan kerosakan. FMMS lama terus digunakan sehingga itu. Perintis KWNN 1 Oct 2027.',
-            en: 'Diesel, service and breakdowns. The old FMMS runs until then. KWNN pilot 1 Oct 2027.' },
-    roles: ['Owner', 'HQ', 'Clerk'] },
+    state: 'later', when: 'Servis kenderaan · Vehicle service',
+    note: { bm: 'Servis kenderaan dahulu (Bahagian A). Diesel dan baik pulih menyusul. FMMS lama terus digunakan sehingga itu.',
+            en: 'Vehicle service first (Part A). Diesel and repairs follow. The old FMMS runs until then.' },
+    // 1.144 Servis kenderaan: the tile shows only to the Owner, in Latihan, and to the logins the Owner names Penjaga
+    // kenderaan or Pengesah servis, where Ciri baru "Servis kenderaan" is on (EA.svcSees, rooms/field/servis.js).
+    roles: ['Owner', 'HQ', 'Clerk', 'Staff', 'Manager', 'Mandor', 'Store', 'Worker'] },
   { id: 'hr-payroll', mark: 'HR', bm: 'Sumber Manusia & Gaji', en: 'HR & Payroll',
     state: 'later', when: 'Dibuka · Opens Jan 2028',
     note: { bm: 'Senarai pekerja, muster harian, cuti dan gaji. Data gaji hanya untuk yang perlu tahu (PDPA).',
@@ -89,6 +91,7 @@ EA.roomsFor = function (user, estate) {
   return EA.rooms.filter(function (r) {
     if (r.roles.indexOf(user.role) < 0) return false;
     if (r.id === 'users' && user.role === 'HQ' && !(EA.userKeeper && EA.userKeeper(user))) return false;
+    if (r.id === 'fleet' && !(EA.svcSees && EA.svcSees(user, estate))) return false;   // 1.144
     if (r.estates && user.role !== 'Owner' && user.role !== 'HQ' && r.estates.indexOf(estate) < 0) return false;
     return true;
   });

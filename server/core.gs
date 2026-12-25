@@ -150,6 +150,15 @@ var ROOM_TABS = {
                 'workers', 'present', 'bunches', 'jobs_done', 'jobs_planned', 'lorries', 'note',
                 // v1.61 (Yu Chen, 15 Nov 2026): the day's own rain gauge reading — mm, and the periods it fell in (06-12, 12-18).
                 'rain_mm', 'rain_time'],
+  // 1.144 Servis kenderaan, Part A (Brief_Servis_Kenderaan v1.0, signed by YC Lee 25 Dec 2026 11:27 am). The Fleet room's own
+  // tabs (FL_): the service plan of each machine (LIST_SVC, loaded once by the office), a service done (FL_SVC, code SVC),
+  // Liew's answer to it (FL_SVCCHK: ok / back), the weekly meter (FL_METER) and a change of status (FL_STATUS: W working,
+  // S standby, B breakdown, N no driver). Nothing is deleted: a service sent back is keyed again as a new row.
+  LIST_SVC:  ['reg_no', 'kind', 'model', 'unit', 'iv_meter', 'iv_months', 'major_every', 'since_major', 'last_date', 'last_meter', 'meter_ok', 'items_minor', 'items_major', 'driver'],
+  FL_SVC:    ['reg_no', 'type', 'meter', 'meter_bad', 'items', 'done_by', 'photos', 'note'],
+  FL_SVCCHK: ['svc_id', 'reg_no', 'result', 'note'],
+  FL_METER:  ['reg_no', 'meter'],
+  FL_STATUS: ['reg_no', 'state', 'why', 'photos', 'note'],
   // Errors on phones, so the builder can see what went wrong without asking for screenshots.
   APP_ERROR: ['where', 'message', 'stack', 'version', 'agent'],
   // 1.128 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): what the Owner did with each problem, one line per step,
@@ -316,13 +325,13 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+var READS_ = { servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
 function readCached_(user, req) {
-  var personal = req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
-  var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
+  var personal = req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
+  var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '') + (req.all ? 'A' : '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
   var c = CacheService.getScriptCache(), hit = null;
   try { hit = c.get(key); } catch (e) {}
   if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
@@ -350,6 +359,7 @@ function doRead_(user, req) {
     return chitMen_(String(req.date || ''));
   }
   if (user.estates.indexOf(req.estate) < 0) return { ok: false, error: 'not_your_estate' };
+  if (req.action === 'servis') return servis_(user, req.estate, !!req.all);   // 1.144
   if (req.action === 'rates') return rates_(user, req.estate);
   if (req.action === 'ungraded') return ungraded_(req.estate);
   if (req.action === 'harvest') return openHarvest(req.estate);
@@ -490,6 +500,7 @@ var KERANI_KERJA_LATIHAN = ['MELU'];   // 1.123: Latihan has the clerk's Jadual 
 function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   var r = user.role;
   if (tab === 'APP_ERROR' || tab === 'CHECK') return true;
+  if (/^FL_/.test(tab)) return svcMay_(user, tab);   // 1.144
   if (r === 'Clerk' && KERANI_DN_TABS.indexOf(tab) >= 0 && row && (keraniDn || switches_().keraniDn || []).indexOf(String(row.estate)) >= 0) return true;
   // 1.123: in Latihan (the practice book) at Meliau only, so it can be tried before the switch (YC Lee 9 Dec)
   if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && ((isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
@@ -518,7 +529,7 @@ function saveRow(user, tab, row) {
   if (beforeLive_(user, row, tab)) return { ok: true, skipped: 'before_live' };
   CLOSED_MEMO_ = null;
   if (dayLocked_(user, tab, row)) return { ok: false, error: 'day_closed' };
-  var dc = dayCloseCheck_(user, tab, row); if (dc) return { ok: false, error: dc };
+  var dc = dayCloseCheck_(user, tab, row) || svcErr_(user, tab, row); if (dc) return { ok: false, error: dc };
   if (tab === 'FH_MUSTER') { CLASH_ = null; var cl = chitClash_(row); if (cl) return { ok: false, error: cl }; }   // 1.130
   row.keyed_by = user.user_code;                 // always the person whose key it is
   row.received_at = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
@@ -624,7 +635,7 @@ function saveBatch(user, items) {
       if (beforeLive_(user, row, tab)) { results.push({ id: id, ok: true, skipped: 'before_live' }); return; }
       // v1.43: a closed day takes no new rows (C / C2 corrections excepted); a day close must be for a day with a chit.
       if (dayLocked_(user, tab, row)) return fail('day_closed');
-      var dcErr = dayCloseCheck_(user, tab, row); if (dcErr) return fail(dcErr);
+      var dcErr = dayCloseCheck_(user, tab, row) || svcErr_(user, tab, row, t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; })); if (dcErr) return fail(dcErr);
       if (tab === 'FH_MUSTER') { var clErr = chitClash_(row, t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; })); if (clErr) return fail(clErr); }   // 1.130
       row.keyed_by = user.user_code;
       row.received_at = now;
@@ -1686,7 +1697,7 @@ function phoneNames_(u) { try { var o = JSON.parse(String(u.phone_names || '{}')
 // v1.112 keraniDn (Brief_Kerani_DN_Meliau, signed 28 Nov 2026): estates where the Kerani keys Ramp & lorry and the DN.
 // v1.113 jentera (Handoff_Jentera_Peringkat_1 §1): estates where the Jentera lines are live on the chit and in Kerja (new look
 // only). Off: only the Owner sees them, on his own login and in Latihan.
-function switches_() { var w = getJson_('SWITCHES', {}); return { testModeOff: !!w.testModeOff, live: w.live || {}, cleanFrom: liveFrom_(), rupaBaru: w.rupaBaru || [], rupaEstates: w.rupaEstates || [], keraniDn: w.keraniDn || [], keraniKerja: w.keraniKerja || [], jentera: w.jentera || [], userKeeper: w.userKeeper || [], closedTo: closedToAll_() }; }
+function switches_() { var w = getJson_('SWITCHES', {}); return { testModeOff: !!w.testModeOff, live: w.live || {}, cleanFrom: liveFrom_(), rupaBaru: w.rupaBaru || [], rupaEstates: w.rupaEstates || [], keraniDn: w.keraniDn || [], keraniKerja: w.keraniKerja || [], jentera: w.jentera || [], userKeeper: w.userKeeper || [], svcKeeper: w.svcKeeper || [], svcLiew: w.svcLiew || [], closedTo: closedToAll_() }; }
 
 // When each phone last reached the office, with its app version and how many records were waiting.
 // Written at most every 5 minutes per phone (or when the version or waiting count changes).
@@ -1890,7 +1901,7 @@ function adminSwitches_() {
   if (lg && lg.getLastRow() > 1) lg.getRange(2, 1, lg.getLastRow() - 1, USERS_LOG_COLS.length).getValues().forEach(function (r) {
     if (String(r[3]) === 'switch' || String(r[3]) === 'test_off') log.push({ at: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm') : String(r[0]).replace(/^'/, ''), by: String(r[2]), detail: String(r[6]) });
   });
-  return { ok: true, testPinsOn: testOn, testModeOff: sw.testModeOff, live: sw.live, rupaBaru: sw.rupaBaru, rupaEstates: sw.rupaEstates, keraniDn: sw.keraniDn, keraniKerja: sw.keraniKerja, jentera: sw.jentera, userKeeper: sw.userKeeper, people: people, log: log.reverse().slice(0, 10) };
+  return { ok: true, testPinsOn: testOn, testModeOff: sw.testModeOff, live: sw.live, rupaBaru: sw.rupaBaru, rupaEstates: sw.rupaEstates, keraniDn: sw.keraniDn, keraniKerja: sw.keraniKerja, jentera: sw.jentera, userKeeper: sw.userKeeper, svcKeeper: sw.svcKeeper, svcLiew: sw.svcLiew, people: people, log: log.reverse().slice(0, 10) };
 }
 function adminSwitch_(user, req) {
   var lock = LockService.getScriptLock();
@@ -1954,6 +1965,14 @@ function adminSwitch_(user, req) {
       w.userKeeper = (w.userKeeper || []).filter(function (x) { return x !== kc; });
       if (on) w.userKeeper.push(kc);
       detail = (on ? 'Penjaga pengguna: ' : 'Bukan penjaga pengguna lagi: ') + String(kt.name).replace(/^'/, '') + ' (' + kc + ')';
+    } else if (which === 'svcKeeper' || which === 'svcLiew') {
+      // 1.144 (Brief_Servis_Kenderaan §5): the Owner names a login Penjaga kenderaan (keys service, meter, status) or the
+      // one who confirms (Liew). Any real, active login; never a test or practice code.
+      var sc = String(req.code || ''), su = readUsers_().list.find(function (u) { return u.user_code === sc; });
+      if (!su || su.status !== 'active' || isTestCode_(sc) || isPracticeCode_(sc)) return { ok: false, error: 'bad_keeper' };
+      w[which] = (w[which] || []).filter(function (x) { return x !== sc; });
+      if (on) w[which].push(sc);
+      detail = (which === 'svcKeeper' ? (on ? 'Penjaga kenderaan: ' : 'Bukan penjaga kenderaan lagi: ') : (on ? 'Pengesah servis: ' : 'Bukan pengesah servis lagi: ')) + String(su.name).replace(/^'/, '') + ' (' + sc + ')';
     } else if (which === 'jentera') {
       // v1.113 (Handoff_Jentera_Peringkat_1 §1): the Jentera lines live at this estate (new look only).
       var je = String(req.estate || '');
@@ -3441,6 +3460,142 @@ function crop_(estate, month) {
     list.sort(function (a, b) { return a === own ? -1 : b === own ? 1 : a < b ? -1 : 1; }).forEach(function (co) { out.areas[co] = build(co); });
   }
   return out;
+}
+
+// ---------------- 1.144 Servis kenderaan · vehicle service and status, Part A core (Brief v1.0, 25 Dec 2026) ----------------
+// A service is due by the meter or by the months, whichever comes first. Three hands: the Penjaga kenderaan keys, Liew
+// confirms or sends back, and the one who keyed never confirms. Where an estate keys the machine day and the meter in the
+// chit and Kerja (switch Jentera), the status and the meter are read from there and never keyed again (Rule 3).
+var SVC_SOON = { jam: 80, km: 1000, days: 14 };
+var SVC_STATES = ['W', 'S', 'B', 'N'];
+var SVC_WHY = ['Enjin', 'Hidraulik', 'Tayar', 'Elektrik', 'Lain-lain'];
+function svcMay_(user, tab) {
+  if (user.role === 'Owner' || isPractice_(user)) return true;   // Latihan: any position practises both hands, no new login
+  var sw = switches_(), c = String(user.user_code);
+  return tab === 'FL_SVCCHK' ? (sw.svcLiew || []).indexOf(c) >= 0 : (sw.svcKeeper || []).indexOf(c) >= 0;
+}
+// Made-up machines for Latihan, so practice needs no loading. Dates are counted back from today so one is always due.
+function svcDemo_(estate) {
+  var t = todayKL_();
+  function row(reg, kind, model, unit, iv, mo, every, since, ago, last, drv, ok) {
+    return { id: 'DEMO-' + reg, date: t, estate: estate, status: 'active', reg_no: reg, kind: kind, model: model, unit: unit, iv_meter: iv, iv_months: mo, major_every: every, since_major: since,
+      last_date: dayAdd_(t, -ago), last_meter: last, meter_ok: ok || 'Y', driver: drv,
+      items_minor: kind === 'lorry' ? 'Minyak enjin 15W/40|Penapis minyak|Penapis diesel (2)|Gris' : kind === 'genset' ? 'Minyak enjin 15W/40|Penapis minyak|Penapis diesel|Air bateri' : kind === 'backhoe' ? 'Minyak enjin 15W/40|Penapis minyak|Penapis diesel|Penapis hidraulik|Penapis transmisi|Gris' : 'Minyak enjin 15W/40|Penapis minyak|Penapis diesel|Gris',
+      items_major: kind === 'lorry' ? 'Minyak enjin 15W/40|Minyak transmisi|Minyak gandar|Penapis minyak|Penapis diesel (2)|Penapis udara|Gris' : kind === 'genset' ? 'Minyak enjin 15W/40|Penapis minyak|Penapis diesel|Penapis udara|Penyejuk radiator|Air bateri' : 'Minyak enjin 15W/40|Minyak transmisi|Minyak gandar|Penapis minyak|Penapis diesel|Penapis hidraulik|Penapis udara|Gris' };
+  }
+  return [row('TR8008', 'tractor', 'Traktor contoh', 'jam', 300, 2, 2, 0, 48, 2210, 'Pemandu A'), row('TR8010', 'tractor', 'Traktor contoh', 'jam', 250, 2, 2, 1, 66, 5530, 'Pemandu B'),
+    row('BH8020', 'backhoe', 'Backhoe contoh', 'jam', 500, 3, 2, 0, 70, 3360, 'Pemandu C'), row('LR9009', 'lorry', 'Lori contoh', 'km', 10000, 6, 2, 0, 60, 118179, 'Pemandu D'),
+    row('EX8040', 'excavator', 'Excavator contoh', 'jam', 500, 3, 2, 1, 40, 3024, 'Pemandu E'), row('GS8050', 'genset', 'Genset contoh', 'jam', 250, 2, 2, 0, 30, 9120, 'Rumah genset')];
+}
+function svcReg_(v) { return String(v || '').toUpperCase().replace(/\s+/g, ''); }
+function svcList_(estate) {
+  var l = standingRows_('LIST_SVC', estate);
+  return l.length || !PRACTICE_ ? l : svcDemo_(estate);
+}
+function svcMonths_(d, n) {
+  var p = String(d).slice(0, 10).split('-'), y = Number(p[0]), m = Number(p[1]) - 1 + n, dd = Number(p[2]);
+  var last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), x = new Date(Date.UTC(y, m, Math.min(dd, last)));
+  return x.toISOString().slice(0, 10);
+}
+function svcDays_(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); }
+function svcAt_(r) { return String(r.date).slice(0, 10) + ' ' + String(r.keyed_at).slice(11, 16); }
+// Everything the phone needs about one estate's machines: the plan, the last service, the meter, the status, what waits.
+function svcUnits_(estate) {
+  var today = todayKL_(), un = {}, jen = (switches_().jentera || []).indexOf(estate) >= 0, fl = {};
+  try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}
+  var list = svcList_(estate); if (!list.length) return [];
+  if (jen) { try { (fleet_(estate, new Date()) || []).forEach(function (u) { fl[u.reg] = u; }); } catch (e) {} }
+  var chk = {}; standingRows_('FL_SVCCHK', estate).forEach(function (r) { var o = chk[r.svc_id]; if (!o || String(r.keyed_at) >= o.at) chk[r.svc_id] = { r: String(r.result), note: String(r.note || ''), by: un[r.keyed_by] || String(r.keyed_by), at: String(r.keyed_at).slice(0, 16) }; });
+  var svc = {}, met = {}, sta = {};
+  standingRows_('FL_SVC', estate).forEach(function (r) { (svc[svcReg_(r.reg_no)] = svc[svcReg_(r.reg_no)] || []).push(r); });
+  standingRows_('FL_METER', estate).forEach(function (r) { (met[svcReg_(r.reg_no)] = met[svcReg_(r.reg_no)] || []).push(r); });
+  if (!jen) standingRows_('FL_STATUS', estate).forEach(function (r) { (sta[svcReg_(r.reg_no)] = sta[svcReg_(r.reg_no)] || []).push({ d: String(r.date).slice(0, 10), k: svcAt_(r), st: String(r.state), why: String(r.why || '') }); });
+  else {
+    var day = {};
+    try { standingRows_('FH_MACHDAY', estate).forEach(function (r) {
+      var g = svcReg_(r.reg_no), d = machDay_(r.date); if (!d || d > today) return;
+      var m = day[g] = day[g] || {}; if (!m[d] || String(r.keyed_at) > m[d].k) m[d] = { d: d, k: String(r.keyed_at), st: String(r.state) === 'W' && !String(r.worker_id || '') ? 'N' : String(r.state), why: String(r.why || '') };
+    }); } catch (e) {}
+    Object.keys(day).forEach(function (g) { sta[g] = Object.keys(day[g]).sort().map(function (d) { return day[g][d]; }); });
+  }
+  return list.map(function (L) {
+    var reg = svcReg_(L.reg_no), unit = String(L.unit || 'jam') === 'km' ? 'km' : 'jam', ivm = Number(L.iv_meter) || 0, ivmo = Number(L.iv_months) || 0, every = Math.max(1, Number(L.major_every) || 2);
+    var u = { est: estate, reg: reg, kind: String(L.kind || ''), model: String(L.model || ''), unit: unit, ivm: ivm, ivmo: ivmo, drv: String(L.driver || ''), src: jen ? 'chit' : '',
+      items: { minor: String(L.items_minor || '').split('|').filter(String), major: String(L.items_major || '').split('|').filter(String) } };
+    var all = (svc[reg] || []).slice().sort(function (a, b) { return svcAt_(a) < svcAt_(b) ? -1 : 1; });
+    var last = { date: String(L.last_date || '').slice(0, 10), meter: Number(L.last_meter) || 0, type: '' }, since = Number(L.since_major) || 0, bad = String(L.meter_ok || 'Y').toUpperCase() === 'N', open = null, back = null;
+    u.svc = all.map(function (r) {
+      var c = chk[r.id] || null, o = { id: String(r.id), date: String(r.date).slice(0, 10), type: String(r.type), meter: Number(r.meter) || 0, bad: String(r.meter_bad) === 'Y', items: String(r.items || '').split('|').filter(String),
+        by: un[r.keyed_by] || String(r.keyed_by), code: String(r.keyed_by), at: String(r.keyed_at).slice(0, 16), done: String(r.done_by || ''), photos: Number(r.photos) || 0, note: String(r.note || ''), chk: c };
+      if (c && c.r === 'back') { back = o; return o; }
+      back = null;
+      if (!o.bad) last.meter = o.meter;
+      last.date = o.date; last.type = o.type; bad = o.bad; since = o.type === 'major' ? 0 : since + 1;
+      open = c ? null : o;
+      return o;
+    }).reverse();
+    u.last = last; u.bad = bad; u.open = open ? open.id : ''; u.back = back ? { note: back.chk.note, by: back.chk.by, at: back.chk.at } : null;
+    u.next = since + 1 >= every ? 'major' : 'minor'; u.since = since; u.every = every;
+    var cur = last.meter, curAt = last.date;
+    (met[reg] || []).forEach(function (r) { var v = Number(r.meter) || 0; if (v >= cur) { cur = v; if (String(r.date).slice(0, 10) > curAt) curAt = String(r.date).slice(0, 10); } });
+    u.week = (met[reg] || []).some(function (r) { return String(r.date).slice(0, 10) >= dayAdd_(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7)); });
+    var f = fl[reg];
+    if (f) { if (f.meter != null && f.meter >= cur) { cur = f.meter; curAt = f.meterAt || curAt; } if (f.dead) bad = u.bad = true; }
+    u.cur = cur; u.curAt = curAt;
+    var left = bad || !ivm ? null : last.meter + ivm - cur, dueOn = last.date && ivmo ? svcMonths_(last.date, ivmo) : '', days = dueOn ? svcDays_(today, dueOn) : null;
+    u.left = left; u.days = days; u.dueOn = dueOn;
+    u.stage = open ? 'wait' : (left !== null && left <= 0) || (days !== null && days <= 0) ? 'due' : (left !== null && left <= SVC_SOON[unit]) || (days !== null && days <= SVC_SOON.days) ? 'soon' : 'none';
+    // status: the run it stands in now, and the breakdowns before it
+    var ev = (sta[reg] || []).slice().sort(function (a, b) { return a.k < b.k ? -1 : 1; }), runs = [];
+    ev.forEach(function (e) { var r = runs[runs.length - 1]; if (r && r.st === e.st) { if (!r.why && e.why) r.why = e.why; r.to = e.d; } else runs.push({ st: e.st, from: e.d, to: e.d, why: e.why }); });
+    var now = runs[runs.length - 1];
+    u.st = now ? { st: now.st, since: now.from, why: now.why, days: svcDays_(now.from, today) + 1 } : { st: '', since: '', why: '', days: 0 };
+    u.bd = []; runs.forEach(function (r, i) { if (r.st !== 'B') return; var end = runs[i + 1] ? runs[i + 1].from : ''; u.bd.push({ from: r.from, to: end, why: r.why, days: end ? Math.max(1, svcDays_(r.from, end)) : svcDays_(r.from, today) + 1 }); });
+    u.bd.reverse();
+    return u;
+  });
+}
+function servis_(user, estate, all) {
+  // In Latihan the made-up machines stand at the estate being looked at only (the same six at every estate would repeat).
+  var ests = all && !PRACTICE_ ? user.estates.filter(function (e) { return ESTATES_LIVE.indexOf(e) >= 0; }) : [estate], units = [];
+  ests.forEach(function (e) { try { units = units.concat(svcUnits_(e)); } catch (x) {} });
+  var sw = switches_(), c = String(user.user_code), own = user.role === 'Owner' || isPractice_(user);
+  return { ok: true, estate: estate, all: !!all, today: todayKL_(), at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), units: units,
+    jentera: (sw.jentera || []).filter(function (e) { return ests.indexOf(e) >= 0; }), keeper: own || (sw.svcKeeper || []).indexOf(c) >= 0, liew: own || (sw.svcLiew || []).indexOf(c) >= 0, soon: SVC_SOON };
+}
+function svcErr_(user, tab, row, adding) {
+  if (!/^FL_/.test(String(tab))) return '';
+  var est = String(row.estate), reg = svcReg_(row.reg_no), today = todayKL_();
+  if (standingRows_(tab, est).some(function (r) { return r.id === row.id; })) return '';   // the same row sent again: answered as before
+  if (String(row.date) > today) return 'bad_date';
+  var u = svcUnits_(est).filter(function (x) { return x.reg === reg; })[0];
+  if (!u) return 'bad_machine';
+  var mine = (adding || []).filter(function (r) { return svcReg_(r.reg_no) === reg; });
+  if (tab === 'FL_SVC') {
+    if (row.type !== 'minor' && row.type !== 'major') return 'bad_svc';
+    if (u.open || mine.length) return 'svc_waiting';
+    if (String(row.meter_bad) !== 'Y' && !(Number(row.meter) > u.last.meter)) return 'bad_meter';
+    if (!String(row.items || '').split('|').filter(String).length) return 'bad_items';
+    if (row.done_by !== 'sendiri' && row.done_by !== 'bengkel') return 'bad_svc';
+    if ((Number(row.photos) || 0) < (row.done_by === 'bengkel' ? 3 : 2)) return 'bad_photos';
+    return '';
+  }
+  if (tab === 'FL_SVCCHK') {
+    var s = u.svc.filter(function (x) { return x.id === String(row.svc_id); })[0];
+    if (!s || s.chk || mine.length) return 'bad_svc';
+    if (row.result !== 'ok' && row.result !== 'back') return 'bad_svc';
+    if (row.result === 'back' && !String(row.note || '').trim()) return 'need_note';
+    if (s.code === String(user.user_code) && user.role !== 'Owner' && !isPractice_(user)) return 'svc_same';   // never one's own key-in
+    return '';
+  }
+  if (u.src === 'chit') return 'from_kerja';   // this estate keys the machine day and the meter in the chit and Kerja
+  if (tab === 'FL_METER') return u.bad ? 'bad_meter' : Number(row.meter) >= u.cur && Number(row.meter) > 0 ? '' : 'bad_meter';
+  if (tab === 'FL_STATUS') {
+    if (SVC_STATES.indexOf(String(row.state)) < 0) return 'bad_state';
+    if (row.state === 'B' && (SVC_WHY.indexOf(String(row.why)) < 0 || (Number(row.photos) || 0) < 1)) return 'need_why';
+    return '';
+  }
+  return 'bad_svc';
 }
 
 // ---------------- v1.47 Rancangan vs sebenar · plan vs actual (read only) ----------------

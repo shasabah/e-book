@@ -1576,3 +1576,39 @@ table.jk.lf-tab th, table.jk.lf-tab td { padding-left: 4px; padding-right: 4px; 
 .bt-q li { margin: 4px 0; }
 .bt-mine li span { display: flex; flex-direction: column; gap: 2px; }
 .bt-ans { color: var(--ok); font-weight: 600; }
+/* 1.144 Servis kenderaan (rooms/field/servis.js) */
+.sv { display: grid; gap: 10px; min-width: 0; } .sv > * { min-width: 0; margin: 0; } .sv p { margin: 0; } .sv small { display: block; font-size: .8rem; font-weight: 400; }
+.sv-mut { color: var(--muted); } .sv-red { color: var(--bad); } .sv-amb { color: var(--wait-ink, #7a4a00); } .sv-okt { color: var(--ok); } .sv-r { margin-left: auto; font-size: .8rem; }
+.sv-h { font-size: 1.05rem; margin: 6px 0 0; } .sv-h small { color: var(--muted); }
+.sv-seg { display: grid; gap: 4px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,.07); }
+.sv-seg button { min-height: 46px; border: 0; border-radius: 10px; background: none; font: inherit; font-weight: 700; font-size: .9rem; line-height: 1.15; color: inherit; cursor: pointer; padding: 4px; }
+.sv-seg button[aria-pressed="true"] { background: var(--surface); color: var(--ok); box-shadow: 0 1px 3px rgba(0,0,0,.18); } .sv-seg small { color: var(--muted); }
+.sv-bdg { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 5px; padding: 0 5px; border-radius: 10px; background: var(--bad); color: #fff; font-size: .75rem; }
+.sv-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 58px; padding: 9px 12px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid rgba(0,0,0,.16); border-radius: 14px; }
+button.sv-row { cursor: pointer; } .sv-row.red { border-color: var(--bad); } .sv-row > span:not(.sv-p):not(.sv-ico) { flex: 1; min-width: 0; } .sv-row b { display: block; } .sv-row small { color: var(--muted); }
+.sv-mrow { display: grid; gap: 6px; } .sv-mh { display: flex; gap: 10px; align-items: center; }
+.sv-ico { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--ok-soft); color: var(--ok); }
+.sv-p { flex: none; padding: 4px 10px; border-radius: 99px; font-size: .8rem; font-weight: 700; white-space: nowrap; background: var(--wait-soft); color: var(--wait-ink, #7a4a00); }
+.sv-p.ok { background: var(--ok-soft); color: var(--ok); } .sv-p.bad { background: var(--bad-soft); color: var(--bad); } .sv-p.gy { background: rgba(0,0,0,.07); color: var(--muted); white-space: normal; }
+.sv-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .sv-sum div { padding: 8px 4px; border-radius: 12px; background: var(--surface); border: 1px solid rgba(0,0,0,.1); text-align: center; font-size: .8rem; color: var(--muted); } .sv-sum b { display: block; font-size: 1.35rem; color: var(--ink); } .sv-sum b.sv-red { color: var(--bad); } .sv-sum b.sv-okt { color: var(--ok); } .sv-sum b.sv-amb { color: var(--wait-ink, #7a4a00); }
+.sv-box { display: grid; gap: 3px; padding: 10px 12px; border: 2px solid var(--sun); border-radius: 14px; background: var(--surface); } .sv-box.red { border-color: var(--bad); } .sv-big { font-size: 1.1rem; }
+.sv-toast { padding: 10px 12px; border-radius: 12px; background: var(--ok-soft); color: var(--ok); }
+.sv-chips { display: flex; flex-wrap: wrap; gap: 8px; } .sv-chips button { min-height: 48px; padding: 6px 16px; border: 1.5px solid rgba(0,0,0,.2); border-radius: 99px; background: var(--surface); font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+.sv-chips button[aria-pressed="true"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.sv-st { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,.14); } .sv-st h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; font-size: 1.05rem; } .sv-st h2 small { flex-basis: 100%; padding-left: 36px; color: var(--muted); }
+.sv-sn { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: #fff; font-size: .9rem; } .sv-sn.d { background: var(--ok-soft); color: var(--ok); }
+.sv-num { width: 100%; min-height: 50px; padding: 8px; border: 1.5px solid rgba(0,0,0,.25); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; font-size: 1.5rem; font-weight: 700; text-align: center; letter-spacing: 1px; }
+.sv-dif { margin: 0; text-align: center; font-weight: 600; font-size: .9rem; min-height: 1.2em; }
+.sv-f { display: grid; gap: 4px; font-weight: 600; } .sv-f small { color: var(--muted); } .sv-f input, .sv-f textarea { width: 100%; min-height: 46px; padding: 10px; border: 1.5px solid rgba(0,0,0,.25); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; font-weight: 400; }
+.sv-ck { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid rgba(0,0,0,.1); font-size: .95rem; } .sv-ck input { flex: none; width: 24px; height: 24px; }
+.sv-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sv-foto { display: block; width: 100%; padding: 12px 8px; border: 2px dashed rgba(0,0,0,.25); border-radius: 12px; background: var(--surface); text-align: center; font: inherit; font-weight: 600; color: inherit; cursor: pointer; } .sv-foto small { color: var(--muted); } .sv-foto.on { border-style: solid; border-color: var(--ok); background: var(--ok-soft); }
+.sv-sticky { display: grid; gap: 6px; padding: 10px 0 6px; border-top: 1px solid rgba(0,0,0,.12); }
+.sv-err { margin: 0; color: var(--bad); font-weight: 600; } .sv .btn.sv-bad { color: var(--bad); border-color: var(--bad); background: var(--surface); box-shadow: none; }
+.sv-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin: 0; font-size: .95rem; } .sv-kv dt { color: var(--muted); } .sv-kv dd { margin: 0; font-weight: 600; }
+.sv-cal { padding: 10px; border: 1px solid rgba(0,0,0,.16); border-radius: 14px; background: var(--surface); } .sv-calh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.sv-calh button { width: 44px; min-height: 44px; border: 1px solid rgba(0,0,0,.2); border-radius: 10px; background: var(--surface); font-size: 1.2rem; font-weight: 700; color: inherit; cursor: pointer; }
+.sv-calg { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; } .sv-calg i { font-style: normal; font-size: .75rem; color: var(--muted); }
+.sv .cd { display: grid; place-items: center; align-content: center; min-height: 40px; border-radius: 9px; font-size: .85rem; line-height: 1.1; } .sv .cd b { font-size: .7rem; }
+.sv .vp { background: var(--ok-soft); color: var(--ok); } .sv .vc { background: var(--wait-soft); color: var(--wait-ink, #7a4a00); font-weight: 700; } .sv .vn { background: var(--bad); color: #fff; } .sv .vb { background: var(--bad-soft); color: var(--bad); } .sv .td { outline: 2px solid var(--ink); outline-offset: -2px; }
+.sv-leg { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: .8rem; color: var(--muted); } .sv-leg span { display: flex; gap: 5px; align-items: center; } .sv-leg .cd { min-height: 16px; width: 16px; border-radius: 5px; }

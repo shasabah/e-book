@@ -6,7 +6,7 @@
 const check = (name, ok, detail) => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' — ' + detail : '')); if (!ok) process.exitCode = 1; };
 const { chromium } = require('playwright');
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; });   /* 1.128: this test checks the old Lists page */
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.addInitScript(() => { window.EA_TEST_NOBARU_senarai = 1; window.EA_TEST_NOBARU_servis = 1; });   /* 1.128: this test checks the old Lists page. 1.144: and Hari ini as an estate has it before "Servis kenderaan" is switched on (the Owner himself now has the Fleet tile; tests/v144-servis.spec.js) */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   let role = 'Owner';
   await p.route('https://script.google.com/**', async rt => {

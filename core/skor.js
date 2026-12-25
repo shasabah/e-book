@@ -1,0 +1,142 @@
+// Foundation: Kad skor · Prestasi saya (scorecard). Brief_Semakan_Harian_Mingguan_Bulanan v1.0, line M4 (signed by YC Lee
+// 22 Dec 2026); Brief_Amaran 0.7; the sample agreed 25 Dec 2026, 7:25 am ("score card ok"). Behind Ciri baru "skor".
+// It only shows. The office works the numbers out from the records already keyed (read 'score'); the phone keeps the last
+// answer (fh.skor, so Latihan has its own), so the card shows with no signal. Nothing is keyed and nothing is saved.
+// - Prestasi saya: the person's own card on Hari ini (Staf, Kerani, Pengurus); a tap opens the sheet.
+// - Prestasi pasukan: the Pengurus (his people), Ibu Pejabat and the Owner; the lowest first; a tap opens that person's sheet.
+window.EA = window.EA || {};
+(function () {
+  var K = {}, CACHE = 'fh.skor', FAIL = 'fh.skorNo', asking = false;
+  EA.skor = K;
+  function t(bm, en) { return EA.t(bm, en); }
+  function esc(s) { return EA.ui.esc(s); }
+  var ITEM = {
+    chit: ['Chit pagi', 'Morning chit'], kerja: ['Kerja dikunci', 'Work keyed'], ramp: ['Buah ke ramp dalam 1 hari', 'Fruit to the ramp within 1 day'], dn: ['DN dikunci', 'DN keyed'],
+    tutup: ['Tutup hari', 'Close the day'], tiket: ['Tiket sebelum 10:00 pagi', 'Ticket before 10:00 am'], lewat: ['Perkara lewat dijawab', 'Late items answered'], lulus: ['Kelulusan dibuat', 'Approvals done']
+  };
+  var WHY = {
+    leave: ['cuti dirancang', 'planned leave'], idle: ['tiada sesiapa bekerja', 'nobody worked'], office: ['dikunci oleh pejabat', 'keyed by the office'], rain: ['buah ditahan hujan', 'fruit held by rain'],
+    kerja: ['menunggu Kerja daripada Kerani', 'waiting for the Clerk\'s work'], chit: ['menunggu chit pagi', 'waiting for the morning chit'], photo: ['pemandu belum hantar gambar tiket', 'the driver had not sent the ticket photo'], dn: ['menunggu DN daripada Staf', 'waiting for the staff\'s DN']
+  };
+  var LINE = { CH: ['chit', 'chit'], TH: ['tutup hari', 'day close'], FO: ['buah di ladang', 'fruit in the field'], DN: ['tiket', 'ticket'], FA: ['betulkan chit', 'chit fix'] };
+  function L(p) { return p ? t(p[0], p[1]) : ''; }
+  function dt(d) { return new Date(d + 'T00:00:00'); }
+  function mon(m) { return t(EA.ui.monBm, EA.ui.monEn)[Number(String(m).slice(5, 7)) - 1]; }
+  function dm(d) { return Number(d.slice(8, 10)) + ' ' + mon(d).slice(0, 3); }
+  function day(d) { return t(EA.ui.dayBm, EA.ui.dayEn)[dt(d).getDay()].slice(0, 3) + ' ' + dm(d); }
+  function clock(hm) { var h = Number(hm.slice(0, 2)), m = hm.slice(3, 5); return (h % 12 || 12) + ':' + m + ' ' + (h < 12 ? t('pagi', 'am') : h < 14 ? t('tgh hari', 'pm') : h < 19 ? t('ptg', 'pm') : t('mlm', 'pm')); }
+  function col(p) { return p === 100 ? 'ok' : p >= 90 ? 'wt' : 'bd'; }
+  function grade(p) { return p === 100 ? t('Baik', 'OK') : p >= 90 ? t('Bawah jangkaan', 'Below target') : t('Perlu penjelasan', 'Must explain'); }
+  function item(o, k) { return o.items.filter(function (i) { return i.k === k; })[0]; }
+  function arrow(o) { return o.last == null || o.now == null ? '' : o.now > o.last ? ' ↑' : o.now < o.last ? ' ↓' : ' ='; }
+  function trend(o) { return (o.last == null ? '' : t('minggu lepas ', 'last week ') + o.last + '%') + (o.last != null && o.now != null ? ' → ' : '') + (o.now == null ? '' : t('minggu ini ', 'this week ') + o.now + '%') + arrow(o); }
+  function badN(o) { var i = item(o, o.fix); return i ? i.n - i.ok : 0; }
+  function fixLine(o) { return o.fix ? L(ITEM[o.fix]) + ' · ' + badN(o) + t(' tidak ikut masa', ' not on time') : ''; }
+  function streak(o) { return o.streak ? '✓ ' + o.streak + t(' hari berturut ikut masa', o.streak > 1 ? ' days in a row on time' : ' day on time') : ''; }
+
+  // ---------- who sees it, and asking the office ----------
+  function estates(u) { return (u.estates || []).filter(function (e) { return e !== 'SDK' && EA.baru && EA.baru('skor', e); }); }
+  K.on = function (u) { return !!u && /^(Staff|Clerk|Manager|HQ|Owner)$/.test(u.role) && !!EA.baru && estates(u).length > 0; };
+  function who(u) { return u.code + '|' + u.role; }
+  function cached(u) { var c = EA.local.get(CACHE, null); return c && c.who === who(u) ? c : null; }
+  function firstOf(m, n) { var d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+  // The public holidays around the month, from the one list (lists/calendar.js).
+  function ask(m) {
+    var a = firstOf(m, -3) + '-01', b = firstOf(m, 2) + '-01';
+    return EA.askFull('score', { month: m, rest: ((EA.lists && EA.lists.holidays) || []).filter(function (d) { return d >= a && d < b; }).join(',') });
+  }
+  K.peek = function (u) {
+    if (asking || !K.on(u) || !EA.sendLink() || !navigator.onLine) return;
+    var c = cached(u), no = EA.local.get(FAIL, null);
+    if (c && c.day === EA.today() && Date.now() - c.at < 30 * 60000) return;
+    if (no && no.v === EA.VERSION && Date.now() < no.till) return;
+    asking = true;
+    ask(EA.today().slice(0, 7)).then(function (j) {
+      asking = false;
+      if (j && j.ok && j.from) { EA.local.set(CACHE, { who: who(u), at: Date.now(), day: EA.today(), data: j }); EA.local.set(FAIL, null); if (!location.hash && EA.renderHome) EA.renderHome(); }
+      // An office that does not know the question yet is not asked again for 6 hours; a busy one for 5 minutes.
+      else EA.local.set(FAIL, { v: EA.VERSION, till: Date.now() + (j && j.error === 'unknown_action' ? 6 * 3600000 : 5 * 60000) });
+    });
+  };
+
+  // ---------- Hari ini ----------
+  function card(o, d) {
+    if (o.pct == null) return '<section class="card sk-card"><span class="sk-eye">' + t('Prestasi saya', 'My scorecard') + ' · ' + esc(mon(d.month)) + '</span><p class="hint">' + t('Belum ada yang dikira bulan ini.', 'Nothing counted yet this month.') + '</p></section>';
+    var f = fixLine(o), st = streak(o), tr = trend(o);
+    return '<button type="button" class="card sk-card" id="sk-me"><span class="sk-eye">' + t('Prestasi saya', 'My scorecard') + ' · ' + esc(mon(d.month)) + '</span>' +
+      '<span class="sk-big">' + o.pct + '<i>% ' + t('ikut masa', 'on time') + '</i></span>' +
+      '<small><b class="sk-' + col(o.pct) + '">' + grade(o.pct) + '</b>' + (tr ? ' · ' + tr : '') + '</small>' +
+      '<small>' + (f ? '<b>' + t('Baiki dahulu', 'Fix first') + ':</b> ' + esc(f) : esc(st)) + '</small><span class="sk-ar" aria-hidden="true">›</span></button>';
+  }
+  function team(d, u) {
+    var a = d.team || [];
+    if (!a.length) return '';
+    return '<section class="card sk-team" aria-labelledby="sk-th"><h2 id="sk-th"><span class="bm">Prestasi pasukan · ' + esc(EA.ui.monBm[Number(d.month.slice(5, 7)) - 1]) + '</span><span class="en">Team scorecard · ' + esc(EA.ui.monEn[Number(d.month.slice(5, 7)) - 1]) + '</span></h2>' +
+      '<p class="hint">' + (d.avg == null ? t('Belum ada yang dikira bulan ini.', 'Nothing counted yet this month.') : t('Purata pasukan ', 'Team average ') + d.avg + '% · ' + t('paling rendah di atas', 'lowest first')) + '</p>' +
+      a.map(function (o, i) {
+        var r = EA.roleNames[o.role] || { bm: o.role, en: o.role }, tr = o.last != null && o.now != null ? ' · ' + o.last + '% → ' + o.now + '%' + arrow(o) : '';
+        return '<button type="button" class="sk-row" data-sk="' + i + '"><span><b>' + esc(o.name) + '</b> · ' + esc(t(r.bm, r.en)) + (o.ests.length ? ' · ' + esc(o.ests.map(EA.lists.estateName).join(' + ')) : '') +
+          '<small>' + (o.pct == null ? t('belum ada yang dikira', 'nothing counted yet') : esc(fixLine(o) || t('Semua ikut masa', 'All on time')) + tr) + '</small></span>' +
+          '<b class="sk-pc sk-' + (o.pct == null ? 'no' : col(o.pct)) + '">' + (o.pct == null ? '–' : o.pct + '%') + '</b></button>';
+      }).join('') +
+      (u.role === 'HQ' ? '<p class="hint">' + t('Ibu Pejabat belum ada markah: susulan 10:30 pagi belum direkod dalam E-Book.', 'HQ has no score yet: the 10:30 am follow-up is not recorded in E-Book.') + '</p>' : '') + '</section>';
+  }
+  K.render = function (box, u) {
+    if (!box) return;
+    var c = K.on(u) ? cached(u) : null, d = c && c.data;
+    if (!d) { box.innerHTML = ''; box.hidden = true; return; }
+    box.hidden = false;
+    if (EA.today() < d.from) { box.innerHTML = '<section class="card sk-card"><span class="sk-eye">' + (d.me || /^(Staff|Clerk)$/.test(u.role) ? t('Prestasi saya', 'My scorecard') : t('Prestasi pasukan', 'Team scorecard')) + '</span><p class="hint">' + t('Mula dikira ', 'Counting starts ') + esc(day(d.from)) + ' ' + d.from.slice(0, 4) + '.</p></section>'; return; }
+    box.innerHTML = (d.me ? card(d.me, d) : '') + team(d, u) + (d.me || (d.team || []).length ? '<p class="hint sk-at">' + t('Setakat ', 'As at ') + esc(dm(d.at.slice(0, 10)) + ' ' + clock(d.at.slice(11, 16))) + '</p>' : '');
+    var me = box.querySelector('#sk-me'); if (me) me.onclick = function () { K.sheet(d.me, d, u, true); };
+    wireTeam(box, d, u);
+  };
+  function wireTeam(box, d, u) { box.querySelectorAll('[data-sk]').forEach(function (b) { b.onclick = function () { K.sheet(d.team[Number(b.dataset.sk)], d, u, false); }; }); }
+
+  // ---------- the sheet ----------
+  function badText(b, o, k) {
+    var w = '';
+    if (k === 'ramp') w = b.x + t(' tandan tinggal', ' bunches left') + (b.s === 'miss' ? t(', masih di ladang', ', still in the field') : '');
+    else if (k === 'lewat') { var p = b.x.split('|'); w = L(LINE[p[0]]) + ' ' + dm(p[1]) + ': ' + (b.s === 'miss' ? t('belum dijawab', 'not answered') : t('dijawab ', 'answered ') + dm(b.at) + ' ' + clock(b.at.slice(11, 16))); }
+    else if (b.s === 'miss') w = k === 'lulus' ? t('belum dijawab', 'not answered') : k === 'tutup' ? t('belum ditutup', 'not closed') : t('belum dikunci', 'not keyed');
+    else w = t('lewat, ', 'late, ') + (b.at.slice(0, 10) === b.d ? '' : dm(b.at) + ' ') + clock(b.at.slice(11, 16));
+    return day(b.d) + (o.ests.length > 1 ? ' (' + EA.lists.estateName(b.e) + ')' : '') + ': ' + w;
+  }
+  function bads(i, o) { return i.bad.slice(0, 5).map(function (b) { return esc(badText(b, o, i.k)); }).join('<br>') + (i.bad.length > 5 ? '<br>+' + (i.bad.length - 5) + t(' lagi', ' more') : ''); }
+  function head(bm, en) { return '<h3 class="sk-h">' + t(bm, en) + '</h3>'; }
+  K.html = function (o, d, own) {
+    var cur = d.month === d.today.slice(0, 7);
+    var h = '<h2 id="sheet-title">' + esc(own ? t('Prestasi saya', 'My scorecard') : o.name) + ' · ' + esc(mon(d.month)) + (cur ? t(' setakat ini', ' so far') : '') + '</h2>';
+    if (o.pct == null) h += '<p class="hint">' + t('Belum ada yang dikira bulan ini.', 'Nothing counted yet this month.') + '</p>';
+    else {
+      var f = item(o, o.fix);
+      h += '<p class="sk-top sk-' + col(o.pct) + '">' + o.pct + '% · ' + grade(o.pct) + '</p>';
+      if (cur) h += '<p class="hint">' + (streak(o) || t('Hari terakhir ada yang tidak ikut masa.', 'On the last day something was not on time.')) + '</p>';
+      if (f) h += '<div class="sk-fix"><small>' + t('Baiki dahulu', 'Fix this first') + '</small><b>' + L(ITEM[f.k]) + '</b><small>' + bads(f, o) + '</small><small>' + (own ? t('Kalau ini ikut masa, markah anda ', 'If this is on time, your score is ') : t('Kalau ini ikut masa, markahnya ', 'If this is on time, the score is ')) + o.ifPct + '%.</small></div>';
+      if (o.weeks.length) h += head('Minggu demi minggu', 'Week by week') + o.weeks.map(function (w) {
+        return '<div class="sk-wk"><span><span>' + (w.a === w.b ? '' : Number(w.a.slice(8)) + '–') + dm(w.b) + '</span><b class="sk-' + col(w.pct) + '">' + w.pct + '%</b></span><span class="sk-bar"><i class="' + col(w.pct) + '" style="width:' + w.pct + '%"></i></span></div>'; }).join('');
+      h += head('Setiap perkara', 'Each item') + o.items.map(function (i) {
+        return '<div class="sk-it"><span>' + L(ITEM[i.k]) + '<small>' + (i.bad.length ? bads(i, o) : t('semua ikut masa', 'all on time')) + '</small></span><b class="sk-' + (i.ok === i.n ? 'ok' : i.bad.some(function (b) { return b.s === 'miss'; }) ? 'bd' : 'wt') + '">' + i.ok + ' / ' + i.n + '</b></div>'; }).join('');
+    }
+    if (o.nc.length) h += head('Tidak dikira', 'Not counted') + '<ul class="sk-nc">' + o.nc.slice(0, 12).map(function (x) { return '<li>' + esc(day(x.d) + (o.ests.length > 1 ? ' (' + EA.lists.estateName(x.e) + ')' : '') + ' · ' + L(ITEM[x.k]) + ': ' + L(WHY[x.why])) + '</li>'; }).join('') + (o.nc.length > 12 ? '<li>+' + (o.nc.length - 12) + t(' lagi', ' more') + '</li>' : '') + '</ul>';
+    return h + '<p class="hint">' + t('100% baik · 90–99% bawah jangkaan · bawah 90% perlu penjelasan. Cuti dirancang, hari rehat, cuti umum dan menunggu orang lain tidak dikira. Rekod dikira ikut masa dikunci, bukan masa sampai.', '100% OK · 90–99% below target · under 90% must explain. Planned leave, rest days, public holidays and waiting for another person are not counted. A record counts by the time it was keyed, not the time it arrived.') + '</p>' +
+      '<p class="hint">' + (own ? t('Yang boleh lihat: anda, Pengurus anda, Ibu Pejabat dan Pemilik.', 'Who can see this: you, your Manager, HQ and the Owner.') : t('Yang boleh lihat: orang itu sendiri, Pengurusnya, Ibu Pejabat dan Pemilik.', 'Who can see this: the person, their Manager, HQ and the Owner.')) + '</p>';
+  };
+  function acts(d) {
+    var pm = firstOf(d.today.slice(0, 7), -1), has = d.month === d.today.slice(0, 7) && pm >= d.from.slice(0, 7);
+    return '<div class="actions">' + (has ? '<button class="btn btn-ghost" type="button" id="sk-prev" data-m="' + pm + '">' + esc(EA.ui.monEn[Number(pm.slice(5)) - 1].toUpperCase()) + '<small>Bulan lepas · ' + esc(EA.ui.monBm[Number(pm.slice(5)) - 1]) + '</small></button>' : '') + '<button class="btn btn-main" type="button" id="sk-x">CLOSE<small>TUTUP</small></button></div>';
+  }
+  K.sheet = function (o, d, u, own) {
+    EA.ui.openSheet('<div class="sk-sheet">' + K.html(o, d, own) + acts(d) + '</div>', function (s) {
+      s.querySelector('#sk-x').onclick = EA.ui.closeSheet;
+      var p = s.querySelector('#sk-prev');
+      if (p) p.onclick = async function () {
+        p.disabled = true;
+        var j = await ask(p.dataset.m), n = j && j.ok ? (own ? j.me : (j.team || []).filter(function (x) { return x.name === o.name && x.role === o.role; })[0]) : null;
+        if (!s.contains(p)) return;                       // closed meanwhile
+        if (!n) { p.disabled = false; EA.ui.toast(j && j.ok ? t('Tiada markah bulan itu', 'No score for that month') : t('Perlu isyarat. Cuba lagi.', 'Needs signal. Try again.'), 'wait'); return; }
+        K.sheet(n, j, u, own);
+      };
+    });
+  };
+})();

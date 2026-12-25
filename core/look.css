@@ -1652,3 +1652,17 @@ button.sv-row { cursor: pointer; } .sv-row.red { border-color: var(--bad); } .sv
 .sv .cd { display: grid; place-items: center; align-content: center; min-height: 40px; border-radius: 9px; font-size: .85rem; line-height: 1.1; } .sv .cd b { font-size: .7rem; }
 .sv .vp { background: var(--ok-soft); color: var(--ok); } .sv .vc { background: var(--wait-soft); color: var(--wait-ink, #7a4a00); font-weight: 700; } .sv .vn { background: var(--bad); color: #fff; } .sv .vb { background: var(--bad-soft); color: var(--bad); } .sv .td { outline: 2px solid var(--ink); outline-offset: -2px; }
 .sv-leg { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: .8rem; color: var(--muted); } .sv-leg span { display: flex; gap: 5px; align-items: center; } .sv-leg .cd { min-height: 16px; width: 16px; border-radius: 5px; }
+/* Kad skor · Prestasi saya (core/skor.js) */
+#home-main[data-pane]:not([data-pane="today"]) > #skor { display: none !important; }
+#skor { display: grid; gap: 12px; margin: 14px 0; } #skor > * { margin: 0; }
+.sk-card { position: relative; display: block; width: 100%; text-align: left; font: inherit; color: inherit; } button.sk-card { cursor: pointer; padding-right: 40px; }
+.sk-card small { display: block; margin-top: 4px; font-size: .92rem; font-weight: 400; color: var(--muted); } .sk-card .hint { margin: 4px 0 0; }
+.sk-eye { display: block; font-weight: 700; color: var(--ok); } .sk-big { display: block; font-size: 2.4rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; } .sk-big i { font-style: normal; font-size: 1rem; font-weight: 500; color: var(--muted); }
+.sk-ar { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 1.6rem; color: var(--muted); }
+.sk-ok { color: var(--ok); } .sk-wt { color: var(--wait-ink); } .sk-bd { color: var(--bad); } .sk-no { color: var(--muted); }
+.sk-team h2 { margin: 0; } .sk-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.sk-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .sk-row small, .sk-it small { display: block; color: var(--muted); font-size: .88rem; } .sk-pc { flex: none; font-size: 1.15rem; font-variant-numeric: tabular-nums; } .sk-at { text-align: right; }
+.sk-top { margin: 4px 0; font-size: 1.5rem; font-weight: 800; } .sk-h { margin: 18px 0 6px; font-size: 1rem; }
+.sk-fix { display: grid; gap: 4px; margin: 12px 0; padding: 12px 14px; border: 2px solid var(--sun); border-radius: 14px; } .sk-fix b { font-size: 1.15rem; } .sk-fix small { font-size: .92rem; }
+.sk-wk { padding: 6px 0; } .sk-wk > span:first-child { display: flex; justify-content: space-between; } .sk-bar { display: block; height: 9px; margin-top: 4px; border-radius: 99px; background: var(--line); overflow: hidden; } .sk-bar i { display: block; height: 100%; background: var(--ok); } .sk-bar i.wt { background: var(--wait); } .sk-bar i.bd { background: var(--bad); }
+.sk-it { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); } .sk-it > span { flex: 1; min-width: 0; } .sk-it > b { flex: none; font-variant-numeric: tabular-nums; } .sk-nc { margin: 0; padding-left: 20px; } .sk-nc li { margin: 3px 0; }

@@ -331,13 +331,13 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+var READS_ = { score: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
 function readCached_(user, req) {
-  var personal = req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
-  var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '') + (req.all ? 'A' : '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
+  var personal = req.action === 'score' || req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
+  var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '') + (req.all ? 'A' : '') + (req.action === 'score' ? String(req.rest || '').replace(/-/g, '') : '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
   var c = CacheService.getScriptCache(), hit = null;
   try { hit = c.get(key); } catch (e) {}
   if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
@@ -356,6 +356,7 @@ function doRead_(user, req) {
   if (req.action === 'mills') return millsRead_(user, req);
   if (req.action === 'todo') return todo_(user, req);
   if (req.action === 'late') return late_(user, req);
+  if (req.action === 'score') return score_(user, req);     // Kad skor · Prestasi saya
   if (req.action === 'people') {
     if (['Owner', 'HQ', 'Staff', 'Clerk', 'Manager'].indexOf(user.role) < 0) return { ok: false, error: 'not_allowed' };
     return people_(user);
@@ -3349,6 +3350,246 @@ function todoDirect_(user, req) {
     sh.appendRow(head.map(function (c) { return plain(row[c] === undefined ? '' : row[c]); }));
     return Object.assign(todo_(user, { estate: est }), { done: 'direction' });
   } finally { lock.releaseLock(); }
+}
+
+// ---------------- Kad skor · Prestasi saya (scorecard), read only ----------------
+// Brief_Semakan_Harian_Mingguan_Bulanan v1.0, line M4 (signed by YC Lee 22 Dec 2026); Brief_Amaran 0.7; the sample agreed
+// 25 Dec 2026, 7:25 am ("score card ok"). One read, 'score': each person's month so far, worked out from the records
+// already keyed. It writes nothing, raises nothing and changes no line of Perlu tindakan.
+// - Percent = done on time ÷ all that was due. A thing counts once it is done, or once its time is past.
+// - A record counts by the time it was KEYED on the phone, not the time it arrived (no signal is not late).
+// - Counted for the person who keys it at that estate (switches keraniKerja and keraniDn), from SCORE_FROM.
+// - Not counted (nc), each with its reason: a planned leave day, a row keyed or loaded by the office, fruit held by rain
+//   with a reason given, and a thing that waited for another person. Sundays and public holidays are not due at all.
+// - The public holidays come with the question from the one list the app has (lists/calendar.js): no second copy here.
+// - Who gets what: Staf and Kerani themselves only; the Pengurus his own people at his estates; HQ the estates' people;
+//   the Owner everyone. No link to incentive or appraisal.
+var SCORE_FROM_DEFAULT = '2027-01-04';
+function scoreFrom_() { try { return PropertiesService.getScriptProperties().getProperty('SCORE_FROM') || SCORE_FROM_DEFAULT; } catch (e) { return SCORE_FROM_DEFAULT; } }
+// The limits already in use, in one place; the script setting SCORE_LIM (JSON) changes one without a new version.
+// Meliau (Brief_Kerani_Isi_Kerja_Meliau, signed 8 Dec 2026): chit before 7:00; the clerk's Kerja by 9:00 and DN by 10:00 on
+// the next working day; the close by 6:00 petang that day.
+function scoreLim_() {
+  var d = { chit: CHIT_BY, chitBy: { MELU: '07:00' }, kerjaClerk: '09:00', dnClerk: '10:00', closeClerk: '18:00', ticket: TICKET_BY, days: 62 }, o = getJson_('SCORE_LIM', {});
+  Object.keys(o || {}).forEach(function (k) { d[k] = o[k]; });
+  return d;
+}
+var SCORE_ORDER = ['chit', 'kerja', 'ramp', 'dn', 'tutup', 'tiket', 'lewat', 'lulus'];
+function scoreT_(r) { return String(r.keyed_at || '').slice(0, 16); }
+// The facts of one estate, read once and shared by everyone's score.
+function scoreFacts_(e, from, today, rest, lim) {
+  var sw = switches_(), F = { e: e, chit: {}, kerja: {}, tutup: {}, plan: {}, idle: {}, act: {}, trips: {}, tick: {}, photo: {}, rain: {}, field: {},
+    kk: (sw.keraniKerja || []).indexOf(e) >= 0 || (PRACTICE_ && KERANI_KERJA_LATIHAN.indexOf(e) >= 0), kd: (sw.keraniDn || []).indexOf(e) >= 0 };
+  var old = dayAdd_(from, -7);
+  function inR(r) { var d = String(r.date).slice(0, 10); return d >= old && d <= today; }
+  function office(r) { return !live_(r) || String(r.phone) === 'OFFICE' || String(r.keyed_by) === 'OWNER-FIX'; }
+  function first(m, k, r, at) {
+    at = at || scoreT_(r);
+    if (!m[k] || at < m[k].at) m[k] = { at: at, by: office(r) ? 'OFFICE' : String(r.keyed_by), got: String(r.received_at || r.keyed_at || '').slice(0, 16) };
+  }
+  function acted(r) { if (!office(r)) F.act[String(r.keyed_by) + '|' + scoreT_(r).slice(0, 10)] = 1; }
+  function stands(tab, key) { var m = {}; standingRows_(tab, e).forEach(function (r) { if (inR(r)) m[key(r)] = 1; }); return m; }
+  function load(tab, m, key, ok, at) {
+    var st = stands(tab, key);
+    readRows_(tab, e).all.forEach(function (r) { acted(r); if (inR(r) && String(r.status) !== 'removed' && st[key(r)] && (!ok || ok(r))) first(m, key(r), r, at && at(r)); });
+  }
+  var day = function (r) { return String(r.date).slice(0, 10); }, trip = function (r) { return String(r.trip); };
+  load('FH_CHIT', F.chit, day);
+  F.present = {};
+  standingRows_('FH_MUSTER', e).forEach(function (r) { if (inR(r) && r.muster === 'H') F.present[day(r)] = 1; });
+  load('FH_WORK', F.kerja, day); load('FH_JOBDAY', F.kerja, day);
+  load('FH_DAYCLOSE', F.tutup, day, function (r) { return String(r.kind || 'close') === 'close'; }, function (r) { return String(r.closed_at || r.keyed_at).slice(0, 16); });
+  load('FH_DISPATCH', F.trips, trip, function (r) { return !!r.trip; });
+  standingRows_('FH_DISPATCH', e).forEach(function (r) { var t = F.trips[trip(r)]; if (t) { t.d = day(r); t.n = (t.n || 0) + (Number(r.bunches) || 0); } });
+  load('FH_TICKET', F.tick, trip, function (r) { return !!r.trip; });
+  // The plan of a leave day (or of tomorrow): when it was made, and "nobody worked" said by the staff.
+  var planned = stands('FH_PLAN', day);
+  readRows_('FH_PLAN', e).all.forEach(function (r) {
+    if (!inR(r)) return;
+    if (/^Tiada kerja/.test(String(r.note))) F.idle[day(r)] = 1;
+    if (!planned[day(r)]) return;                                    // a cancelled plan is no leave
+    var p = F.plan[day(r)]; if (!p || scoreT_(r) < p.at) F.plan[day(r)] = { at: scoreT_(r), by: String(r.keyed_by) };
+  });
+  // What was said: the driver's photo, rain, the Pengurus's answers, the asks.
+  var al = readRows_('FH_ALERT', e), byId = {};
+  F.ans = []; F.fix = {}; F.asks = [];
+  al.all.forEach(function (a) { byId[a.id] = a; });
+  function rainOn(d) { F.rain[d] = 1; }
+  al.standing.forEach(function (a) {
+    if (!live_(a)) return;
+    var ref = String(a.ref), note = String(a.staff_note);
+    if (a.kind === 'answer' && /^DN:/.test(ref) && /gambar/i.test(note)) F.photo[ref.slice(3)] = 1;
+    if (a.kind === 'answer' && /^FO:/.test(ref) && /hujan/i.test(note)) rainOn(ref.slice(3));
+    if (a.kind === 'field' && /hujan/i.test(note)) { rainOn(day(a)); rainOn(dayAdd_(day(a), -1)); }
+    if ((a.kind === 'manswer' || a.kind === 'mhelp') && a.ref) F.ans.push({ ref: ref, at: scoreT_(a), by: String(a.keyed_by) });
+    if (a.kind === 'fixask') { var x = F.fix[a.id] = F.fix[a.id] || {}; x.at = scoreT_(a); }
+    if (a.kind === 'fixdone') { var y = F.fix[ref] = F.fix[ref] || {}; y.done = scoreT_(a); }
+    if ((a.kind === 'jobask' || a.kind === 'sunask') && a.direction && byId[a.replaces]) F.asks.push({ at: scoreT_(byId[a.replaces]), done: scoreT_(a), by: String(a.keyed_by) });
+  });
+  planAsks_(al.standing, e).forEach(function (a) { if ((a.kind === 'jobask' || a.kind === 'sunask') && !a.direction && a.staff_note) F.asks.push({ at: scoreT_(a) }); });
+  standingRows_('FH_JOBDAY', e).forEach(function (r) { if (inR(r) && r.task_code === 'ITF' && /hujan/i.test(String(r.progress))) { rainOn(day(r)); rainOn(dayAdd_(day(r), -1)); } });
+  standingRows_('FH_DAYCLOSE', e).forEach(function (r) { if (inR(r) && /hujan/i.test(String(r.note))) rainOn(day(r)); });
+  // Workers waiting for the Pengurus, and his answer.
+  var wait = {};
+  workerRows_(e).forEach(function (r) {
+    var w = String(r.worker_id), k = String(r.kind);
+    if (/^(new|resigned|absconded)$/.test(k)) { if (live_(r)) F.asks.push(wait[w] = { at: scoreT_(r) }); }
+    else if (/^(approved|rejected|not_absconded)$/.test(k) && wait[w]) { wait[w].done = scoreT_(r); wait[w].by = String(r.keyed_by); delete wait[w]; }
+    else if (k === 'back' && wait[w]) { wait[w].off = 1; delete wait[w]; }
+  });
+  // Fruit: for each harvest day, what of it was still in the field at the end of the next day (11 Nov rule), and after that.
+  var open = afterClose_(e), far = dayAdd_(from, -60);
+  var keepF = function (r) { return live_(r) && open(r) && day(r) >= far; };
+  var cut = standingRows_('FH_WORK', e).filter(function (r) { return r.task_code === HARVEST_CODE && Number(r.bunches) > 0 && keepF(r); }), col = standingRows_('FH_COLLECT', e).filter(keepF);
+  var lotOf = function (r) { return r.lot ? String(r.lot) : r.block ? 'Blk ' + r.block : ''; };
+  function leftOf(d, upTo) {
+    var mine = {}; cut.forEach(function (r) { if (day(r) === d) mine[lotOf(r)] = 1; });
+    return calcBacklog(cut.filter(function (r) { return day(r) <= d; }), col.filter(function (r) { return day(r) <= upTo; }), [], upTo).field
+      .reduce(function (n, x) { return n + (mine[String(x.lot)] ? Number(x.bunches) : 0); }, 0);
+  }
+  cut.forEach(function (r) {
+    var d = day(r); if (d < from || F.field[d]) return;
+    var x = F.field[d] = { due: dayAdd_(d, 1) + ' 23:59', left: leftOf(d, dayAdd_(d, 1) < today ? dayAdd_(d, 1) : today) };
+    if (x.left && x.due.slice(0, 10) < today) { x.left2 = leftOf(d, dayAdd_(d, 2) < today ? dayAdd_(d, 2) : today); x.now = x.left2 ? leftOf(d, today) : 0; }
+  });
+  // Every day the staff had planned ahead and then keyed nothing at all: his leave (nothing else in E-Book says it).
+  F.leave = function (d) { var p = F.plan[d]; return !!(p && p.at.slice(0, 10) < d && !F.act[p.by + '|' + d]); };
+  F.next = function (d) { var n = dayAdd_(d, 1), i = 0; while ((rest(n) || F.leave(n)) && i++ < 20) n = dayAdd_(n, 1); return n; };
+  F.nextWork = function (d) { var n = dayAdd_(d, 1), i = 0; while (rest(n) && i++ < 20) n = dayAdd_(n, 1); return n; };
+  F.chitBy = (lim.chitBy || {})[e] || lim.chit;
+  F.ticketDue = function (d) { var t = ticketDue_(d), i = 0; while (rest(t) && i++ < 20) t = dayAdd_(t, 1); return t + ' ' + lim.ticket; };
+  return F;
+}
+// One person's lines at one estate: s = ok, late, miss (not done, its time past) or nc (not counted, why).
+function scoreLines_(P, F, from, today, now, rest, lim) {
+  var out = [], days = [], d;
+  function ev(k, day, rec, due, why, x) {
+    var s = rec ? (rec.at <= due ? 'ok' : 'late') : now > due ? 'miss' : '';
+    if (!s) return;
+    if (rec && rec.by === 'OFFICE') { s = 'nc'; why = 'office'; }
+    else if (rec && rec.by && rec.by !== P.code) return;              // keyed by another person: his line, not this one's
+    else if (s !== 'ok' && why) s = 'nc';
+    out.push({ k: k, e: F.e, d: day, s: s, at: rec && s === 'late' ? rec.at : '', why: s === 'nc' ? why : '', x: x || '' });
+  }
+  for (d = from; d <= today; d = dayAdd_(d, 1)) if (!rest(d)) days.push(d);
+  if (P.role === 'Staff') days.forEach(function (d) {
+    var lv = F.idle[d] && !F.chit[d] ? 'idle' : F.leave(d) ? 'leave' : '', c = F.chit[d];
+    ev('chit', d, c, d + ' ' + F.chitBy, lv);
+    if (c && F.present[d] && !F.kk) ev('kerja', d, F.kerja[d], d + ' 23:59', lv);
+    if (c && d >= dayCloseFrom_()) {
+      var n = F.next(d), due, w = F.kerja[d], cl = F.tutup[d];
+      if (F.kk) due = n + ' ' + lim.closeClerk;
+      else due = F.chit[n] && F.chit[n].by !== 'OFFICE' ? F.chit[n].at : n + ' 23:59';   // before the next chit, whenever that was
+      ev('tutup', d, cl, due, lv || (F.kk && (!w || w.got > due) ? 'kerja' : ''));
+    }
+    var f = F.field[d];
+    if (f && !F.kd) {
+      var over = now > f.due, fl = F.leave(dayAdd_(d, 1)) || lv ? 'leave' : F.rain[d] ? 'rain' : '';
+      if (!f.left) out.push({ k: 'ramp', e: F.e, d: d, s: 'ok', at: '', why: '', x: '' });
+      else if (over) out.push({ k: 'ramp', e: F.e, d: d, s: fl ? 'nc' : f.now ? 'miss' : 'late', at: '', why: fl, x: String(f.left) });
+    }
+  });
+  if (P.role === 'Clerk' && F.kk) days.forEach(function (d) {
+    var c = F.chit[d], due = F.nextWork(d) + ' ' + lim.kerjaClerk;
+    if (c && F.present[d]) ev('kerja', d, F.kerja[d], due, c.got > due ? 'chit' : '');
+  });
+  if (P.role === (F.kd ? 'Clerk' : 'Staff') || P.role === 'Clerk') Object.keys(F.trips).forEach(function (t) {
+    var x = F.trips[t]; if (!x.d || x.d < from || x.d > today || !(x.n > 0)) return;
+    if (!rest(x.d) && P.role === (F.kd ? 'Clerk' : 'Staff')) ev('dn', x.d, x, F.kd ? F.nextWork(x.d) + ' ' + lim.dnClerk : x.d + ' 23:59', '');
+    if (P.role === 'Clerk' && x.by !== 'OFFICE') { var due = F.ticketDue(x.d); ev('tiket', x.d, F.tick[t], due, F.photo[t] ? 'photo' : x.by !== P.code && x.got > due ? 'dn' : ''); }
+  });
+  if (P.role === 'Manager') {
+    // A late line is his from 5:00 petang (1.58). It is on time when the work is done or he has answered it that same day;
+    // the next morning it reaches the Owner.
+    var line = function (ref, mgDay, r0, d0) {
+      if (r0 && r0.by === 'OFFICE') return;                          // loaded by the office: not his either
+      var done = r0 ? r0.at : '';
+      if (new Date(mgDay + 'T00:00:00Z').getUTCDay() === 0) mgDay = dayAdd_(mgDay, 1);
+      var at = mgDay + ' ' + MGR_FROM;
+      if (mgDay < from || mgDay > today || rest(mgDay) || now < at || (done && done < at)) return;
+      var a = F.ans.filter(function (y) { return (y.ref === ref || (/^FO:/.test(ref) && /^FO:/.test(y.ref))) && y.at >= at; }).sort(function (p, q) { return p.at < q.at ? -1 : 1; })[0];
+      var rec = done && (!a || done <= a.at) ? { at: done } : a ? { at: a.at, by: P.owners[a.by] ? 'OFFICE' : a.by } : null;
+      ev('lewat', mgDay, rec, mgDay + ' 23:59', '', ref.slice(0, 2) + '|' + d0);
+    };
+    for (d = dayAdd_(from, -3); d <= today; d = dayAdd_(d, 1)) {
+      if (d < scoreFrom_()) continue;
+      if (!rest(d) && !F.leave(d) && !(F.idle[d] && !F.chit[d])) {
+        line('CH:' + d, d, F.chit[d], d);
+        if (F.chit[d] && !F.leave(dayAdd_(d, 1))) line('TH:' + d, dayAdd_(d, 1), F.tutup[d], d);
+      }
+      if (F.field[d] && F.field[d].left2) line('FO:' + d, dayAdd_(d, 2), null, d);
+    }
+    Object.keys(F.trips).forEach(function (t) { var x = F.trips[t]; if (x.d >= from && x.n > 0 && x.by !== 'OFFICE') line('DN:' + t, F.ticketDue(x.d).slice(0, 10), F.tick[t], x.d); });
+    Object.keys(F.fix).forEach(function (id) { var x = F.fix[id]; if (x.at && x.at.slice(0, 10) >= from) line('FA:' + id, dayAdd_(x.at.slice(0, 10), 1), x.done ? { at: x.done } : null, x.at.slice(0, 10)); });
+    // An ask is answered before it is 2 days old (then it is "Tersangkut" at the Owner).
+    F.asks.forEach(function (x) {
+      var a = x.at.slice(0, 10); if (x.off || a < from || a > today) return;
+      ev('lulus', a, x.done ? { at: x.done, by: P.owners[x.by] ? 'OFFICE' : x.by } : null, F.nextWork(a) + ' 23:59', '');
+    });
+  }
+  return out;
+}
+function scoreSum_(P, L, month, today) {
+  function tot(a) { var o = { ok: 0, late: 0, miss: 0 }; a.forEach(function (x) { if (x.s !== 'nc') o[x.s]++; }); o.n = o.ok + o.late + o.miss; o.pct = o.n ? Math.floor(o.ok * 100 / o.n) : null; return o; }
+  function between(a, b) { return L.filter(function (x) { return x.d >= a && x.d <= b; }); }
+  function monday(d) { return dayAdd_(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7)); }
+  var M = L.filter(function (x) { return x.d.slice(0, 7) === month; }), T = tot(M), cur = today.slice(0, 7) === month, mon = monday(today);
+  var o = { name: P.name, role: P.role, ests: P.ests, n: T.n, ok: T.ok, late: T.late, miss: T.miss, pct: T.pct, streak: 0, items: [], nc: [], weeks: [], fix: '', ifPct: null,
+    last: cur ? tot(between(dayAdd_(mon, -7), dayAdd_(mon, -1))).pct : null, now: cur ? tot(between(mon, today)).pct : null };
+  SCORE_ORDER.forEach(function (k) {
+    var a = M.filter(function (x) { return x.k === k; }), t = tot(a); if (!t.n) return;
+    var it = { k: k, ok: t.ok, n: t.n, bad: a.filter(function (x) { return x.s === 'late' || x.s === 'miss'; }).sort(function (p, q) { return p.d < q.d ? -1 : 1; }).map(function (x) { return { d: x.d, e: x.e, s: x.s, at: x.at, x: x.x }; }) };
+    o.items.push(it);
+  });
+  var worst = o.items.slice().sort(function (p, q) { return (q.n - q.ok) - (p.n - p.ok); })[0];
+  if (worst && worst.n > worst.ok) { o.fix = worst.k; o.ifPct = Math.floor((T.ok + worst.n - worst.ok) * 100 / T.n); }
+  o.nc = M.filter(function (x) { return x.s === 'nc'; }).sort(function (p, q) { return p.d < q.d ? -1 : p.d > q.d ? 1 : 0; }).map(function (x) { return { d: x.d, e: x.e, k: x.k, why: x.why }; });
+  var end = cur ? today : dayAdd_(month + '-01', 31).slice(0, 8) + '01', w;   // the first day after the month
+  for (w = monday(month + '-01'); w <= today && (cur ? w <= end : w < end); w = dayAdd_(w, 7)) {
+    var a = w.slice(0, 7) === month ? w : month + '-01', b = dayAdd_(w, 6), wt = tot(M.filter(function (x) { return x.d >= w && x.d <= b; }));
+    if (wt.n) { if (b > today) b = today; if (b.slice(0, 7) !== month) b = dayAdd_(dayAdd_(month + '-01', 31).slice(0, 8) + '01', -1); o.weeks.push({ a: a, b: b, pct: wt.pct }); }
+  }
+  var by = {}; L.forEach(function (x) { if (x.s !== 'nc') by[x.d] = by[x.d] || x.s !== 'ok'; });
+  Object.keys(by).sort().reverse().some(function (d) { if (by[d]) return true; o.streak++; return false; });
+  return o;
+}
+function score_(user, req) {
+  var r = String(user.role);
+  if (['Staff', 'Clerk', 'Manager', 'HQ', 'Owner'].indexOf(r) < 0) return { ok: false, error: 'not_allowed' };
+  CLOSED_MEMO_ = null;
+  var now = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), today = now.slice(0, 10), month = String(req.month || '');
+  if (!/^\d{4}-\d{2}$/.test(month) || month > today.slice(0, 7)) month = today.slice(0, 7);
+  var hol = {}; String(req.rest || '').split(',').slice(0, 120).forEach(function (d) { if (/^\d{4}-\d{2}-\d{2}$/.test(d)) hol[d] = 1; });
+  function rest(d) { return !!hol[d] || new Date(d + 'T00:00:00Z').getUTCDay() === 0; }
+  var lim = scoreLim_(), start = scoreFrom_(), out = { ok: true, at: now, today: today, month: month, from: start, me: null, team: [], avg: null };
+  // The estates: where Field & Harvest is open and, but for the Owner and Latihan, where the scorecard is switched on.
+  var live = switches_().live || {}, fh = live['field-harvest'] || [], on = live['baru:skor'] || [];
+  var ests = user.estates.filter(function (e) { return e !== 'SDK' && (isPractice_(user) || (fh.indexOf(e) >= 0 && (r === 'Owner' || on.indexOf(e) >= 0))); });
+  if (today < start || !ests.length) return out;
+  var cur = today.slice(0, 7) === month, from = cur ? dayAdd_(today, -lim.days) : dayAdd_(month + '-01', -lim.days); if (from < start) from = start;
+  var P = [], owners = {};
+  readUsers_().list.forEach(function (u) {
+    var c = String(u.user_code), role = String(u.role);
+    if (role === 'Owner' || role === 'HQ') owners[c] = 1;
+    if (u.status !== 'active' || isTestCode_(c) || isPracticeCode_(c) || c === String(user.user_code)) return;
+    if (['Staff', 'Clerk', 'Manager'].indexOf(role) < 0) return;
+    if (r === 'Manager' ? role === 'Manager' : r !== 'HQ' && r !== 'Owner') return;
+    var es = estatesNow_(u).filter(function (e) { return ests.indexOf(e) >= 0; });
+    if (es.length) P.push({ code: c, name: String(u.name).replace(/^'/, ''), role: role, ests: es });
+  });
+  if (r === 'Staff' || r === 'Clerk' || r === 'Manager') P.push({ code: String(user.user_code), name: String(user.name || '').replace(/^'/, ''), role: r, ests: ests, me: true });
+  var F = {};
+  P.forEach(function (p) {
+    p.owners = owners;
+    var L = [];
+    p.ests.forEach(function (e) { F[e] = F[e] || scoreFacts_(e, from, today, rest, lim); L = L.concat(scoreLines_(p, F[e], from, today, now, rest, lim)); });
+    var s = scoreSum_(p, L, month, today);
+    if (p.me) out.me = s; else out.team.push(s);
+  });
+  out.team.sort(function (a, b) { return (a.pct == null) - (b.pct == null) || a.pct - b.pct || (a.name < b.name ? -1 : 1); });   // the lowest first
+  var sc = out.team.filter(function (x) { return x.pct != null; });
+  if (sc.length) out.avg = Math.round(sc.reduce(function (a, x) { return a + x.pct; }, 0) / sc.length);
+  return out;
 }
 
 // v1.32 C · Betulkan chit semalam: the clerk (or the Owner) asks the staff to fix a chit of the last 3 days.

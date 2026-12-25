@@ -180,7 +180,11 @@ window.EA = window.EA || {};
     // 1.148 (Brief_Borang_Kadar_Upah v1.0, signed by YC Lee 25 Dec 2026 11:55 am): the piece rate form, Part A
     { key: 'kadar', bm: 'Borang kadar upah', en: 'Piece rate form',
     nbm: 'Rekod › Kadar upah: satu kotak bagi setiap kerja dan blok, satu baris bagi setiap pekerja: kuantiti dan hari dari Kerja, kadar dari senarai kadar yang diluluskan. Tiada kadar, tiada jumlah. Ringgit hanya untuk Kerani, Pengurus, Ibu Pejabat dan Pemilik. Kerani tanda sama atau beza dengan kertas; Pengurus lulus bulan itu. Gaji masih di Ekklesia.',
-    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' }];
+    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' },
+    // Kad skor (Brief_Semakan_Harian_Mingguan_Bulanan v1.0, line M4; sample agreed by YC Lee 25 Dec 2026 7:25 am)
+    { key: 'skor', bm: 'Kad skor · Prestasi saya', en: 'Scorecard',
+    nbm: 'Di Hari ini: peratus ikut masa bulan ini, minggu lepas dan minggu ini, apa yang perlu dibaiki dahulu. Tekan untuk butiran. Pengurus, Ibu Pejabat dan Pemilik nampak pasukan. Staf tidak nampak markah orang lain. Mula dikira 4 Jan 2027. Tiada isian baru.',
+    nen: 'On Today: percent on time this month, last week against this week, and what to fix first. Tap for the details. The Manager, HQ and the Owner see the team. Staff never see each other\'s score. Counting starts 4 Jan 2027. Nothing new to key.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

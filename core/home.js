@@ -1000,7 +1000,7 @@
     need_why: ['Rosak: pilih apa yang rosak dan ambil satu gambar.', 'Breakdown: pick what is wrong and take one photo.'],
     bad_state: ['Status tidak dikenali.', 'Unknown status.'],
     bad_svc: ['Rekod servis ini tidak boleh disimpan. Muat semula dan cuba lagi.', 'This service record cannot be saved. Reload and try again.'],
-    // 1.145 Borang penyelenggaraan
+    // 1.147 Borang penyelenggaraan
     bad_form_order: ['Borang belum disemak oleh kerani. Pengurus lulus selepas itu.', 'The clerk has not checked the form yet. The manager approves after that.'],
     bad_form_same: ['Orang yang semak tidak boleh lulus borang yang sama.', 'The person who checked a form may not approve it too.'],
     // 1.130 Pekerja estet lain

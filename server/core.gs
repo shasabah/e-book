@@ -161,7 +161,7 @@ var ROOM_TABS = {
   FL_STATUS: ['reg_no', 'state', 'why', 'photos', 'note'],
   // 1.146: one row per picture kept (the picture itself is a file in the owner's Drive folder; see fotoSave_).
   FL_FOTO:   ['ref_id', 'reg_no', 'n', 'kind', 'file_id', 'bytes'],
-  // 1.145 Borang penyelenggaraan (Brief_Borang_Penyelenggaraan v1.0, signed 25 Dec 2026): the maintenance forms are filled from
+  // 1.147 Borang penyelenggaraan (Brief_Borang_Penyelenggaraan v1.0, signed 25 Dec 2026): the maintenance forms are filled from
   // FH_WORK; only the checks are kept here, one row a check, newest stands. form = the job code. kind tick (date = the work day,
   // result same / diff / none), checked (the clerk's DISEMAK for the month), approved (the manager's LULUS).
   FH_FORMCHECK: ['month', 'form', 'kind', 'result', 'note'],
@@ -378,7 +378,7 @@ function doRead_(user, req) {
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
     return crop_(req.estate, String(req.month));
   }
-  if (req.action === 'forms') {   // 1.145
+  if (req.action === 'forms') {   // 1.147
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
     return forms_(req.estate, String(req.month));
   }
@@ -516,7 +516,7 @@ function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   if (r === 'Clerk' && KERANI_DN_TABS.indexOf(tab) >= 0 && row && (keraniDn || switches_().keraniDn || []).indexOf(String(row.estate)) >= 0) return true;
   // 1.123: in Latihan (the practice book) at Meliau only, so it can be tried before the switch (YC Lee 9 Dec)
   if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && ((isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
-  if (tab === 'FH_FORMCHECK') return formMay_(user, row, keraniKerja);   // 1.145
+  if (tab === 'FH_FORMCHECK') return formMay_(user, row, keraniKerja);   // 1.147
   // v1.49 SEMAK PETAK: the Staf bertugas ticks which lots have had the round (LIST_LOTSTART), for his own estate.
   // It is a record of field work, not a shared list, so the staff may write it; every tick is a new row.
   if (tab === 'LIST_LOTSTART') return r === 'Staff' || r === 'Owner' || r === 'HQ';
@@ -3672,7 +3672,7 @@ function svcErr_(user, tab, row, adding) {
   return 'bad_svc';
 }
 
-// ---------------- 1.145 Borang penyelenggaraan · the group's maintenance forms, filled from Kerja (Brief v1.0, 25 Dec 2026) ----------------
+// ---------------- 1.147 Borang penyelenggaraan · the group's maintenance forms, filled from Kerja (Brief v1.0, 25 Dec 2026) ----------------
 // F2 = Form002 Loose Fruit, F3 = Form003 Maintenance 1, F4 = Form004 Maintenance 2 (manuring, spraying). Machine operators have
 // their own log book; general jobs (creche, guard, houses) have no maintenance form.
 var FORM_OF_ = (function () {

@@ -763,7 +763,7 @@ body.rb-room header.top { display: none; }
 #rn-box, .rn-more { min-width: 0; max-width: 100%; }
 .rn-scroll { overflow-x: auto; max-width: calc(100vw - 32px); }
 /* 1.140 KALENDAR | BORANG */
-/* 1.145 Rekod › Borang (rooms/field/forms.js) */
+/* 1.147 Rekod › Borang (rooms/field/forms.js) */
 .fm-list { display: grid; gap: 8px; margin: 10px 0; }
 .fm-f { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 58px; padding: 8px 14px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid rgba(0,0,0,.16); border-radius: 14px; cursor: pointer; }
 .fm-f.on { border: 2px solid var(--ok); } .fm-f b { display: block; } .fm-f small { color: var(--muted); }

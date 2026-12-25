@@ -109,6 +109,27 @@
     if (u.stage === 'soon') return ['', T('Hampir', 'Nearly due')];
     return [s && s.chk && s.chk.r === 'ok' && dDiff(s.date, today()) < 31 ? 'ok' : 'gy', s && s.chk && s.chk.r === 'ok' && dDiff(s.date, today()) < 31 ? T('Disahkan', 'Confirmed') : T('Belum', 'Not yet')];
   }
+  // 1.146: the pictures kept for one record. Filled after the page is drawn: first what still waits in this phone, then what the office keeps.
+  function picBox(est, ref, n) { return ref && n > 0 && EA.foto ? '<div class="sv-pics" data-pics="' + esc(est + '|' + ref) + '" data-n="' + n + '"><small class="sv-mut">' + T('Memuat gambar…', 'Loading the photos…') + '</small></div>' : ''; }
+  function picHtml(list, wait) { return list.map(function (x) { return x.data ? '<button type="button" class="sv-pic" data-big="1"><img alt="' + T('Gambar ', 'Photo ') + x.n + '" src="data:image/jpeg;base64,' + x.data + '">' + (wait ? '<small class="sv-amb">' + T('menunggu dihantar', 'waiting to be sent') + '</small>' : '') + '</button>' : ''; }).join(''); }
+  function loadPics() {
+    if (!EA.foto || !el) return;
+    Array.prototype.forEach.call(el.querySelectorAll('[data-pics]'), function (box) {
+      if (box.dataset.done) return; box.dataset.done = '1';
+      var k = box.dataset.pics.split('|'), est = k[0], ref = k[1], want = Number(box.dataset.n) || 0;
+      EA.foto.local(ref).then(function (loc) {
+        if (loc.length) box.innerHTML = picHtml(loc, true);
+        return EA.foto.get(est, ref).then(function (got) {
+          if (!document.body.contains(box)) return;
+          var have = (got || []).filter(function (x) { return x.data; }), ns = have.map(function (x) { return x.n; }), rest = loc.filter(function (x) { return ns.indexOf(x.n) < 0; });
+          var h = picHtml(have, false) + picHtml(rest, true), miss = want - have.length - rest.length;
+          if (!got && !loc.length) h = '<small class="sv-mut">' + T('Perlu talian untuk lihat gambar.', 'A line is needed to see the photos.') + '</small>';
+          else if (miss > 0) h += '<small class="sv-mut">' + (have.length + rest.length ? miss + T(' gambar belum sampai.', ' photos have not arrived yet.') : T('Gambar belum sampai ke E-Book.', 'The photos have not reached E-Book yet.')) + '</small>';
+          box.innerHTML = h;
+        });
+      }).catch(function () {});
+    });
+  }
   function typeNow(u) { var s = u.open && u.svc.find(function (x) { return x.id === u.open; }); return s ? s.type : u.next; }   // the service that waits, else the next one
   function typeName(t, big) { return t === 'major' ? (big ? T('servis BESAR', 'MAJOR service') : T('BESAR', 'MAJOR')) : (big ? T('servis kecil', 'minor service') : T('Kecil', 'Minor')); }
   function row(u, L) {
@@ -143,7 +164,7 @@
     for (var i = 0; i < first; i++) cells += '<span></span>';
     for (var d = 1; d <= nd; d++) { var k = y + '-' + p2(mo + 1) + '-' + p2(d), e = ev[k]; cells += '<span class="cd' + (e ? ' v' + e.c : '') + (k === t ? ' td' : '') + '">' + d + (e && e.c !== 'b' ? '<b>' + (e.type === 'major' ? 'B' : 'K') + '</b>' : '') + '</span>'; }
     var hist = u.svc.map(function (s) { return { d: s.date + ' ' + s.at, h: '<div class="sv-row"><span><b>' + dmy(s.date) + ' · ' + typeName(s.type, true) + '</b><small>Meter ' + (s.bad ? T('rosak', 'broken') : num(s.meter) + ' ' + unitName(u)) + ' · ' + esc(s.by || '') + '</small></span><span class="sv-p ' + (s.chk ? (s.chk.r === 'ok' ? 'ok' : 'bad') : '') + '">' + (s.chk ? (s.chk.r === 'ok' ? T('Disahkan', 'Confirmed') : T('Dipulangkan', 'Sent back')) : T('Tunggu Liew', 'Waiting for Liew')) + '</span></div>' }; })
-      .concat(u.bd.map(function (b) { return { d: b.from + ' 00:00', h: '<div class="sv-row"><span><b>' + dmy(b.from) + ' · ' + esc(b.why || T('rosak', 'breakdown')) + '</b><small>' + (b.to ? '' : T('masih rosak · ', 'still down · ')) + b.days + T(' hari', ' days') + '</small></span><span class="sv-p bad">' + T('Rosak', 'Breakdown') + '</span></div>' }; }))
+      .concat(u.bd.map(function (b) { return { d: b.from + ' 00:00', h: '<div class="sv-row"><span><b>' + dmy(b.from) + ' · ' + esc(b.why || T('rosak', 'breakdown')) + '</b><small>' + (b.to ? '' : T('masih rosak · ', 'still down · ')) + b.days + T(' hari', ' days') + '</small></span><span class="sv-p bad">' + T('Rosak', 'Breakdown') + '</span></div>' + picBox(u.est, b.id, 1) }; }))
       .sort(function (x, z) { return x.d < z.d ? 1 : -1; }).map(function (x) { return x.h; }).join('');
     var items = u.items[nx.type] && u.items[nx.type].length ? u.items[nx.type] : u.items.minor;
     return '<div class="sv-box' + (nx.now ? ' red' : '') + '"><small>' + T('Servis seterusnya', 'Next service') + '</small><b class="sv-big' + (nx.now ? ' sv-red' : '') + '">' + (nx.now ? T('Sekarang · sampai masa', 'Now · due') : dmy(nx.d) || '—') + ' · ' + typeName(nx.type) + '</b><span>' +
@@ -160,8 +181,15 @@
   function dateOf() { var t = today(); return form.d === 'yest' ? dAdd(t, -1) : form.d === 'other' ? (form.dt || '') : t; }
   function mval() { return Number(String(form.m || '').replace(/\D/g, '')) || 0; }
   function needPhotos() { return form.by === 'bengkel' ? 3 : 2; }
-  function photos() { return (form.f1 ? 1 : 0) + (form.f2 ? 1 : 0) + (form.by === 'bengkel' && form.f3 ? 1 : 0); }
-  function foto(n, bm, en, sbm, sen) { return '<label class="sv-foto' + (form['f' + n] ? ' on' : '') + '"><input type="file" accept="image/*" capture="environment" data-f="' + n + '" hidden>' + (form['f' + n] ? '✅ ' : '📷 ') + T(bm, en) + '<small>' + T(sbm, sen) + '</small></label>'; }
+  function photos() { return (form.f1 === 1 ? 1 : 0) + (form.f2 === 1 ? 1 : 0) + (form.by === 'bengkel' && form.f3 === 1 ? 1 : 0); }
+  // 1.146: the picture itself is kept (EA.foto): made small and stamped on the phone, sent after its record.
+  function stamp(reg) { var d = new Date(), me = EA.currentUser() || {}; return dmy(today()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ' · ' + (me.name || '') + ' · ' + reg; }
+  function putPics(r, est, reg, kinds) {
+    if (!EA.foto || !r || !r.id) return;
+    var jobs = []; kinds.forEach(function (k, i) { var d = form['d' + (i + 1)]; if (d && form['f' + (i + 1)] === 1) jobs.push(EA.foto.put({ ref: r.id, n: i + 1, kind: k, est: est, reg: reg, data: d, at: r.keyed_at || '' })); });
+    Promise.all(jobs).then(function () { return EA.send ? EA.send() : 0; }).catch(function () {}).then(function () { return EA.foto.sendAll(); }).catch(function () {}).then(function () { if (el && document.body.contains(el) && !el.querySelector('#sv-m, #sv-n, #sv-bn, [data-mt]')) draw(); });
+  }
+  function foto(n, bm, en, sbm, sen) { return '<label class="sv-foto' + (form['f' + n] ? ' on' : '') + '"><input type="file" accept="image/*" capture="environment" data-f="' + n + '" hidden>' + (form['f' + n] === 2 ? '⏳ ' : form['f' + n] ? '✅ ' : '📷 ') + T(bm, en) + '<small>' + T(sbm, sen) + '</small></label>'; }
   function keyIn(u, a) {
     var items = u.items[u.next] && u.items[u.next].length ? u.items[u.next] : u.items.minor, x = form.x || [], dk = form.d || 'today', mv = mval();
     var ok1 = !!form.bad || mv > u.last.meter, ok2 = x.length > 0, ok3 = photos() >= needPhotos(), h = '';
@@ -194,7 +222,7 @@
     var items = u.items[s.type] && u.items[s.type].length ? u.items[s.type] : s.items, prev = u.svc.filter(function (x) { return x !== s && x.date <= s.date && !x.bad && (!x.chk || x.chk.r !== 'back'); })[0];
     return '<dl class="sv-kv"><dt>' + T('Tarikh servis', 'Service date') + '</dt><dd>' + dmy(s.date) + ' · ' + typeName(s.type) + '</dd><dt>Meter</dt><dd>' + (s.bad ? '<span class="sv-red">' + T('Meter rosak', 'Meter broken') + '</span>' : num(s.meter) + ' ' + unitName(u)) + '</dd><dt>' + T('Dikunci oleh', 'Keyed by') + '</dt><dd>' + esc(s.by || '') + ' · ' + (s.done === 'bengkel' ? T('Bengkel luar', 'Outside workshop') : T('Sendiri', 'At the estate')) + '</dd></dl>' +
       '<div><small class="sv-mut">' + T('Bahan diguna', 'Materials used') + '</small>' + items.map(function (x) { var on = s.items.indexOf(x) >= 0; return '<div class="sv-ck">' + (on ? '☑ ' : '☐ ') + esc(x) + (on ? '' : '<b class="sv-red sv-r">' + T('tidak ditukar', 'not changed') + '</b>') + '</div>'; }).join('') + '</div>' +
-      '<div class="sv-foto">📷 ' + s.photos + T(' gambar diambil', ' photos taken') + '<small>' + T('Kamera sahaja · ', 'Camera only · ') + esc(s.at) + ' · ' + esc(s.by || '') + '</small></div>' + (s.note ? '<p><small class="sv-mut">' + T('Nota', 'Note') + '</small>' + esc(s.note) + '</p>' : '') +
+      '<div class="sv-foto">📷 ' + s.photos + T(' gambar diambil', ' photos taken') + '<small>' + T('Kamera sahaja · ', 'Camera only · ') + esc(s.at) + ' · ' + esc(s.by || '') + '</small></div>' + picBox(u.est, s.id, s.photos) + (s.note ? '<p><small class="sv-mut">' + T('Nota', 'Note') + '</small>' + esc(s.note) + '</p>' : '') +
       (s.chk ? '<p class="' + (s.chk.r === 'ok' ? 'sv-okt' : 'sv-red') + '"><b>' + (s.chk.r === 'ok' ? T('Disahkan · ', 'Confirmed · ') : T('Dipulangkan · ', 'Sent back · ')) + esc(s.chk.by) + '</b> ' + esc(s.chk.note || '') + '</p>' :
         L && canConf(ctx.user) ? (form.back ? '<label class="sv-f">' + T('Kenapa dipulangkan?', 'Why is it sent back?') + '<textarea id="sv-bn" rows="2" placeholder="' + T('cth. gambar tidak jelas, ambil semula', 'e.g. photo not clear, take it again') + '">' + esc(form.bn || '') + '</textarea></label><p id="sv-err" class="sv-err" role="alert"></p><button type="button" class="btn btn-main sv-bad" data-r2="1">SEND BACK<small>PULANGKAN</small></button>' :
           '<p id="sv-err" class="sv-err" role="alert"></p><button type="button" class="btn btn-main" data-c="1">CONFIRMED<small>DISAHKAN</small></button><button type="button" class="btn btn-ghost sv-bad" data-r="1">SEND BACK<small>PULANGKAN · ' + T('dengan nota', 'with a note') + '</small></button>') :
@@ -251,7 +279,7 @@
     var need = function (u) { return late(u) || u.stage === 'soon' || (u.back && !u.open); }, todo = due.filter(need), rest = due.filter(function (u) { return !need(u); });
     h += '<div class="sv-sum"><div><b class="sv-red">' + due.filter(late).length + '</b>' + T('Sampai masa', 'Due') + '</div><div><b class="sv-amb">' + due.filter(function (u) { return u.stage === 'soon'; }).length + '</b>' + T('Hampir', 'Nearly due') + '</div><div><b class="sv-okt">' + wait.length + '</b>' + T('Tunggu Liew', 'With Liew') + '</div></div>' +
       '<div class="sv-box"><b>' + T('Hari ini · untuk anda', 'Today · for you') + '</b><span>' + B.Servis + T(' servis sampai masa · ', B.Servis === 1 ? ' service due · ' : ' services due · ') + due.filter(function (u) { return u.stage === 'soon'; }).length + T(' hampir · ', ' nearly due · ') + B.Status + T(' rosak', ' down') + (keyed.length ? T(' · meter minggu ini ', ' · meter this week ') + (keyed.length - B.Meter) + ' / ' + keyed.length : '') + '</span>' +
-      '<small class="' + (w ? 'sv-amb' : '') + '" id="sv-wait">' + (w ? w + T(' rekod menunggu dihantar', ' records waiting to be sent') : T('Semua sudah dihantar', 'Everything is sent')) + '</small></div>' +
+      '<small class="' + (w ? 'sv-amb' : '') + '" id="sv-wait">' + (w ? w + T(' rekod menunggu dihantar', ' records waiting to be sent') : T('Semua sudah dihantar', 'Everything is sent')) + '</small>' + (EA.foto && EA.foto.waiting() ? '<small class="sv-amb" id="sv-fwait">' + EA.foto.waiting() + T(' gambar menunggu dihantar', ' photos waiting to be sent') + '</small>' : '') + '</div>' +
       '<h2 class="sv-h">' + T('Perlu dibuat', 'To do') + '<small>' + T('Jam atau bulan, mana dahulu', 'Hours or months, whichever comes first') + '</small></h2>' + (todo.map(function (u) { return row(u); }).join('') || '<p class="hint">' + T('Semua sudah.', 'All done.') + '</p>') +
       (rest.length ? '<h2 class="sv-h">' + T('Belum sampai masa', 'Not due yet') + '</h2>' + rest.map(function (u) { return row(u); }).join('') : '') +
       (wait.length ? '<h2 class="sv-h">' + T('Tunggu Liew', 'Waiting for Liew') + '</h2>' + wait.map(function (u) { return row(u); }).join('') : '');
@@ -304,6 +332,7 @@
     return r;
   }
   async function ask() {
+    if (EA.foto) EA.foto.sendAll().then(function (n) { if (n && el && document.body.contains(el) && !el.querySelector('#sv-m, #sv-n, #sv-bn, [data-mt]')) draw(); }).catch(function () {});   // 1.146
     var all = view() === 'L', k = key(ctx.estate, all); if (busy === k) return; busy = k; askedAt[k] = Date.now();
     var j = null; try { j = EA.askFull ? await EA.askFull('servis', { estate: ctx.estate, all: all ? 1 : 0 }) : await EA.ask('servis', { estate: ctx.estate, all: all ? 1 : 0 }); } catch (e) {}
     busy = '';
@@ -311,7 +340,7 @@
     else bad[k] = j && /unknown_action|bad_action/.test(String(j.error)) ? 'old' : 'no';
     if (el && document.body.contains(el) && !el.hidden && location.hash.indexOf('fleet') >= 0 && !el.querySelector('#sv-m, #sv-n, #sv-bn, [data-mt]')) draw();
   }
-  function draw() { el.innerHTML = '<div class="sv">' + html() + '</div>'; wire(); dif(); }
+  function draw() { el.innerHTML = '<div class="sv">' + html() + '</div>'; wire(); dif(); loadPics(); }
   function wire() {
     var a = data(), u = a && open ? find(a, open) : null;
     el.querySelector('#sv-back').onclick = function () {
@@ -324,7 +353,13 @@
     el.onchange = function (e) {
       var t = e.target; if (!t.dataset) return;
       if (t.dataset.i) { keep(); draw(); }
-      else if (t.dataset.f && t.files && t.files.length) { keep(); form['f' + t.dataset.f] = 1; draw(); }
+      else if (t.dataset.f && t.files && t.files.length) {
+        keep(); var fn = t.dataset.f, fileF = t.files[0], fu = (open || pick) && data() ? find(data(), open || pick) : null, f0 = form;
+        if (!EA.foto) { form['f' + fn] = 1; draw(); return; }
+        form['f' + fn] = 2; draw();                                   // 2 = being made small
+        EA.foto.take(fileF, stamp(fu ? fu.reg : '')).then(function (pc) { if (f0 !== form) return; keep(); form['f' + fn] = 1; form['d' + fn] = pc.data; draw(); })
+          .catch(function () { if (f0 !== form) return; keep(); form['f' + fn] = 0; delete form['d' + fn]; err(T('Gambar tidak dapat dibaca. Ambil semula.', 'The photo could not be read. Take it again.')); });
+      }
     };
     el.onclick = function (e) {
       var b = e.target.closest('button'); if (!b || b.id === 'sv-back' || !el.contains(b)) return;
@@ -333,6 +368,7 @@
       if (g.t) { tab = Number(g.t); toast = ''; form = {}; draw(); return; }
       if (g.o) { open = g.o; sub = 0; cm = 0; form = {}; toast = ''; draw(); window.scrollTo(0, 0); return; }
       if (g.sub) { keep(); sub = Number(g.sub); cm = 0; draw(); return; }
+      if (g.big) { b.classList.toggle('big'); return; }   // 1.146: tap a picture to see it large, tap again to make it small
       if (g.cm) { cm += Number(g.cm); draw(); return; }
       if (g.p) { pick = g.p; form = {}; toast = ''; draw(); window.scrollTo(0, 0); return; }
       if (g.day) { keep(); form.d = g.day; draw(); return; }
@@ -350,7 +386,8 @@
       }
       if (g.send && u) {
         var items = u.items[u.next] && u.items[u.next].length ? u.items[u.next] : u.items.minor;
-        save('FL_SVC', u.est, { date: dateOf(), reg_no: u.reg, type: u.next, meter: form.bad ? '' : mval(), meter_bad: form.bad ? 'Y' : '', items: (form.x || []).map(function (i) { return items[i]; }).join('|'), done_by: form.by || 'sendiri', photos: photos(), note: form.n || '' });
+        var rs = save('FL_SVC', u.est, { date: dateOf(), reg_no: u.reg, type: u.next, meter: form.bad ? '' : mval(), meter_bad: form.bad ? 'Y' : '', items: (form.x || []).map(function (i) { return items[i]; }).join('|'), done_by: form.by || 'sendiri', photos: photos(), note: form.n || '' });
+        putPics(rs, u.est, u.reg, ['meter', 'penapis', 'bil']);
         toast = T('Dihantar kepada Liew · ', 'Sent to Liew · ') + u.reg; open = ''; form = {}; sub = 0; draw(); window.scrollTo(0, 0); return;
       }
       if (g.c && u && u.open) {
@@ -378,8 +415,9 @@
       if (g.ssave && pu) {
         if (!form.ns) return err(T('Pilih status.', 'Pick a status.'));
         if (form.ns === 'B' && !form.why) return err(T('Pilih apa yang rosak.', 'Pick what is wrong.'));
-        if (form.ns === 'B' && !form.f1) return err(T('Ambil satu gambar.', 'Take one photo.'));
-        save('FL_STATUS', pu.est, { reg_no: pu.reg, state: form.ns, why: form.ns === 'B' ? form.why : '', photos: form.ns === 'B' ? 1 : 0, note: '' });
+        if (form.ns === 'B' && form.f1 !== 1) return err(form.f1 === 2 ? T('Tunggu gambar siap.', 'Wait for the photo to finish.') : T('Ambil satu gambar.', 'Take one photo.'));
+        var rst = save('FL_STATUS', pu.est, { reg_no: pu.reg, state: form.ns, why: form.ns === 'B' ? form.why : '', photos: form.ns === 'B' ? 1 : 0, note: '' });
+        if (form.ns === 'B') putPics(rst, pu.est, pu.reg, ['rosak']);
         toast = pu.reg + ' · ' + T(ST[form.ns][0], ST[form.ns][1]) + (form.ns === 'B' ? T(' · Liew dimaklumkan', ' · Liew is told') : ''); pick = ''; form = {}; draw(); return;
       }
     };

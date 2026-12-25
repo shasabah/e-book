@@ -20,6 +20,7 @@ Sheet.prototype.getRange = function (r, c, nr, nc) { const s = this; const get =
   return { getValues: get, getDisplayValues: () => get().map(x => x.map(v => v === '' || v == null ? '' : String(v))), getDisplayValue: () => String(get()[0][0]),
     setValue: v => { while (s.rows.length < r) s.rows.push([]); s.rows[r - 1][c - 1] = unq(v); },
     setValues: v => { v.forEach((row, i) => row.forEach((x, j) => { while (s.rows.length < r + i) s.rows.push([]); s.rows[r - 1 + i][c - 1 + j] = unq(x); })); },
+    createTextFinder: txt => ({ matchEntireCell: () => ({ findNext: () => { const i = get().findIndex(x => String(x[0]) === String(txt)); return i < 0 ? null : { getRow: () => r + i }; } }) }),   // 1.146: saveRow looks for the same id
     setNumberFormat: () => {} }; };
 function Book(id, name) { this.id = id; this.name = name; this.tabs = []; }
 Book.prototype.getSheetByName = function (n) { return this.tabs.find(t => t.name === n) || null; };
@@ -48,6 +49,15 @@ const ctx = {
 const RD = Date, NOW0 = { t: RD.UTC(2027, 1, 3, 2, 0) };   // Wed 3 Feb 2027, 10:00 am in Sabah
 class FD extends RD { constructor(...a) { if (a.length) super(...a); else super(NOW0.t); } static now() { return NOW0.t; } }
 ctx.Date = FD;
+ctx.console = { error: (...a) => console.log('OFFICE', String(a[0]).slice(0, 600)) };
+// 1.146: a made-up Drive, so the pictures have somewhere to go
+const drive = { files: {}, folders: {} };
+ctx.DriveApp = {
+  createFolder: n => { const id = 'F' + (Object.keys(drive.folders).length + 1); const f = { getId: () => id, name: n, createFile: b => { const fid = 'D' + (Object.keys(drive.files).length + 1); drive.files[fid] = { bytes: b.bytes, name: b.name, folder: id, trashed: false }; return { getId: () => fid, setTrashed: v => { drive.files[fid].trashed = v; } }; } }; drive.folders[id] = f; return f; },
+  getFolderById: id => { if (!drive.folders[id]) throw new Error('nf'); return drive.folders[id]; },
+  getFileById: id => { const f = drive.files[id]; if (!f || f.trashed) throw new Error('nf'); return { getBlob: () => ({ getBytes: () => f.bytes }) }; }
+};
+Object.assign(ctx.Utilities, { base64Decode: s => Array.from(Buffer.from(s, 'base64')).map(x => x > 127 ? x - 256 : x), base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), newBlob: (bytes, type, name) => ({ bytes, type, name }) });
 vm.createContext(ctx); vm.runInContext(code, ctx);
 ctx.setupTestCopy();
 ctx.addUser('OWN-ALL-01', 'Pemilik Contoh', 'Owner', 'SDK,MELU,SSGT,PTAN,TKRS,KWNN', '583920');
@@ -137,6 +147,24 @@ check('Latihan: made-up machines with no loading, one already due; anyone practi
 const d0 = r.units.find(u => u.reg === 'TR8010');
 check('Latihan: the same login keys a service and confirms it, in the practice book only', ok1(save('clk', 'FL_SVC', SVC('TR8010', { meter: d0.last.meter + 200 }), 'KWNN', LAT)) && (() => { const u = sv('clk', 'KWNN', LAT).units.find(x => x.reg === 'TR8010'); return u.stage === 'wait' && ok1(save('clk', 'FL_SVCCHK', { svc_id: u.open, reg_no: 'TR8010', result: 'ok', note: '' }, 'KWNN', LAT)); })() &&
   sv('clk', 'KWNN', LAT).units.find(x => x.reg === 'TR8010').stage === 'none' && rowsOf('FL_SVC') === liveSvc && rowsOf('FL_SVCCHK') === liveChk && rowsOf('FL_SVC', T0) === 1);
+// 1.146 Gambar servis: the pictures are kept, in the practice folder here
+const JPG = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(400, 7)]).toString('base64'), PNGB = Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47]), Buffer.alloc(400, 7)]).toString('base64');
+const foto = (who, o, extra) => post(Object.assign({ action: 'foto', estate: 'KWNN' }, key(who), o, extra));
+const fget = (who, ref, extra, est) => post(Object.assign({ action: 'fotoGet', estate: est || 'KWNN', ref }, key(who), extra));
+const sid = T0.getSheetByName('FL_SVC').rows[1][0], nFiles = () => Object.values(drive.files).filter(f => !f.trashed).length;
+check('1.146: a picture whose record has not arrived waits; nothing is kept', foto('clk', { ref: 'NOPE', n: 1, kind: 'meter', data: JPG }, LAT).error === 'foto_wait' && nFiles() === 0);
+r = foto('clk', { ref: sid, n: 1, kind: 'meter', data: JPG, at: '2027-02-03 10:00' }, LAT);
+check('1.146: the picture is kept: one file in the practice folder, one FL_FOTO row with its file', r.ok && nFiles() === 1 && rowsOf('FL_FOTO', T0) === 1 && /LATIHAN/.test(Object.values(drive.folders)[0].name) && Object.values(drive.files)[0].name.indexOf(sid) > 0, JSON.stringify(r));
+r = foto('clk', { ref: sid, n: 1, kind: 'meter', data: JPG, at: '2027-02-03 10:00' }, LAT);
+check('1.146: the same picture sent twice is kept once', r.ok && r.dup && nFiles() === 1 && rowsOf('FL_FOTO', T0) === 1);
+check('1.146: only a JPEG of a sane size is taken', foto('clk', { ref: sid, n: 2, kind: 'penapis', data: PNGB }, LAT).error === 'bad_foto' && foto('clk', { ref: sid, n: 2, kind: 'x', data: 'A'.repeat(500000) }, LAT).error === 'bad_foto' && foto('clk', { ref: sid, n: 4, kind: 'x', data: JPG }, LAT).error === 'bad_foto' && nFiles() === 1);
+check('1.146: a picture goes only with a record he keyed himself', foto('kp2', { ref: sid, n: 2, kind: 'penapis', data: JPG }, LAT).error === 'not_allowed' && nFiles() === 1);
+r = save('clk', 'FL_FOTO', { ref_id: sid, reg_no: 'TR8010', n: 2, kind: 'x', file_id: 'FAKE', bytes: 1 }, 'KWNN', LAT);
+check('1.146: a phone cannot write a picture row by itself', !ok1(r) && er(r) === 'not_allowed' && rowsOf('FL_FOTO', T0) === 1, JSON.stringify(r).slice(0, 200));
+r = fget('clk', sid, LAT);
+check('1.146: the picture reads back the same, with who and when', r.ok && r.fotos.length === 1 && r.fotos[0].data === JPG && r.fotos[0].n === 1 && r.fotos[0].at === '2027-02-03 10:00' && !!r.fotos[0].by, JSON.stringify(r).slice(0, 200));
+check('1.146: another estate, or a login that neither keys nor confirms, sees no picture', fget('stf', sid, null).error === 'not_your_estate' && fget('clk', sid, null).error === 'not_allowed');
+check('1.146: the real book and the real folder got nothing from practice', rowsOf('FL_FOTO') === 0 && Object.keys(drive.folders).length === 1);
 check('no service record ever writes a work line or a chit', rowsOf('FH_WORK') === 1 && rowsOf('FH_MACHDAY') === 3);
 
 const { chromium } = require('playwright');
@@ -159,7 +187,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const settle = async p => { await p.clock.runFor(4000); await p.waitForTimeout(350); };
   const go = async p => { await p.evaluate(() => { location.hash = 'fleet'; }); await p.waitForSelector('#room .sv'); await settle(p); };
   const txt = async (p, s) => (await p.innerText(s || '#room')).replace(/\s+/g, ' ');
-  const shot = async (p, sel) => { await p.setInputFiles(sel, { name: 'g.png', mimeType: 'image/png', buffer: PNG }); await p.waitForTimeout(80); };
+  const shot = async (p, sel) => { await p.setInputFiles(sel, { name: 'g.png', mimeType: 'image/png', buffer: PNG }); for (let i = 0; i < 60; i++) { await p.waitForTimeout(50); if (await p.evaluate(s => { const x = document.querySelector(s); return !!x && /✅/.test(x.parentElement.textContent); }, sel)) break; } };   // 1.146: the picture is made small first
   const LIVE = { live: true };
 
   let p = await open('kp', 'KWNN');
@@ -257,6 +285,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   // 1.145: five small fixes from the Owner's first try
   const relang = async l => { await p.evaluate(x => { EA.setLang(x); location.hash = ''; }, l); await p.waitForTimeout(100); await p.reload(); await p.evaluate(() => { window.EA_TEST_BARU_servis = 1; }); await p.waitForSelector('#home:not([hidden])'); await p.clock.runFor(1500); await p.waitForTimeout(400); await go(p); };
   check('1.145: the estate shows by its name, not its code', /Kawananan/.test(await p.innerText('#room .room-top')) && !/KWNN/.test(await p.innerText('#room .room-top')), await txt(p, '#room .room-top'));
+  const big = await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 3000; c.height = 4000; const g = c.getContext('2d'); for (let i = 0; i < 4000; i++) { g.fillStyle = 'hsl(' + (i * 37 % 360) + ',80%,' + (30 + i % 40) + '%)'; g.fillRect((i * 97) % 3000, (i * 53) % 4000, 180, 140); } const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); const o = await EA.foto.take(new File([b], 'x.jpg', { type: 'image/jpeg' }), '03/02/27 10:00 · Penjaga Contoh · TR1'); return { in: b.size, out: o.bytes, head: atob(o.data.slice(0, 4)).charCodeAt(0) }; });
+  check('1.146: a 12-megapixel photo is made small on the phone (under 280 KB) and stays a JPEG', big.in > 500000 && big.out <= 280000 && big.out > 20000 && big.head === 255, JSON.stringify(big));
   check('1.145: To do holds only what needs the keeper; the rest sit under "Belum sampai masa"', /Perlu dibuat[\s\S]*TR8008[\s\S]*Belum sampai masa[\s\S]*EX8040/.test(await p.innerText('#room')) && !/Perlu dibuat[\s\S]*EX8040[\s\S]*Belum sampai masa/.test(await p.innerText('#room')), t.slice(0, 400));
   await p.locator('#sv-tabs button').nth(1).click(); await p.waitForTimeout(100); await p.fill('[data-mt="TR8008"]', '1'); await p.click('[data-msave]'); await p.waitForTimeout(100);
   const e145 = await p.innerText('#sv-err'); await p.locator('[data-mt="TR8008"]').pressSequentially('2'); await p.waitForTimeout(80);
@@ -269,9 +299,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await p.click('[data-o="KWNN|EX8040"]'); await p.waitForTimeout(100); await p.fill('#sv-m', '3300'); await p.click('[data-all]'); await shot(p, '[data-f="1"]'); await shot(p, '[data-f="2"]'); await p.click('[data-save]'); await p.waitForTimeout(100);
   check('Latihan: a service before it is due is allowed, with a note', /Servis awal/.test(await txt(p)));
   await p.click('[data-send]'); await settle(p); await p.evaluate(() => EA.send && EA.send()); await settle(p);
+  const f146 = rowsOf('FL_FOTO', T0); await p.evaluate(() => EA.foto.sendAll()); await p.waitForTimeout(300); await settle(p);
+  check('1.146: the two pictures of that service reached the practice book, and none still waits in the phone', (() => { const sh = T0.getSheetByName('FL_FOTO'), c = sh.rows[0].indexOf('reg_no'); return sh.rows.filter(x => x[c] === 'EX8040').length; })() === 2 && await p.evaluate(() => EA.foto.recount().then(c => c.p + c.r)) === 0, 'rows ' + f146 + '→' + rowsOf('FL_FOTO', T0));
   await p.click('#sv-who [data-w="1"]'); await settle(p);
   check('Latihan: as Liew he sees it waiting, and the made-up machines stand at this estate only', /Menunggu disahkan/.test(await txt(p)) && await p.locator('[data-o="KWNN|EX8040"]').count() === 1 && await p.locator('[data-o]').count() === 6, (await txt(p)).slice(0, 300));
-  await p.click('[data-o="KWNN|EX8040"]'); await p.waitForTimeout(100); await p.click('[data-c]'); await settle(p); await p.evaluate(() => EA.send && EA.send()); await settle(p);
+  await p.click('[data-o="KWNN|EX8040"]'); await p.waitForTimeout(100); for (let i = 0; i < 40 && await p.locator('.sv-pic img').count() < 2; i++) await p.waitForTimeout(100);
+  check('1.146: Liew opens the service and sees its two pictures; a tap makes one large', await p.locator('.sv-pic img').count() === 2 && await p.locator('.sv-pic img').first().evaluate(i => i.naturalWidth > 0) && (await p.locator('.sv-pic').first().click(), await p.locator('.sv-pic.big').count()) === 1);
+  await p.click('[data-c]'); await settle(p); await p.evaluate(() => EA.send && EA.send()); await settle(p);
   await p.click('#sv-who [data-w="1"]'); await settle(p);
   check('1.145: Liew\'s title is not repeated under itself; the cards name the estate', !/semua estet\s+Semua estet/i.test(await p.innerText('#room .room-top')) && /6 jentera/.test(await p.innerText('#room .room-top')) && /Kawananan/.test(await p.innerText('[data-o="KWNN|TR8008"]')), await txt(p, '#room .room-top'));
   await p.click('#sv-who [data-w="0"]'); await settle(p);

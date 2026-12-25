@@ -1602,6 +1602,14 @@ button.sv-row { cursor: pointer; } .sv-row.red { border-color: var(--bad); } .sv
 .sv-f { display: grid; gap: 4px; font-weight: 600; } .sv-f small { color: var(--muted); } .sv-f input, .sv-f textarea { width: 100%; min-height: 46px; padding: 10px; border: 1.5px solid rgba(0,0,0,.25); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; font-weight: 400; }
 .sv-ck { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid rgba(0,0,0,.1); font-size: .95rem; } .sv-ck input { flex: none; width: 24px; height: 24px; }
 .sv-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* 1.146: the pictures kept with a service or a breakdown */
+.sv-pics { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.sv-pics > small { flex: 1 1 100%; }
+.sv-pic { flex: 0 0 calc(33.333% - 6px); min-width: 0; padding: 0; border: 1px solid rgba(0,0,0,.2); border-radius: 10px; background: none; overflow: hidden; font: inherit; }
+.sv-pic img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.sv-pic.big { flex-basis: 100%; }
+.sv-pic.big img { aspect-ratio: auto; object-fit: contain; }
+.sv-pic small { display: block; padding: 2px 4px; font-size: 12px; }
 .sv-foto { display: block; width: 100%; padding: 12px 8px; border: 2px dashed rgba(0,0,0,.25); border-radius: 12px; background: var(--surface); text-align: center; font: inherit; font-weight: 600; color: inherit; cursor: pointer; } .sv-foto small { color: var(--muted); } .sv-foto.on { border-style: solid; border-color: var(--ok); background: var(--ok-soft); }
 .sv-sticky { display: grid; gap: 6px; padding: 10px 0 6px; border-top: 1px solid rgba(0,0,0,.12); }
 .sv-err { margin: 0; color: var(--bad); font-weight: 600; } .sv .btn.sv-bad { color: var(--bad); border-color: var(--bad); background: var(--surface); box-shadow: none; }

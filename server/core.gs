@@ -159,6 +159,8 @@ var ROOM_TABS = {
   FL_SVCCHK: ['svc_id', 'reg_no', 'result', 'note'],
   FL_METER:  ['reg_no', 'meter'],
   FL_STATUS: ['reg_no', 'state', 'why', 'photos', 'note'],
+  // 1.146: one row per picture kept (the picture itself is a file in the owner's Drive folder; see fotoSave_).
+  FL_FOTO:   ['ref_id', 'reg_no', 'n', 'kind', 'file_id', 'bytes'],
   // Errors on phones, so the builder can see what went wrong without asking for screenshots.
   APP_ERROR: ['where', 'message', 'stack', 'version', 'agent'],
   // 1.128 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): what the Owner did with each problem, one line per step,
@@ -408,6 +410,8 @@ function doWrite_(user, req) {
   }
   // v1.90: in Latihan only records and answers go to the practice book. Nothing that changes people, PINs,
   // phones or switches (those live in the real book and the script) is done from Latihan.
+  if (req.action === 'foto') return reply(fotoSave_(user, req));       // 1.146 Gambar servis
+  if (req.action === 'fotoGet') return reply(fotoGet_(user, req));
   if (req.action === 'latihanReset') return reply(latihanReset_(user));   // v1.97: only ever the practice book
   if (PRACTICE_ && (/^(admin|user)/.test(String(req.action)) || req.action === 'myPin' || req.action === 'testOff')) return reply({ ok: false, error: 'not_in_practice' });
   // Pentadbir (v1.16): the Owner's admin page; its reading parts are answered above.
@@ -3509,7 +3513,7 @@ function svcUnits_(estate) {
   var svc = {}, met = {}, sta = {};
   standingRows_('FL_SVC', estate).forEach(function (r) { (svc[svcReg_(r.reg_no)] = svc[svcReg_(r.reg_no)] || []).push(r); });
   standingRows_('FL_METER', estate).forEach(function (r) { (met[svcReg_(r.reg_no)] = met[svcReg_(r.reg_no)] || []).push(r); });
-  if (!jen) standingRows_('FL_STATUS', estate).forEach(function (r) { (sta[svcReg_(r.reg_no)] = sta[svcReg_(r.reg_no)] || []).push({ d: String(r.date).slice(0, 10), k: svcAt_(r), st: String(r.state), why: String(r.why || '') }); });
+  if (!jen) standingRows_('FL_STATUS', estate).forEach(function (r) { (sta[svcReg_(r.reg_no)] = sta[svcReg_(r.reg_no)] || []).push({ d: String(r.date).slice(0, 10), k: svcAt_(r), st: String(r.state), why: String(r.why || ''), id: String(r.id) }); });
   else {
     var day = {};
     try { standingRows_('FH_MACHDAY', estate).forEach(function (r) {
@@ -3547,10 +3551,10 @@ function svcUnits_(estate) {
     u.stage = open ? 'wait' : (left !== null && left <= 0) || (days !== null && days <= 0) ? 'due' : (left !== null && left <= SVC_SOON[unit]) || (days !== null && days <= SVC_SOON.days) ? 'soon' : 'none';
     // status: the run it stands in now, and the breakdowns before it
     var ev = (sta[reg] || []).slice().sort(function (a, b) { return a.k < b.k ? -1 : 1; }), runs = [];
-    ev.forEach(function (e) { var r = runs[runs.length - 1]; if (r && r.st === e.st) { if (!r.why && e.why) r.why = e.why; r.to = e.d; } else runs.push({ st: e.st, from: e.d, to: e.d, why: e.why }); });
+    ev.forEach(function (e) { var r = runs[runs.length - 1]; if (r && r.st === e.st) { if (!r.why && e.why) r.why = e.why; r.to = e.d; } else runs.push({ st: e.st, from: e.d, to: e.d, why: e.why, id: e.id }); });
     var now = runs[runs.length - 1];
     u.st = now ? { st: now.st, since: now.from, why: now.why, days: svcDays_(now.from, today) + 1 } : { st: '', since: '', why: '', days: 0 };
-    u.bd = []; runs.forEach(function (r, i) { if (r.st !== 'B') return; var end = runs[i + 1] ? runs[i + 1].from : ''; u.bd.push({ from: r.from, to: end, why: r.why, days: end ? Math.max(1, svcDays_(r.from, end)) : svcDays_(r.from, today) + 1 }); });
+    u.bd = []; runs.forEach(function (r, i) { if (r.st !== 'B') return; var end = runs[i + 1] ? runs[i + 1].from : ''; u.bd.push({ id: r.id || '', from: r.from, to: end, why: r.why, days: end ? Math.max(1, svcDays_(r.from, end)) : svcDays_(r.from, today) + 1 }); });
     u.bd.reverse();
     return u;
   });
@@ -3563,8 +3567,69 @@ function servis_(user, estate, all) {
   return { ok: true, estate: estate, all: !!all, today: todayKL_(), at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), units: units,
     jentera: (sw.jentera || []).filter(function (e) { return ests.indexOf(e) >= 0; }), keeper: own || (sw.svcKeeper || []).indexOf(c) >= 0, liew: own || (sw.svcLiew || []).indexOf(c) >= 0, soon: SVC_SOON };
 }
+// 1.146 Gambar servis (Brief_Servis_Kenderaan v1.0, section 3 "Photos"; YC Lee 25 Dec 2026, 5:06 pm: "It should keep the
+// photo for cross check"). The pictures the keeper takes with a service or a breakdown are kept, so Liew and the auditor can
+// look at them. The phone shrinks each one to about 150 KB and sends it after its record. The picture is a file in one Drive
+// folder of the script's owner; FL_FOTO holds one row per picture with the file's id. Nobody is given the folder: a picture
+// is read back only through E-Book, by a person who may key or confirm services at that estate. Nothing is deleted; the
+// same picture sent twice is kept once. Latihan has its own folder, so practice pictures never sit with the real ones.
+var FOTO_OK_ = false;
+var FOTO_MAX_B64 = 400000;   // about 300 KB of picture; the phone aims at 150 KB
+function fotoFolder_() {
+  var p = PropertiesService.getScriptProperties(), key = PRACTICE_ ? 'FOTO_FOLDER_L' : 'FOTO_FOLDER', id = p.getProperty(key), f = null;
+  if (id) { try { f = DriveApp.getFolderById(id); } catch (e) { f = null; } }
+  if (!f) { f = DriveApp.createFolder(PRACTICE_ ? 'E-Book gambar servis (LATIHAN)' : 'E-Book gambar servis'); p.setProperty(key, f.getId()); }
+  return f;
+}
+function fotoSrc_(est, ref) {
+  var r = standingRows_('FL_SVC', est).filter(function (x) { return x.id === ref; })[0];
+  if (r) return { tab: 'FL_SVC', row: r };
+  r = standingRows_('FL_STATUS', est).filter(function (x) { return x.id === ref; })[0];
+  return r ? { tab: 'FL_STATUS', row: r } : null;
+}
+function fotoSave_(user, req) {
+  var est = String(req.estate || ''), ref = String(req.ref || ''), n = Number(req.n) || 0, data = String(req.data || '');
+  if (user.estates.indexOf(est) < 0) return { ok: false, error: 'not_your_estate' };
+  if (!svcMay_(user, 'FL_SVC')) return { ok: false, error: 'not_allowed' };
+  if (!ref || n < 1 || n > 3 || data.length < 200 || data.length > FOTO_MAX_B64 || !/^[A-Za-z0-9+\/]+=*$/.test(data)) return { ok: false, error: 'bad_foto' };
+  var src = fotoSrc_(est, ref);
+  if (!src) return { ok: false, error: 'foto_wait' };            // its record has not arrived yet: the phone tries again
+  if (String(src.row.keyed_by) !== String(user.user_code)) return { ok: false, error: 'not_allowed' };
+  if (standingRows_('FL_FOTO', est).some(function (x) { return x.ref_id === ref && Number(x.n) === n; })) return { ok: true, dup: true };
+  var bytes;
+  try { bytes = Utilities.base64Decode(data); } catch (e) { return { ok: false, error: 'bad_foto' }; }
+  if (!(bytes.length > 2 && (bytes[0] & 255) === 255 && (bytes[1] & 255) === 216)) return { ok: false, error: 'bad_foto' };   // a JPEG only
+  var file;
+  try { file = fotoFolder_().createFile(Utilities.newBlob(bytes, 'image/jpeg', est + '-' + svcReg_(src.row.reg_no) + '-' + String(src.row.date).slice(0, 10) + '-' + ref + '-' + n + '.jpg')); }
+  catch (e) { return { ok: false, error: 'foto_drive' }; }      // Drive not allowed yet, or full: the phone keeps the picture
+  var now = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
+  var row = { id: 'FO-' + ref + '-' + n, date: String(src.row.date).slice(0, 10), company: String(src.row.company || ''), estate: est, keyed_by: user.user_code,
+    keyed_at: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(req.at || '')) ? String(req.at) : now, phone: String(req.phone || ''), status: 'active', replaces: '',
+    ref_id: ref, reg_no: String(src.row.reg_no), n: n, kind: String(req.kind || '').slice(0, 20), file_id: file.getId(), bytes: bytes.length };
+  var r;
+  FOTO_OK_ = true;
+  try { r = saveRow(user, 'FL_FOTO', row); } finally { FOTO_OK_ = false; }
+  if (!r || !r.ok) { try { file.setTrashed(true); } catch (e) {} return { ok: false, error: (r && r.error) || 'busy' }; }   // the row did not go in: no file is left without its row
+  newGen_();
+  return { ok: true, id: row.id };
+}
+function fotoGet_(user, req) {
+  var est = String(req.estate || ''), ref = String(req.ref || '');
+  if (user.estates.indexOf(est) < 0) return { ok: false, error: 'not_your_estate' };
+  if (!svcMay_(user, 'FL_SVC') && !svcMay_(user, 'FL_SVCCHK')) return { ok: false, error: 'not_allowed' };
+  var un = {};
+  try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}
+  var out = [];
+  standingRows_('FL_FOTO', est).filter(function (x) { return x.ref_id === ref; }).sort(function (a, b) { return Number(a.n) - Number(b.n); }).forEach(function (x) {
+    var d = '';
+    try { d = Utilities.base64Encode(DriveApp.getFileById(String(x.file_id)).getBlob().getBytes()); } catch (e) { d = ''; }
+    out.push({ n: Number(x.n), kind: String(x.kind || ''), at: String(x.keyed_at).slice(0, 16), by: un[x.keyed_by] || String(x.keyed_by), data: d });
+  });
+  return { ok: true, ref: ref, fotos: out };
+}
 function svcErr_(user, tab, row, adding) {
   if (!/^FL_/.test(String(tab))) return '';
+  if (tab === 'FL_FOTO') return FOTO_OK_ ? '' : 'not_allowed';   // 1.146: only fotoSave_ writes a picture's row, never a phone directly
   var est = String(row.estate), reg = svcReg_(row.reg_no), today = todayKL_();
   if (standingRows_(tab, est).some(function (r) { return r.id === row.id; })) return '';   // the same row sent again: answered as before
   if (String(row.date) > today) return 'bad_date';

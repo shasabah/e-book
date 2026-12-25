@@ -3772,19 +3772,28 @@ function forms_(estate, month) {
 // uses made-up rates. Part B (not here): harvest and its incentive, the mandore incentive, asking for a new rate.
 var KADAR_SEE_ = { Owner: 1, HQ: 1, Clerk: 1, Manager: 1 };
 var KADAR_DEMO_ = { ha: 12, palm: 0.5, bag: 1.5, kg: 0.1, day: 45, mt: 30 };   // Latihan only: invented
+// 1.149: on the real list the "band" column is a description on every line ("Loose Fruit", "Decreeping", "Manuring ≥5.0kg"),
+// not only on incentive lines (the Owner's first look, 25 Dec 10:53 pm: every box said no rate). So: incentive and allowance
+// lines are left out by their words (Part B); every other approved line counts. Where more than one description fits the same
+// work and unit with different rates (manuring by fertilizer weight, a rate by phase), nothing is chosen: "many", no amount.
+var KADAR_NOT_ = /incentive|insentif|allo\w{0,4}nce|elaun/i;   // the list itself spells one "Alloawance"
 function kadarRate_(list, task, unit, date) {
   var u = String(unit).toLowerCase();
   if (PRACTICE_) { var d = task === 'CPS' ? 0 : KADAR_DEMO_[u]; return d ? { rate: d, from: '2026-01-01' } : { why: 'none' }; }
-  var best = null, nounit = false;
+  var by = {}, nounit = false, other = false;
   list.forEach(function (r) {
-    if (String(r.task_code) !== task || String(r.band || '') || !String(r.approved_by || '')) return;
+    if (String(r.task_code) !== task || !String(r.approved_by || '') || KADAR_NOT_.test(String(r.band || ''))) return;
     if (!String(r.pay_unit || '')) { nounit = true; return; }
-    if (String(r.pay_unit).toLowerCase() !== u) return;
-    var f = String(r.from_date || '').slice(0, 10) || '0000-00-00', rm = Number(r.rate_rm);
+    if (String(r.pay_unit).toLowerCase() !== u) { other = true; return; }
+    var f = String(r.from_date || '').slice(0, 10) || '0000-00-00', rm = Number(r.rate_rm), b = String(r.band || '');
     if (f > date || !(rm > 0)) return;
-    if (!best || f >= best.from) best = { rate: rm, from: f };
+    if (!by[b] || f >= by[b].from) by[b] = { rate: rm, from: f };   // the newest line of each description
   });
-  return best || { why: nounit ? 'unit' : 'none' };
+  var ks = Object.keys(by), rates = {};
+  ks.forEach(function (k) { rates[by[k].rate] = 1; });
+  if (!ks.length) return { why: nounit ? 'unit' : other ? 'other' : 'none' };
+  if (Object.keys(rates).length > 1) return { why: 'many' };
+  return by[ks[0]];
 }
 function kadar_(user, estate, month) {
   var see = !!KADAR_SEE_[user.role], names = {}, un = {}, B = {}, chg = {}, lastChg = '';

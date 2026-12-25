@@ -50,6 +50,8 @@
     return (b.rates.length ? b.rates.map(function (r) {
       return '<p class="ku-rate">🔒 <b>RM ' + rm(r.rate) + '</b> / ' + esc(ulab(r.unit)) + (dm(r.from) ? '<small>' + EA.t('berkuat kuasa ', 'in force from ') + esc(dm(r.from)) + '</small>' : '') + '</p>';
     }).join('') : '') + (miss ? '<p class="ku-rate no"><b>' + EA.t('Tiada kadar', 'No rate') + '</b><small>' + (miss.miss === 'unit' ? EA.t('Kadar ada tetapi tiada unit. Ibu Pejabat lengkapkan senarai kadar.', 'There is a rate but it has no unit. HQ completes the rate list.') :
+      miss.miss === 'other' ? EA.t('Kadar kerja ini dalam unit lain daripada yang dikunci di Kerja (cth. kadar ikut Ha, kerja dikunci ikut hari). Jumlah tidak dikira.', 'The rate for this work is in another unit than the one keyed in Kerja (for example a rate per Ha, work keyed by the day). No amount is worked out.') :
+      miss.miss === 'many' ? EA.t('Lebih daripada satu kadar untuk kerja dan unit ini (cth. ikut berat baja atau fasa). E-Book tidak memilih. Jumlah tidak dikira.', 'More than one rate for this work and unit (for example by fertilizer weight or phase). E-Book does not choose. No amount is worked out.') :
       EA.t('Tiada kadar yang diluluskan untuk kerja ini. Jumlah tidak dikira.', 'No approved rate for this work. No amount is worked out.')) + '</small></p>' : '');
   }
   function table(b, see, print) {

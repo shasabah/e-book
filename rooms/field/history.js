@@ -191,7 +191,7 @@
   // ---------- the screen ----------
   var detail = '';
   // v1.62: the Rekod tab's tiles pick the view, so the screen says which one it is (no second row of buttons)
-  function title() { var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user); if (view === 'borang') return EA.t('Borang', 'Forms'); if (view === 'kadar') return EA.t('Kadar upah', 'Piece rate');   // 1.148: short, so the title stays on one line on a phone
+  function title() { var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user); if (view === 'borang') return EA.t('Borang', 'Forms'); if (view === 'kadar') return EA.t('Kadar upah', 'Piece rate'); if (view === 'pusingan') return EA.t('Pusingan tuai', 'Harvesting round');   // 1.148: short, so the title stays on one line on a phone
     return (vo ? EA.t('Operasi', 'Operations') : EA.t('Rekod', 'Records')) + ' · ' + (view === 'prog' ? EA.t('Program', 'Plan vs actual') : view === 'org' ? EA.t('Orang', 'People') : view === 'hujan' ? EA.t('Hujan', 'Rain') : view === 'borang' ? EA.t('Borang', 'Forms') : view === 'kadar' ? EA.t('Kadar upah', 'Piece rate') : EA.t('Harian', 'Daily')); }
   function head(h1, sub, backId) {
     var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user), testing = !EA.roomLive(ctx.room, ctx.estate);
@@ -214,10 +214,11 @@
     var prog = view === 'prog' && progOn;
     var rain = view === 'hujan' && !!EA.fh.rain;   // v1.129: HUJAN, the month's rainfall record (rooms/field/rain.js)
     var kadar = view === 'kadar' && !!EA.fh.kadar && !!EA.baru && EA.baru('kadar', ctx.estate);   // 1.148: KADAR UPAH, the piece rate form (rooms/field/kadar.js)
+    var round = view === 'pusingan' && !!EA.fh.pusingan && EA.fh.pusingan.on(ctx.estate);   // PUSINGAN TUAI (rooms/field/pusingan.js)
     var forms = view === 'borang' && !!EA.fh.forms && !!EA.baru && EA.baru('borang', ctx.estate);   // 1.145: BORANG, the group's maintenance forms (rooms/field/forms.js)
     var orgOn = !!EA.fh.people, org = view === 'org' && orgOn;          // v1.50: ORANG, the month by person (everyone who sees Rekod)
     el.innerHTML = head(esc(title()), esc(ctx.estate), 'hs-back') +
-      (vo && month === thisMonth && !prog && !org && !rain && !forms && !kadar ? todayCard(list) : '') +
+      (vo && month === thisMonth && !prog && !org && !rain && !forms && !kadar && !round ? todayCard(list) : '') +
       // v1.62: HARIAN · PROGRAM · ORANG are the Rekod tab's tiles now; the row of buttons that repeated them is gone.
 
       // v1.11: one line for any number of months: ‹ Month › and a year grid behind the month name.
@@ -229,9 +230,11 @@
        org ? '<div id="or-box">' + EA.fh.people.html(ctx.estate, month, list, cr, ctx.user) + '</div>' :
        rain ? '<div id="rn-box">' + EA.fh.rain.html(ctx.estate, month, rainDays(), ctx.user) + '</div>' :
        kadar ? '<div id="ku-box">' + EA.fh.kadar.html(ctx.estate, month, ctx.user) + '</div>' :
+       round ? '<div id="ps-box">' + EA.fh.pusingan.html(ctx.estate, month, closedDays(list), ctx.user) + '</div>' :
        forms ? '<div id="fm-box">' + EA.fh.forms.html(ctx.estate, month, ctx.user) + '</div>' : areaBlock(cr, list) + dayRest(list, t, cache));
-    wireMain(prog, org, list, cr, rain, forms, kadar);
+    wireMain(prog, org, list, cr, rain, forms, kadar, round);
   }
+  function closedDays(list) { var o = {}, dc = EA.fh.dayclose; list.forEach(function (d) { if (d.close === 'closed' || (dc && dc.isClosed && dc.isClosed(ctx.estate, d.date))) o[d.date] = true; }); return o; }
   // The gauge reading for the last day of a month is on the chit of the 1st, so the rain page reads both months.
   function rainDays() { return merged(ctx.estate, month).concat(merged(ctx.estate, addMonths(month, 1))); }
   function dayRest(list, t, cache) {
@@ -243,7 +246,7 @@
         (cache ? EA.t('Dari pejabat dan telefon ini · dikemas kini ', 'From the office and this phone · updated ') + esc(cache.at) :
         EA.t('Dari telefon ini sahaja (40 hari). Bulan lain dari pejabat bila ada isyarat.', 'From this phone only (40 days). Other months come from the office when there is signal.')) + '</p>';
   }
-  function wireMain(prog, org, list, cr, rain, forms, kadar) {
+  function wireMain(prog, org, list, cr, rain, forms, kadar, round) {
     var thisMonth = ym(new Date());
     el.querySelectorAll('[data-view]').forEach(function (b) { b.onclick = function () { view = b.dataset.view; if (EA.fh.peopleReset) EA.fh.peopleReset(); render(el, ctx); }; });
     $('#hs-back').onclick = function () { location.hash = ''; };
@@ -257,6 +260,7 @@
     el.querySelectorAll('[data-area]').forEach(function (b) { b.onclick = function () { area = b.dataset.area; render(el, ctx); }; });
     if (prog) { EA.fh.program.wire($('#pg-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden) render(el, ctx); }); return; }
     if (rain) EA.fh.rain.wire($('#rn-box'), ctx, month, rainDays(), function () { if (el && document.body.contains(el) && !el.hidden) { quiet = true; try { render(el, ctx); } finally { quiet = false; } } });
+    if (round) EA.fh.pusingan.wireSheet($('#ps-box'), ctx, month, closedDays(list), function () { if (el && document.body.contains(el) && !el.hidden && view === 'pusingan') { quiet = true; try { render(el, ctx); } finally { quiet = false; } } });
     if (kadar) { EA.fh.kadar.wire($('#ku-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden && view === 'kadar') { quiet = true; try { render(el, ctx); } finally { quiet = false; } } }); return; }
     if (forms) { EA.fh.forms.wire($('#fm-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden && view === 'borang') { quiet = true; try { render(el, ctx); } finally { quiet = false; } } }); return; }
     if (org) EA.fh.people.wire($('#or-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden) render(el, ctx); }, list, cr);
@@ -381,7 +385,7 @@
     asking[key] = true;
     var r = null, c = null;
     var nm = addMonths(m, 1), more = view === 'hujan' && nm <= ym(new Date()) ? EA.ask('history', { estate: est, month: nm }) : null;   // v1.129: the 31st's rain is on the next month's first chit
-    try { var both = await Promise.all([EA.ask('history', { estate: est, month: m }), EA.ask('crop', { estate: est, month: m }), more]); r = both[0]; c = both[1]; if (both[2] && both[2].days) EA.local.set(K.cache + est + '.' + nm, { at: both[2].at, days: both[2].days }); }
+    try { var both = await Promise.all([EA.ask('history', { estate: est, month: m }), view === 'pusingan' ? null : EA.ask('crop', { estate: est, month: m }), more]); r = both[0]; c = both[1]; if (both[2] && both[2].days) EA.local.set(K.cache + est + '.' + nm, { at: both[2].at, days: both[2].days }); }
     finally { asking[key] = false; }
     if (r && r.days) EA.local.set(K.cache + key, { at: r.at, days: r.days });
     if (c && c.harvesters) EA.local.set(KC + key, c);

@@ -793,6 +793,7 @@
           (EA.baru && EA.baru('hujan', estate) ? recTile('hujan', 'Hujan', 'Rain', 'Bacaan tolok bulan ini, ikut hari', 'This month\'s gauge readings, by day') : '') +
           (EA.baru && EA.baru('borang', estate) ? recTile('borang', 'Borang', 'Forms', 'Borang penyelenggaraan, sama susunan dengan kertas', 'Maintenance forms, laid out as on paper') : '') +
           (EA.baru && EA.baru('kadar', estate) ? recTile('kadar', 'Kadar upah', 'Piece rate', 'Borang kadar upah bulan ini, kuantiti dari Kerja', 'The month\'s piece rate form, quantities from Kerja') : '') +
+          (EA.baru && EA.baru('pusingan', estate) ? recTile('pusingan', 'Pusingan tuai', 'Harvesting round', 'Hari ke- pusingan setiap blok', 'The round day of each block') : '') +
           (dur ? '<button class="tile live" type="button" data-room="durian"><span class="mark" aria-hidden="true">DR</span><span class="name"><span class="bm">Durian</span><span class="en">Durian farm</span></span><span class="when"><span class="bm">Buka DMS</span><span class="en">Opens the DMS</span></span></button>' : '') + '</div>' :
           '<p class="hint">' + EA.t('Tiada rekod untuk ' + esc(estate) + ' lagi.', 'No records for ' + esc(estate) + ' yet.') + '</p>');
       $('pane-rekod').querySelectorAll('[data-rec]').forEach(function (b) {
@@ -933,6 +934,7 @@
     if (EA.askLateAuto) EA.askLateAuto(u, estate);                                        // v1.57: the app asks first, once a day
     if (EA.renderLate) { EA.renderLate($('late'), u); EA.latePeek(u); }                   // v1.56: Susulan harian (HQ and the Owner)
     if (EA.renderToday) EA.renderToday($('today'), u, estate);                            // v1.61: Hari ini, the day's steps (staff in charge)
+    if (EA.fh && EA.fh.pusingan) EA.fh.pusingan.home($('pusingan'), u, estate);           // Pusingan tuai: the round day of each block
     renderPanes(u, estate);                                                                // v1.61: the four tabs
     renderRupa();                                                                          // v1.92: Rupa Baru door
     // v1.16: fetch the trial switches from the office now and then (a phone may stay logged in for weeks).

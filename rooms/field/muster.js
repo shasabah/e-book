@@ -948,7 +948,7 @@
         // but a Bahasa phone shows LIHAT and BETULKAN, so Ferezelly hunted for words that were not there (19 Nov).
         '<p class="msg ok-msg"><span class="bm">Chit hari ini sudah disimpan. Tekan LIHAT untuk lihat, atau BETULKAN untuk betulkan.</span>' +
         '<span class="en">Today\'s chit is saved. Tap VIEW to see it, or CORRECT to fix it.</span></p>' +
-        todayCard() + plansCard(true) + backlogCard(ctx.estate) + jenteraCard(ctx.estate) +
+        roundBox() + todayCard() + plansCard(true) + backlogCard(ctx.estate) + jenteraCard(ctx.estate) +
         '<button type="button" class="btn btn-ghost" id="fh-new">+ NEW CHIT<small>Chit baru (' + EA.t('jarang perlu', 'rarely needed') + ')</small></button>';
       $('#fh-new').onclick = function () { draft.newChit = true; keepDraft(); render(el, ctx); };
       wireCommon(); wirePlans(); wireBacklog(el, ctx.estate); refreshBacklog(ctx.estate);
@@ -973,6 +973,7 @@
       (draft.replacing && !draft.fixAsk ? '<p class="warn"><span class="bm">Membetulkan chit ' + esc(draft.replacing) + '. Chit lama kekal; yang baru menggantikannya.</span><span class="en">Correcting chit ' + esc(draft.replacing) + '. The old one stays on record; this one replaces it.</span></p>' : '') +
 
       (mode === 'plan' || isPast() ? '' : rainCard()) +
+      (isPast() ? '' : roundBox()) +
       (mode ? '' : backlogCard(ctx.estate) + (jtOn() ? '' : jenteraCard(ctx.estate)) + '<div id="fh-alert-slot">' + alertSection() + '</div>') +
       '<section class="card" aria-labelledby="fh-s1"><h2 id="fh-s1"><span class="step">1</span><span class="inline">' +
         (mode === 'plan' ? '<span class="bm">Kerja dirancang</span> · <span class="en">Planned jobs</span>' : mode === 'confirm' && draft.date !== EA.today() ? '<span class="bm">Kerja hari itu</span> · <span class="en">That day\'s jobs</span>'
@@ -3623,6 +3624,7 @@
       .sort(function (a, b) { return a.date < b.date ? 1 : -1; });
   }
   // ---------- chits on this phone, today and the last few days ----------
+  function roundBox() { return EA.fh.pusingan ? EA.fh.pusingan.chitBox(ctx.estate, ctx.user) : ''; }   // Pusingan tuai: read only, beside the chit
   function todayCard() {
     var list = fixableChits();
     return '<section class="card" id="fh-today-card" aria-labelledby="fh-today"><h2 id="fh-today"><span class="inline"><span class="bm">Chit di telefon ini</span> · <span class="en">Chits on this phone</span></span></h2>' +
@@ -3652,6 +3654,7 @@
   });
 
   function wireCommon() {
+    if (EA.fh.pusingan) EA.fh.pusingan.wire(el);   // Pusingan tuai: its own box only
     $('#fh-back').onclick = function () { location.hash = ''; };
     // v1.52: CHIT BIASA — drop today's plan and start the chit from nothing. The plan is cancelled with a trail
     // (its rows go to the office as removed, reason "chit biasa"), so the Pengurus can see it was set aside.

@@ -180,7 +180,11 @@ window.EA = window.EA || {};
     // 1.148 (Brief_Borang_Kadar_Upah v1.0, signed by YC Lee 25 Dec 2026 11:55 am): the piece rate form, Part A
     { key: 'kadar', bm: 'Borang kadar upah', en: 'Piece rate form',
     nbm: 'Rekod › Kadar upah: satu kotak bagi setiap kerja dan blok, satu baris bagi setiap pekerja: kuantiti dan hari dari Kerja, kadar dari senarai kadar yang diluluskan. Tiada kadar, tiada jumlah. Ringgit hanya untuk Kerani, Pengurus, Ibu Pejabat dan Pemilik. Kerani tanda sama atau beza dengan kertas; Pengurus lulus bulan itu. Gaji masih di Ekklesia.',
-    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' }];
+    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' },
+    // Brief_Pusingan_Tuai v1.0, signed by YC Lee 17 Dec 2026 3:04 pm ("sign b"): the harvesting round, read only
+    { key: 'pusingan', bm: 'Pusingan tuai', en: 'Harvesting round',
+    nbm: 'Hari ke- pusingan setiap blok, dikira dari Kerja: Rekod › Pusingan tuai dengan cetakan, kotak di chit pagi, kad di Hari ini, dan satu baris Perlu tindakan bagi setiap blok lebih 15 hari (ganti amaran petak demi petak). Tiada isian baru.',
+    nen: 'The round day of each block, counted from Kerja: Records › Harvesting round with a print, a box on the morning chit, a card on Today, and one Needs action line for each block over 15 days (in place of the lot-by-lot alert). Nothing new to key.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

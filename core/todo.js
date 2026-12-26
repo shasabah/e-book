@@ -61,6 +61,9 @@ window.EA = window.EA || {};
   EA.todoItems = function (u, est) {
     if (!u || !ROLES.test(u.role)) return null;
     var c = cached(u, est), items = localItems(u, est).concat(c ? c.items : []), seen = {};
+    // Pusingan tuai: one line per late block (the manager) in place of the office's lot-by-lot line, never two for one thing.
+    var ps = EA.fh && EA.fh.pusingan ? EA.fh.pusingan.todo(u, est) : null;
+    if (ps) items = items.filter(function (x) { return !/^RL:/.test(x.id); }).concat(ps);
     // v1.43: the phone and the office may both know a line. v1.57: the office's copy carries the answer state
     // (ask, st, ans), so it is laid over the phone's own copy of the same line.
     items = items.filter(function (x) { var f = seen[x.id]; if (f) { if (x.ask) { f.ask = x.ask; f.st = x.st; f.ans = x.ans; } return false; } seen[x.id] = Object.assign({}, x); return true; }).map(function (x) { return seen[x.id]; });
@@ -182,6 +185,7 @@ window.EA = window.EA || {};
       b.onclick = function () {
         var x = t.items[Number(b.dataset.i)];
         if (x.go === 'send') { if (EA.send) EA.send(); return; }
+        if (x.go === 'pusingan') return EA.fh.pusingan.goSheet();
         if (x.go === 'direct') return directSheet(u, est, x);
         if (x.go === 'mgr') return mgrSheet(u, est, x);     // v1.58: the Pengurus's three buttons
         if (x.go === 'help') return helpSheet(u, est, x);   // v1.58: HQ arranges what the Pengurus asked for

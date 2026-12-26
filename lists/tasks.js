@@ -241,6 +241,8 @@ EA.lists.roundPlans = { SSGT: { CPS: 4, RP: 4, SL: 2, DEC: 2, VOPS: 1, MAN: 5 } 
 EA.lists.roundPlanFor = function (estate, code) { var p = EA.lists.roundPlans[estate]; return p && p[code] || 0; };
 // v1.23: harvest round (2–3 rounds a month): a lot is ready again after 10 days, late after 15.
 EA.lists.lotRound = { HA: { ready: 10, late: 15 }, LF: { ready: 10, late: 15 } };
+// Pusingan tuai (Brief_Pusingan_Tuai §2): a new round starts on the first harvest after this many days with none in the block.
+EA.lists.harvestGap = 5;
 // v1.47 Rancangan vs sebenar: kg in one fertiliser bag, to turn manuring Ha into bags and person-days (20 bags a day).
 // 50 kg until HQ confirms the bag size of each fertiliser.
 EA.lists.bagKg = 50;

@@ -82,7 +82,7 @@ const PORT = process.env.EB_PORT || '8765';
   check('2: none finds nothing', none.length === 0, none.map(r => r.q).join(', '));
   const S = q => p.evaluate(q => EA.bantuan.search(EA.lists.jawapan, q).map(a => a.id), q);
   check('2: "tak boleh tutup" no longer gives the tractor ("tak" inside "traktor")', (await S('tak boleh tutup'))[0] === 'tutuphari');
-  check('2: only small words ("tak boleh") keeps the whole list', (await S('tak boleh')).length === 17);
+  check('2: only small words ("tak boleh") keeps the whole list', (await S('tak boleh')).length === 28);
   check('2: nonsense finds nothing', (await S('zzzz')).length === 0);
   check('2: "lf" (two letters) matches the whole word only', (await S('lf'))[0] === 'buahgugur');
   check('no page errors (2)', p.errs.length === 0, p.errs.join(' | '));

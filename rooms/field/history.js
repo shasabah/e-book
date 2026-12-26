@@ -569,7 +569,7 @@
       var mTot = Math.round(cr.budget.mt * 1000 / (cr.budget.abw || abw)), n = 0, prev = 0;
       tgt = D.map(function (d) { if (off(d)) return 0; n++; var c = Math.round(mTot * n / wd), v = c - prev; prev = c; return v; });
     }
-    var h = '<table class="rk-x"><tr><th class="nm">' + (opts && opts.block ? EA.t('Blok', 'Block') : EA.t('Nama', 'Name')) + '</th>' + D.map(function (d) { return '<th' + (d === todayN ? ' class="td"' : '') + '>' + d + '</th>'; }).join('') +
+    var h = '<table class="rk-x' + (opts && opts.print ? ' rk-bg' : '') + '"><tr><th class="nm">' + (opts && opts.block ? EA.t('Blok', 'Block') : EA.t('Nama', 'Name')) + '</th>' + D.map(function (d) { return '<th' + (d === todayN ? ' class="td"' : '') + '>' + d + '</th>'; }).join('') +
       '<th>' + EA.t('Jumlah', 'Total') + '</th><th>MT</th><th>' + EA.t('Hari', 'Days') + '</th><th>' + EA.t('Purata', 'Avg') + '</th></tr>';
     var col = D.map(function () { return 0; });
     rows.forEach(function (r) {

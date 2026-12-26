@@ -51,7 +51,7 @@ function beforeLive_(user, row, tab) {
 var USERS_TAB = 'USERS';
 var USER_COLS = ['user_code', 'name', 'role', 'estates', 'key_hash', 'status', 'added_at', 'phones', 'position', 'move_estates', 'move_date', 'phone_names'];
 // v1.15: job titles as on the organisation chart (for reading only; the role is the app access).
-var POSITIONS = ['Trainee Field Staff', 'Field Staff', 'Senior Staff', 'Estate Clerk', 'Assistant Manager', 'Senior Assistant Manager', 'Mandor', 'Storekeeper', 'Account & Finance Executive', 'Operation Clerk', 'AGM', 'GM'];   // v1.55.1: Operation Clerk (HQ) for Wawa
+var POSITIONS = ['Trainee Field Staff', 'Field Staff', 'Senior Staff', 'Estate Clerk', 'Assistant Manager', 'Senior Assistant Manager', 'Mandor', 'Storekeeper', 'Account & Finance Executive', 'Operation Clerk', 'Fleet & Procurement Officer', 'AGM', 'GM'];   // v1.55.1: Operation Clerk (HQ) for Wawa
 var ROLES = ['Owner', 'HQ', 'Staff', 'Clerk', 'Mandor', 'Store', 'Worker', 'Manager'];
 // ESTATES is every code the office still accepts, so an old login or an old record that carries TKRS keeps
 // reading. ESTATES_LIVE is the estates that still stand: that is the list a new login is made from, and the

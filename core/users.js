@@ -19,7 +19,7 @@ EA.roomViews = EA.roomViews || {};
   function firstEst(list) { var L = ALLest(); return (list || []).filter(function (e) { return L.indexOf(e) >= 0; })[0] || (list || [])[0]; }
   // v1.15: job titles as on the organisation chart, and the app access each one usually has.
   var POSITIONS = [['Trainee Field Staff', 'Staff'], ['Field Staff', 'Staff'], ['Senior Staff', 'Staff'], ['Estate Clerk', 'Clerk'],
-    ['Assistant Manager', 'Manager'], ['Senior Assistant Manager', 'Manager'], ['Mandor', 'Mandor'], ['Storekeeper', 'Store'], ['Account & Finance Executive', 'HQ'], ['Operation Clerk', 'HQ'], ['AGM', 'HQ'], ['GM', 'Owner']];
+    ['Assistant Manager', 'Manager'], ['Senior Assistant Manager', 'Manager'], ['Mandor', 'Mandor'], ['Storekeeper', 'Store'], ['Account & Finance Executive', 'HQ'], ['Operation Clerk', 'HQ'], ['Fleet & Procurement Officer', 'HQ'], ['AGM', 'HQ'], ['GM', 'Owner']];
   function posRole(p) { var x = POSITIONS.find(function (q) { return q[0] === p; }); return x ? x[1] : ''; }
   function posShort(p) { return p === 'Senior Assistant Manager' ? 'Sr Assistant Manager' : p; }
   var data = null, loading = false, failed = '', shown = null, form = null, el = null, ctx = null;

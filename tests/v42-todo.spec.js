@@ -118,6 +118,8 @@ check('HQ: SELESAI, name fix and SEMAK new mill on SDK\'s own list', ids(h3).inc
 check('HQ: not the Owner\'s stuck lines', !ids(h3).includes('ST') && !ids(h3).includes('PH'));
 const opc = post({ key: OWN, action: 'userAdd', name: 'Operasi Contoh', role: 'HQ', position: 'Operation Clerk', estates: ['SDK', 'SSGT'], phone: 'P01' });
 check('position Operation Clerk is accepted (HQ access)', opc.ok !== false && !!opc.pin, JSON.stringify(opc).slice(0, 160));
+const fpo = post({ key: OWN, action: 'userAdd', name: 'Jentera Contoh', role: 'HQ', position: 'Fleet & Procurement Officer', estates: ['SDK', 'SSGT'], phone: 'P01' });
+check('position Fleet & Procurement Officer is accepted (HQ access)', fpo.ok !== false && !!fpo.pin, JSON.stringify(fpo).slice(0, 160));
 props['seen:' + f.phone] = JSON.stringify({ u: ctx.adminPhones_().phones.find(x => x.phone === f.phone).code, at: ago(4) + ' 08:00', v: '57', w: '3' });
 Object.keys(cache).filter(k => /^seenq/.test(k)).forEach(k => delete cache[k]);
 check('Owner: a staff phone not sent for 4 days shows', (j => j.items.some(x => x.id.startsWith('PH:') && /Staf Contoh/.test(x.sub)))(as(own, 'todo')));

@@ -85,13 +85,18 @@ const { chromium } = require('playwright');
   t = await T({ date: '2026-11-16', rain_mm: '', rain_time: '' });
   check('WhatsApp: a chit with no reading (a plan, an old chit) has no rain line', !/Hujan/.test(t));
   // yesterday's close holds the day reading → the whole day is added up, day + the night after
-  await p.evaluate(() => localStorage.setItem('fh.dayclose', JSON.stringify([{ id: 'X1', estate: 'SSGT', date: '2026-11-15', chit: 'C1', rainMm: '5', rainTime: '12-18' }])));
-  t = await T({ date: '2026-11-16', rain_mm: '8', rain_time: '18-24' });
-  check('WhatsApp: yesterday added up — "13 mm (siang 5 · malam 8)"', /Hujan [A-Za-z]+ 15\/11: 13 mm \(siang 5 · malam 8\)/.test(t), t.split('\n').filter(l => /Hujan/.test(l)).join(' | '));
+  // (the phone keeps its closes 40 days, so this pair of days is counted back from today, not a fixed November date)
+  const dd = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const c1 = dd(5), c2 = dd(4), c1s = Number(c1.slice(8)) + '/' + Number(c1.slice(5, 7));
+  await p.evaluate(c1 => localStorage.setItem('fh.dayclose', JSON.stringify([{ id: 'X1', estate: 'SSGT', date: c1, chit: 'C1', rainMm: '5', rainTime: '12-18' }])), c1);
+  t = await T({ date: c2, rain_mm: '8', rain_time: '18-24' });
+  check('WhatsApp: yesterday added up — "13 mm (siang 5 · malam 8)"', new RegExp('Hujan [A-Za-z]+ ' + c1s + ': 13 mm \\(siang 5 · malam 8\\)').test(t), t.split('\n').filter(l => /Hujan/.test(l)).join(' | '));
   // no close on Sunday: Monday's reading covers since Saturday 6 pm
-  await p.evaluate(() => localStorage.setItem('fh.dayclose', JSON.stringify([{ id: 'X2', estate: 'SSGT', date: '2026-11-21', chit: 'C2', rainMm: '0', rainTime: '' }])));
-  t = await T({ date: '2026-11-23', rain_mm: '30', rain_time: '18-24 00-06' });
-  check('WhatsApp: after a day off, "Hujan sejak <Sabtu> 21/11 6 ptg"', /Hujan sejak [A-Za-z]+ 21\/11 6 ptg: 30 mm \(6 ptg–12 mlm · 12 mlm–6 pg\)/.test(t) && !/siang/.test(t), t.split('\n').filter(l => /Hujan/.test(l)).join(' | '));
+  let back = 2; while (new Date(dd(back) + 'T00:00:00').getDay() !== 6) back++;   // the last Saturday that has a Monday
+  const sat = dd(back), satS = Number(sat.slice(8)) + '/' + Number(sat.slice(5, 7));
+  await p.evaluate(sat => localStorage.setItem('fh.dayclose', JSON.stringify([{ id: 'X2', estate: 'SSGT', date: sat, chit: 'C2', rainMm: '0', rainTime: '' }])), sat);
+  t = await T({ date: dd(back - 2), rain_mm: '30', rain_time: '18-24 00-06' });
+  check('WhatsApp: after a day off, "Hujan sejak <Sabtu> 6 ptg"', new RegExp('Hujan sejak [A-Za-z]+ ' + satS + ' 6 ptg: 30 mm \\(6 ptg–12 mlm · 12 mlm–6 pg\\)').test(t) && !/siang/.test(t), t.split('\n').filter(l => /Hujan/.test(l)).join(' | '));
   t = await T({ date: '2026-11-16', estate: 'PTAN', rain_mm: '8', rain_time: '18-24' });
   check('WhatsApp: another estate never borrows Sugut\'s day reading', /Hujan malam tadi: 8 mm/.test(t) && !/siang/.test(t));
 

@@ -8,7 +8,10 @@
 // Rule 8: made-up workers only.
 const check = (name, ok, detail) => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' — ' + detail : '')); if (!ok) process.exitCode = 1; };
 const { chromium } = require('playwright');
-const OFF = new Date().getDay() === 1 ? 86400000 : 0;
+// The page lives on the first day from today whose yesterday was a working day: not a Sunday, not a public holiday (25 Dec 2026).
+const HOL = JSON.parse(/EA\.lists\.holidays = (\[[^\]]*\])/.exec(require('fs').readFileSync(__dirname + '/../lists/calendar.js', 'utf8'))[1]);
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const OFF = (() => { for (let n = 0; n < 10; n++) { const y = new Date(Date.now() + (n - 1) * 86400000); if (y.getDay() !== 0 && HOL.indexOf(ymd(y)) < 0) return n * 86400000; } return 0; })();
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
   // 1.66: the app raises no "chit belum dibuat" line before 5 am, so a run after midnight failed here. The test sees 9 am

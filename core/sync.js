@@ -169,6 +169,10 @@ window.EA = window.EA || {};
     { key: 'kertas', bm: 'Salinan kertas sebelum cetak', en: 'Paper copy before printing',
     nbm: 'Butang cetak membuka salinan kertas dahulu (A4 melintang): − / + untuk besar kecil, cubit dua jari, tekan dua kali. CETAK di atas untuk cetak. Hujan: KALENDAR | BORANG.',
     nen: 'Print buttons open the paper copy first (A4 landscape): − / + to size it, pinch, double tap. CETAK at the top prints. Rain: CALENDAR | FORM.' },
+    // 1.140 (Brief_Tiket_Dulu_DN_Kemudian, signed by YC Lee 23 Dec 2026 11:14 am): the ticket never waits for the staff's DN
+    { key: 'tiketdulu', bm: 'Tiket dulu, DN kemudian', en: 'Ticket first, DN later',
+    nbm: 'Kerani simpan tiket dengan No. DO walaupun staf belum isi DN. Bila DN masuk, pejabat padankan ikut No. DO, tarikh DN ikut tiket, blok dan tan penuai diisi sendiri. Tiket tanpa DN merah di Hari ini staf dan senarai Pengurus.',
+    nen: 'The clerk saves the ticket with its DO no. even before the staff keys the DN. When the DN comes in, the office matches it by DO no., dates it on the ticket, and fills the block and harvester tonnes. A ticket with no DN shows red on the staff\'s Hari ini and the Pengurus\'s list.' },
     // 1.144 (Brief_Servis_Kenderaan v1.0, signed by YC Lee 25 Dec 2026 11:27 am): vehicle service and status, Part A
     { key: 'servis', bm: 'Servis kenderaan', en: 'Vehicle service',
     nbm: 'Jubin Kenderaan & Jentera di Hari ini. Penjaga kenderaan kunci servis (tarikh, meter, bahan, gambar), meter seminggu sekali dan status bila berubah. Liew sahkan atau pulangkan. Sampai masa ikut jam atau bulan, mana dahulu. Namakan Penjaga dan Pengesah di Pengguna & PIN.',

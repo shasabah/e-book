@@ -27,7 +27,10 @@ const { chromium } = require('playwright');
   await p.goto('http://localhost:8765/index.html');
   const D = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   // a working day: on a Sunday nobody is expected on the chit, so take Saturday when yesterday was a Sunday
-  const yd = new Date(D(1) + 'T00:00:00').getDay() === 0 ? D(2) : D(1);
+  // (nor on a public holiday: 26 Dec 2026 looks back past 25 Dec)
+  const hol = await p.evaluate(() => EA.lists.holidays); let back = 1;
+  while (new Date(D(back) + 'T00:00:00').getDay() === 0 || hol.indexOf(D(back)) >= 0) back++;
+  const yd = D(back);
   await p.evaluate((yd) => {
     localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P13')); localStorage.setItem('ea.sendLink', JSON.stringify('https://script.google.com/macros/s/X/exec'));
     localStorage.setItem('ea.people.SSGT', JSON.stringify([

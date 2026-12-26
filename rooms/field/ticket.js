@@ -126,6 +126,7 @@
   }
 
   // ---------- sums ----------
+  function waitOk() { return !!(EA.baru && EA.baru('tiketdulu', ctx.estate)); }   // 1.140: Ciri baru "Tiket dulu"
   function calc(d) {
     var w1 = kg(d.w1), w2 = kg(d.w2), ded = num(d.ded);
     if (ded > 0 && ded < 1 && /[.,]/.test(String(d.ded))) ded = ded * 1000;          // deduction typed in tonnes
@@ -227,7 +228,7 @@
           v = v.replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); this.value = v;
         }
         draft[bind[id]] = v; keepDraft(); drawSums();
-        if (id === 'tk-do' && !draft.trip) matchDn();
+        if (id === 'tk-do' && !draft.trip) { if (!matchDn() && waitOk()) drawLots(); }
         if (id === 'tk-do' && draft.trip && draft.tripDn && draft.do_no !== draft.tripDn) { draft.trip = ''; draft.lorryBunches = 0; draft.dnLots = []; draft.blocks = {}; keepDraft(); matchDn() || render(el, ctx); var i2 = $('#tk-do'); if (i2) { i2.focus(); i2.setSelectionRange(i2.value.length, i2.value.length); } }
       };
     });
@@ -290,7 +291,9 @@
     // No lots on the delivery note: the clerk never ticks lots herself.
     {
       var bl = Object.keys(draft.blocks || {}).filter(function (b) { return num(draft.blocks[b]) > 0; }).sort();
-      $('#tk-lots').innerHTML = !draft.trip
+      $('#tk-lots').innerHTML = !draft.trip && waitOk()
+        ? '<p class="warn" id="tk-waitdn"><span class="bm">' + (String(draft.do_no || '').trim() ? 'DN ' + esc(String(draft.do_no).trim()) + ' belum diisi oleh staf. ' : '') + 'Tiket boleh disimpan sekarang. Blok dan tan penuai diisi sendiri bila staf isi DN.</span><span class="en">' + (String(draft.do_no || '').trim() ? 'DN ' + esc(String(draft.do_no).trim()) + ' not keyed by the staff yet. ' : '') + 'The ticket can be saved now. Blocks and harvesters\' tonnes fill in by themselves when the staff keys the DN.</span></p>'
+        : !draft.trip
         ? '<p class="warn"><span class="bm">Taip No. DO dari tiket (atau pilih lori di atas). Petak datang dari nota hantar staf. Jika lori ini tiada dalam senarai, minta staf isi nota hantar di Kutip & hantar dahulu.</span><span class="en">Type the DO no. from the ticket (or choose the lorry above). The lots come from the staff\'s delivery note. If the lorry is not in the list, ask the staff to write its delivery note on Collect & dispatch first.</span></p>'
         : '<p class="hint">' + EA.t('Staf belum tanda petak untuk lori ini. Tiket boleh disimpan: tan dibahagi ikut blok sahaja, tan penuai belum dikira. Staf tanda petak di Kutip & hantar (BETULKAN).', 'The staff has not ticked the lots for this lorry. The ticket can be saved: tonnes split by block only, harvesters\' tonnes not yet worked out. The staff ticks the lots on Collect & dispatch (CORRECT DN).') + '</p>' +
           (bl.length ? '<div class="rows">' + bl.map(function (b) { return '<div class="list-line"><div><b>Blk ' + esc(b) + '</b><span class="en">' + EA.t('dari nota hantar', 'from the delivery note') + '</span></div><div class="mono">' + num(draft.blocks[b]) + ' tandan</div></div>'; }).join('') + '</div>' : '');
@@ -323,7 +326,11 @@
     // v1.27.1: a lorry that went before the trial day has no delivery note in the app: the ticket is saved
     // without lots (its bunches stay in the estate's old files).
     var cf = EA.local.get('ea.cleanDone', '') || '', early = !!cf && draft.date < cf;
-    if (!draft.trip && !early) p.push(['Taip No. DO untuk cari nota hantar staf.', 'Type the DO no. to find the staff\'s delivery note.']);
+    // 1.140 (Brief_Tiket_Dulu_DN_Kemudian, YC Lee 23 Dec 2026 11:14 am "Sign"): with Ciri baru "Tiket dulu" the ticket never
+    // waits for the staff's DN. With its DO no. it saves as "menunggu DN"; the office matches the DN by DO no. when it comes.
+    if (!draft.trip && !early && !(waitOk() && String(draft.do_no || '').trim())) p.push(waitOk()
+      ? ['Isi No. DO dari tiket.', 'Fill in the DO no. from the ticket.']
+      : ['Taip No. DO untuk cari nota hantar staf.', 'Type the DO no. to find the staff\'s delivery note.']);
     else if (draft.trip && !c.bunches) p.push(['Pilih petak dalam lori ini.', 'Choose the lots on this lorry.']);
     var twice = saved().find(function (t) { return t.estate === ctx.estate && t.ticket_no === draft.ticket_no && t.key !== draft.replacing; });
     if (draft.ticket_no && twice) p.push(['Tiket ' + draft.ticket_no + ' sudah disimpan (' + sd(twice.date) + ').', 'Ticket ' + draft.ticket_no + ' is already saved. Use CORRECT on it instead.']);

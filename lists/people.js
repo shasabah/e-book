@@ -83,8 +83,8 @@ EA.lists = EA.lists || {};
     // v1.19: never two at once, and after a failure wait 10 minutes (not on every screen change).
     if (asking || (!force && Date.now() - failedAt < 10 * 60e3)) return false;
     asking = true;
-    var r; try { r = await EA.ask('people', {}); } finally { asking = false; }
-    if (!r || !r.people) { failedAt = Date.now(); return false; }
+    var r; try { r = await (force ? EA.ask('people', {}) : EA.askQuiet('people', {})); } finally { asking = false; }
+    if (!r || !r.people) { if (!r || r.error !== 'dropped') failedAt = Date.now(); return false; }
     var by = {};
     r.people.forEach(function (w) { (by[w.estate] = by[w.estate] || []).push(w); });
     Object.keys(by).forEach(function (e) { EA.local.set(KEY + e, by[e]); });

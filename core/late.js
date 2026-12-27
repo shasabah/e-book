@@ -11,7 +11,7 @@ window.EA = window.EA || {};
   var CACHE = 'ea.late', asking = false;
   function esc(s) { return EA.ui.esc(s); }
   function ok(u) { return !!u && (u.role === 'HQ' || u.role === 'Owner'); }
-  function cached(u) { var c = EA.local.get(CACHE, null); return c && c.code === u.code ? c : null; }
+  function cached(u) { var c = EA.local.get(CACHE, null); return c && c.code === u.code && (c.who ? c.who === EA.who() : !EA.practice()) ? c : null; }
   function estName(code) { var e = (EA.lists.estates || []).filter(function (x) { return x.code === code; })[0]; return e ? e.name : code; }
   function dayLbl(iso) { var d = new Date(iso + 'T00:00:00'); return EA.ui.dayBm[d.getDay()].slice(0, 3) + ' ' + d.getDate() + '/' + (d.getMonth() + 1); }
   var BOX = [['chit', 'Chit'], ['close', 'Tutup hari'], ['ticket', 'Tiket'], ['fruit', 'Buah keluar']];
@@ -68,23 +68,26 @@ window.EA = window.EA || {};
     var c = cached(u);
     if (c && Date.now() - c.at < 3 * 60000) return;
     asking = true;
-    EA.askFull('late', {}).then(function (j) {
+    var me = EA.who();
+    EA.askQuiet('late', {}).then(function (j) {
       asking = false;
-      if (!(j && j.ok && j.estates)) peekFail = Date.now();
-      if (j && j.ok && j.estates) { try { EA.local.set(CACHE, { at: Date.now(), code: u.code, data: j }); } catch (e) {} if (!location.hash && EA.renderHome) EA.renderHome(); }
+      if (!(j && j.ok && j.estates) && !(j && j.error === 'dropped')) { peekFail = Date.now(); if (shown && !location.hash) EA.renderLate(shown, EA.currentUser()); }
+      if (j && j.ok && j.estates) { try { EA.local.set(CACHE, { at: Date.now(), code: u.code, who: me, data: j }); } catch (e) {} if (!location.hash && EA.renderHome) EA.renderHome(); }
     });
   };
   function boardHtml(e) {
     return '<span class="lt-bd">' + BOX.map(function (b) { var v = e.board[b[0]] || 'no'; return '<span class="lt-bx ' + v + '">' + esc(b[1]) + ' ' + (MARK[v] || '') + '</span>'; }).join('') + '</span>';
   }
+  var shown = null;
   EA.renderLate = function (box, u) {
     if (!box) return;
+    shown = box;
     var c = ok(u) ? cached(u) : null;
     if (!c || !c.data || !(c.data.estates || []).length) { box.innerHTML = ''; box.hidden = true; return; }
     var d = c.data, n = d.estates.reduce(function (a, e) { return a + e.items.length; }, 0);
     box.hidden = false;
     box.innerHTML = '<section class="td lt" aria-labelledby="lt-h"><h2 id="lt-h">' + EA.t('Susulan harian', 'Daily follow-up') + ' · ' + esc(dayLbl(d.today)) +
-      ' <small>' + EA.t('setakat ', 'as at ') + esc(String(d.at || '').slice(11, 16)) + '</small></h2>' +
+      ' <small>' + EA.t('setakat ', 'as at ') + esc(EA.asAt(d.at)) + (asking ? EA.t(' · sedang dikemas kini…', ' · updating…') : '') + '</small></h2>' +
       d.estates.map(function (e) {
         return '<div class="lt-es"><b>' + esc(estName(e.estate)) + '</b>' + boardHtml(e) +
           '<small>' + (e.items.length ? esc(e.items.length + EA.t(' lewat', ' late') + (e.withManager ? EA.t(' · kini dengan ', ' · now with ') + e.manager : '')) : EA.t('Semua ikut masa', 'All on time')) + '</small></div>';

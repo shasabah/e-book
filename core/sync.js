@@ -413,6 +413,40 @@ window.EA = window.EA || {};
 
   // EA.askFull: the office's whole answer, or { ok:false, error:'nolink'|'offline'|'busy' } (v1.9).
   EA.askFull = async function (action, extra, waitMs) {
+    out++;
+    try { return await askNow(action, extra, waitMs); } finally { out--; pump(); }
+  };
+  // Lebih Laju C (Brief_EBook_Lebih_Laju v1.0, 27 Dec 2026): what the first page fetches by itself waits in one line, the most
+  // important first, and at most five requests are out at a time (the Owner's opening sent nine together; Google allows 30 at
+  // once for all phones). Timed on the live office, 27 Dec 2026: Perlu tindakan takes about the same with 1, 3, 5 or 9 out
+  // together, and with only three the small answers came 10 to 20 seconds later. So five: it guards the limit, it is not speed.
+  // What a person asks for by opening a screen never waits here; it goes at once, and the line holds back for it. A request
+  // whose person, position or Latihan has changed before its turn is dropped, never sent.
+  var LANES = 5, ORDER = ['todo', 'late', 'switches', 'people', 'workers', 'mills', 'listMarks'], line = [], out = 0, redraw = null;
+  function who() { var u = EA.currentUser(); return u ? u.code + '|' + u.role + '|' + (practiceNow() ? 'L' : '') : ''; }
+  EA.who = who;
+  function rank(a) { var i = ORDER.indexOf(a); return i < 0 ? ORDER.length : i; }
+  function pump() {
+    while (line.length && out < LANES) {
+      var x = line.shift();
+      if (x.who !== who()) {
+        x.done({ ok: false, error: 'dropped' });
+        if (!redraw) redraw = setTimeout(function () { redraw = null; if (EA.currentUser() && !location.hash && EA.renderHome) EA.renderHome(); }, 50);
+        continue;
+      }
+      EA.askFull(x.action, x.extra).then(x.done, function () { x.done({ ok: false, error: 'offline' }); });
+    }
+  }
+  EA.askQuiet = function (action, extra) {
+    return new Promise(function (done) {
+      var x = { action: action, extra: extra, who: who(), done: done }, i = 0;
+      while (i < line.length && rank(line[i].action) <= rank(action)) i++;
+      line.splice(i, 0, x);
+      Promise.resolve().then(pump);   // after the whole page has asked, so the order is right
+    });
+  };
+  EA.asking = function () { return out + line.length; };
+  async function askNow(action, extra, waitMs) {
     var link = EA.sendLink(), user = EA.currentUser();
     if (!link || !user) return { ok: false, error: 'nolink' };
     if (!navigator.onLine) return { ok: false, error: 'offline' };
@@ -425,7 +459,7 @@ window.EA = window.EA || {};
       if (j && j.sw) EA.setSwitches(j.sw);
       return j || { ok: false, error: 'slow' };          // Google's own error page: Google is slow
     } catch (e) { return { ok: false, error: e && e.name === 'AbortError' ? 'slow' : 'offline' }; }
-  };
+  }
   // v1.97 MULA SEMULA LATIHAN (Brief_Latihan_Satu_Login 1.2 §2b, signed by Yu Chen 24 Nov 2026 "sign reset"): this phone's
   // practice records (the keys kept apart under "L:") and its practice entries still waiting to be sent are cleared.
   // Only ever in Latihan, and only keys that start with "L:fh." — a real record has no such key.

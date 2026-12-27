@@ -599,7 +599,7 @@
     if (!/^(Owner|HQ|Clerk|Manager)$/.test(u.role) || mkAsking[est] || !EA.sendLink() || !navigator.onLine) return;
     var c = marks(u, est); if (c && Date.now() - c.got < 10 * 60000) return;
     mkAsking[est] = true;
-    EA.askFull('listMarks', { estate: est }).then(function (j) {
+    EA.askQuiet('listMarks', { estate: est }).then(function (j) {
       mkAsking[est] = false;
       if (!j || !j.ok) return;
       j.got = Date.now(); j.code = u.code;
@@ -690,7 +690,7 @@
       if (mkAsking[k] || (c && Date.now() - Math.max(c.loadedAt || 0, c.peekAt || 0) < 30 * 60000)) return;
       mkAsking[k] = true;
       // peekAt, not loadedAt: opening Masalah or Telefon still fetches fresh at once
-      EA.askFull(x[1], {}).then(function (j) { mkAsking[k] = false; if (j && j.ok) { j.peekAt = Date.now(); EA.local.set(k, j); if (!location.hash && pane() === 'lists') renderSenarai(u, estate); } });
+      EA.askQuiet(x[1], {}).then(function (j) { mkAsking[k] = false; if (j && j.ok) { j.peekAt = Date.now(); EA.local.set(k, j); if (!location.hash && pane() === 'lists') renderSenarai(u, estate); } });
     });
     var rows = [];
     if (owner || (keeper && !(EA.practice && EA.practice()))) {
@@ -929,9 +929,9 @@
     renderPlan(u);
     if (EA.workersPeek) EA.workersPeek(u, estate);       // v1.25: approvals and flags waiting, for the Pekerja tile
     if (EA.millsPeek) EA.millsPeek(u, estate);           // v1.29: the estate's mill list, and requests waiting
-    if (EA.renderTodo) { EA.renderTodo($('todo'), u, estate); EA.todoPeek(u, estate); }   // v1.31: Perlu tindakan
+    if (EA.renderTodo) { EA.todoPeek(u, estate); EA.renderTodo($('todo'), u, estate); }   // v1.31: Perlu tindakan
     if (EA.askLateAuto) EA.askLateAuto(u, estate);                                        // v1.57: the app asks first, once a day
-    if (EA.renderLate) { EA.renderLate($('late'), u); EA.latePeek(u); }                   // v1.56: Susulan harian (HQ and the Owner)
+    if (EA.renderLate) { EA.latePeek(u); EA.renderLate($('late'), u); }                   // v1.56: Susulan harian (HQ and the Owner)
     if (EA.renderToday) EA.renderToday($('today'), u, estate);                            // v1.61: Hari ini, the day's steps (staff in charge)
     renderPanes(u, estate);                                                                // v1.61: the four tabs
     renderRupa();                                                                          // v1.92: Rupa Baru door
@@ -939,7 +939,7 @@
     var sw = EA.switches();
     if (EA.sendLink() && navigator.onLine && !switchAsk && (!sw.at || Date.now() - sw.at > 30 * 60000)) {
       switchAsk = true;
-      EA.ask('switches').then(function (j) { switchAsk = false; if (j && j.sw) { EA.setSwitches(j.sw); if (!location.hash) render(); } });
+      EA.askQuiet('switches').then(function (j) { switchAsk = false; if (j && j.sw) { EA.setSwitches(j.sw); if (!location.hash) render(); } });
     }
     // Room screen, when the address ends in #room-id
     // #room-id or #room-id/screen (a room may have several screens)

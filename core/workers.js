@@ -94,9 +94,9 @@ EA.roomViews = EA.roomViews || {};
     var c = EA.local.get(CACHE + est, null);
     if (c && c.code === u.code && Date.now() - c.at < 30 * 60000) return;
     peeking = true;
-    EA.askFull('workers', { estate: est }).then(function (j) {
+    EA.askQuiet('workers', { estate: est }).then(function (j) {
       peeking = false;
-      if (!(j && j.ok && j.people)) peekFail = Date.now();
+      if (!(j && j.ok && j.people) && !(j && j.error === 'dropped')) peekFail = Date.now();
       if (j && j.ok && j.people) { EA.local.set(CACHE + est, { at: Date.now(), code: u.code, data: j }); if (!location.hash && EA.renderHome) EA.renderHome(); }
     });
   };

@@ -81,9 +81,9 @@ EA.roomViews = EA.roomViews || {};
     var c = EA.local.get(CACHE + est, null), every = /^(HQ|Owner)$/.test(u.role) ? 30 : 6 * 60;
     if (c && c.code === u.code && Date.now() - c.at < every * 60000) return;
     peeking = true;
-    EA.askFull('mills', { estate: est }).then(function (j) {
+    EA.askQuiet('mills', { estate: est }).then(function (j) {
       peeking = false;
-      if (!(j && j.ok && j.mills)) peekFail = Date.now();
+      if (!(j && j.ok && j.mills) && !(j && j.error === 'dropped')) peekFail = Date.now();
       if (j && j.ok && j.mills) { keep(j, u); if (!location.hash && EA.renderHome) EA.renderHome(); }
     });
   };

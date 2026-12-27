@@ -883,6 +883,8 @@ div.td-it { cursor: default; }
 .td-ic.r { background: #c0392b; } .td-ic.a { background: #d08c1f; } .td-ic.b { background: #1f5aa6; } .td-ic.g { background: #2e7d4f; }
 .td-t { flex: 1; font-size: .92rem; } .td-t small { display: block; color: var(--muted, #888); font-size: .76rem; }
 .td-go { color: #1f5aa6; font-weight: 700; font-size: 1.2rem; }
+.td-at { font-weight: 400; font-size: .76rem; color: var(--muted, #666); }
+.td-load { margin: 12px 0; border-radius: 14px; padding: 10px; font-weight: 700; text-align: center; background: var(--wait-soft); color: var(--wait-ink); }
 .td-done { margin: 12px 0; background: #e8f4ec; color: #2e7d4f; border-radius: 14px; padding: 10px; font-weight: 700; text-align: center; }
 
 /* v1.56 Susulan harian (HQ and the Owner) */

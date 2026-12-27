@@ -5,11 +5,19 @@
 // The office sends most lines ('todo', kept on the phone as ea.todo.<estate>, so they show with no signal);
 // the phone adds what it knows better itself: today's chit not made, and records not sent.
 window.EA = window.EA || {};
+// The time of saved data, one way everywhere: "8:55 pm", with the day when it is not today's. From milliseconds or the office's "2026-12-27 20:55".
+EA.asAt = function (at) {
+  var d = typeof at === 'number' ? new Date(at) : new Date(String(at || '').replace(' ', 'T'));
+  if (isNaN(d.getTime())) return '';
+  var h = d.getHours(), n = new Date(), same = d.toDateString() === n.toDateString();
+  return (same ? '' : d.getDate() + '/' + (d.getMonth() + 1) + ' ') + (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (h < 12 ? ' am' : ' pm');
+};
 (function () {
   var CACHE = 'ea.todo.', ROLES = /^(Staff|Clerk|Manager|Owner|HQ)$/, asking = false;
   function esc(s) { return EA.ui.esc(s); }
-  function cached(u, est) { var c = EA.local.get(CACHE + est, null); return c && c.code === u.code ? c : null; }
-  function keep(u, j) { try { EA.local.set(CACHE + j.estate, { at: Date.now(), code: u.code, items: j.items || [] }); } catch (e) {} }
+  function cached(u, est) { var c = EA.local.get(CACHE + est, null); return c && c.code === u.code && (c.who ? c.who === EA.who() : !EA.practice()) ? c : null; }
+  // Lebih Laju C: kept with who asked (login, position, Latihan), so a saved list never shows to anyone else.
+  function keep(who, u, j) { try { EA.local.set(CACHE + j.estate, { at: Date.now(), code: u.code, who: who, items: j.items || [] }); } catch (e) {} }
   // Lines the phone knows itself.
   function localItems(u, est) {
     var out = [], now = new Date();
@@ -73,11 +81,12 @@ window.EA = window.EA || {};
     if (asking || !u || !ROLES.test(u.role) || !EA.sendLink() || !navigator.onLine) return;
     var c = cached(u, est);
     if (c && Date.now() - c.at < 3 * 60000) return;
-    asking = true;
-    EA.askFull('todo', { estate: est }).then(function (j) {
+    asking = est;
+    var me = EA.who();
+    EA.askQuiet('todo', { estate: est }).then(function (j) {
       asking = false;
-      if (!(j && j.ok && j.items)) peekFail = Date.now();
-      if (j && j.ok && j.items) { j.estate = j.estate || est; keep(u, j); if (!location.hash && EA.renderHome) EA.renderHome(); }
+      if (!(j && j.ok && j.items) && !(j && j.error === 'dropped')) { peekFail = Date.now(); if (shown && !location.hash) EA.renderTodo(shown.box, shown.u, shown.est); }
+      if (j && j.ok && j.items) { j.estate = j.estate || est; keep(me, u, j); if (!location.hash && EA.renderHome) EA.renderHome(); }
     });
   };
   var COLOR = { 1: 'r', 2: 'a', 3: 'b', 4: 'g' };
@@ -161,17 +170,25 @@ window.EA = window.EA || {};
     shownNow = true;
     EA.askLate(u, est);
   };
+  var shown = null;
+  // Lebih Laju C: the last saved list shows at once with its time, and says so while the new one is on its way.
+  function asAt(t, est) {
+    var busy = asking === est ? (t.at ? EA.t(' · sedang dikemas kini…', ' · updating…') : EA.t('memuat dari pejabat…', 'loading from the office…')) : '';
+    return t.at || busy ? '<small class="td-at">' + (t.at ? EA.t('setakat ', 'as at ') + esc(EA.asAt(t.at)) : '') + busy + '</small>' : '';
+  }
   EA.renderTodo = function (box, u, est) {
     if (!box) return;
+    shown = { box: box, u: u, est: est };
     var t = EA.todoItems(u, est);
     if (!t) { box.innerHTML = ''; box.hidden = true; return; }
     box.hidden = false;
     if (!t.items.length) {
-      box.innerHTML = t.at ? '<div class="td-done">✓ ' + EA.t('Tiada tindakan sekarang', 'Nothing to do now') + '</div>' : '';
+      box.innerHTML = t.at ? '<div class="td-done">✓ ' + EA.t('Tiada tindakan sekarang', 'Nothing to do now') + ' ' + asAt(t, est) + '</div>'
+        : asking === est ? '<div class="td-load">' + EA.t('Perlu tindakan', 'Needs action') + ' ' + asAt(t, est) + '</div>' : '';
       return;
     }
     var nAsk = t.items.filter(function (x) { return x.ask && x.st !== 'doing'; }).length;
-    box.innerHTML = '<section class="td" aria-labelledby="td-h"><h2 id="td-h">' + EA.t('Perlu tindakan', 'Needs action') + ' (' + t.items.length + ')</h2>' +
+    box.innerHTML = '<section class="td" aria-labelledby="td-h"><h2 id="td-h">' + EA.t('Perlu tindakan', 'Needs action') + ' (' + t.items.length + ') ' + asAt(t, est) + '</h2>' +
       t.items.map(function (x, i) {
         var tap = !!x.go;
         return '<' + (tap ? 'button type="button"' : 'div') + ' class="td-it" data-i="' + i + '"><span class="td-ic ' + (COLOR[x.p] || 'b') + '">' + esc(x.ic || '!') + '</span>' +

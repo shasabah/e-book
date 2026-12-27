@@ -89,7 +89,8 @@ const fs = require('fs'); const vm = require('vm'); const crypto = require('cryp
 
   // 8. LOAD IT keeps the phone copy when the site does not answer
   const upd = fs.readFileSync(require('path').resolve(__dirname, '..', 'core', 'update.js'), 'utf8');
-  check('LOAD IT only drops old copies when the site answers', /if \(!alive\) \{ location\.reload\(\); return; \}/.test(upd));
+  // Brief_EBook_Lebih_Laju Part A (27 Dec 2026): the button never drops a copy; sw.js does, only when a whole new one takes over
+  check('LOAD IT never drops the phone\'s copy itself', !/caches\.(delete|keys)/.test(upd) && /postMessage\('muat'\)/.test(upd));
   check('no page errors', errs.length === 0, errs.join(' | '));
   await b.close();
 

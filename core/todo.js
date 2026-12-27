@@ -17,7 +17,7 @@ EA.asAt = function (at) {
   function esc(s) { return EA.ui.esc(s); }
   function cached(u, est) { var c = EA.local.get(CACHE + est, null); return c && c.code === u.code && (c.who ? c.who === EA.who() : !EA.practice()) ? c : null; }
   // Lebih Laju C: kept with who asked (login, position, Latihan), so a saved list never shows to anyone else.
-  function keep(who, u, j) { try { EA.local.set(CACHE + j.estate, { at: Date.now(), code: u.code, who: who, items: j.items || [] }); } catch (e) {} }
+  function keep(u, j, who) { try { EA.local.set(CACHE + j.estate, { at: Date.now(), code: u.code, who: who || EA.who(), items: j.items || [] }); } catch (e) {} }
   // Lines the phone knows itself.
   function localItems(u, est) {
     var out = [], now = new Date();
@@ -86,7 +86,7 @@ EA.asAt = function (at) {
     EA.askQuiet('todo', { estate: est }).then(function (j) {
       asking = false;
       if (!(j && j.ok && j.items) && !(j && j.error === 'dropped')) { peekFail = Date.now(); if (shown && !location.hash) EA.renderTodo(shown.box, shown.u, shown.est); }
-      if (j && j.ok && j.items) { j.estate = j.estate || est; keep(me, u, j); if (!location.hash && EA.renderHome) EA.renderHome(); }
+      if (j && j.ok && j.items) { j.estate = j.estate || est; keep(u, j, me); if (!location.hash && EA.renderHome) EA.renderHome(); }
     });
   };
   var COLOR = { 1: 'r', 2: 'a', 3: 'b', 4: 'g' };

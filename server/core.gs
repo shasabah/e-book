@@ -320,6 +320,7 @@ function doPost_(e) {
   noteSeen_(user, req);
   countUse_(user, req);
   if (req.action === 'switches') return reply({ ok: true, sw: switches_() });
+  if (req.action === 'hantar' && !hantarMay_(user, String(req.estate || ''))) return reply({ ok: false, error: 'not_allowed' });
   if (READS_[req.action]) return readCached_(user, req);
   var out = doWrite_(user, req);
   newGen_();          // something may have changed: remembered answers are not used again
@@ -332,6 +333,7 @@ function doPost_(e) {
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
 var READS_ = { servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+READS_.hantar = 1;   // Penghantaran bulan
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
@@ -381,6 +383,10 @@ function doRead_(user, req) {
   if (req.action === 'kadar') {   // 1.148
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
     return kadar_(user, req.estate, String(req.month));
+  }
+  if (req.action === 'hantar') {   // Penghantaran bulan
+    if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
+    return hantar_(req.estate, String(req.month));
   }
   if (req.action === 'forms') {   // 1.147
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
@@ -3592,6 +3598,47 @@ function crop_(estate, month) {
     list.sort(function (a, b) { return a === own ? -1 : b === own ? 1 : a < b ? -1 : 1; }).forEach(function (co) { out.areas[co] = build(co); });
   }
   return out;
+}
+
+// ---------------- Penghantaran bulan · the month's deliveries by block (Brief_Tiket_Dulu_DN_Kemudian v1.0, Part D) ----------------
+// Signed by YC Lee 23 Dec 2026 11:14 am ("Like Wawa format. By area and with block"). HQ's paper "FFB delivery for the month":
+// one line per mill ticket, with the net tonnes shared over the blocks on its DN by bunches. READ ONLY: it writes nothing.
+// - Blocks: the ticket's own split (FH_TICKET_BLOCK); where none was saved, the DN's bunches by block share the net weight.
+// - Rejects: the clerk's grading (FH_GRADING), else those on an old ticket row. Nothing is guessed.
+// - wait: a ticket saved before its DN. late: the staff's DN keyed after its lorry day (an office fix or import is never "late").
+// The clerk, the manager, HQ and the Owner only (asked before the shared 60 s memory is looked at).
+function hantarMay_(user, estate) { return ['Owner', 'HQ', 'Clerk', 'Manager'].indexOf(user.role) >= 0 && user.estates.indexOf(estate) >= 0; }
+function hantar_(estate, month) {
+  var own = ESTATE_COMPANY[estate] || '', D = readRows_('FH_DISPATCH', estate), byId = {}, trips = {}, split = {}, grade = {}, cos = {}, out = [];
+  D.all.forEach(function (r) { byId[String(r.id)] = r; });
+  function first(r) { for (var n = 0; n < 20 && r.replaces && byId[String(r.replaces)]; n++) r = byId[String(r.replaces)]; return r; }   // the row as it was first keyed
+  D.standing.forEach(function (r) {
+    if (!r.trip) return;
+    var t = trips[r.trip] || (trips[r.trip] = { dn: String(r.dn_no || ''), co: '', lorry: String(r.lorry || ''), driver: String(r.driver || ''), date: String(r.date).slice(0, 10), keyed: '', b: {}, n: 0 });
+    var o = first(r), k = /^(OWNER|IMPORT|OFFICE)/.test(String(o.keyed_by)) || !live_(o) ? '' : String(o.keyed_at).slice(0, 10), b = Number(r.bunches) || 0, bl = String(r.block || '');
+    if (k > t.keyed) t.keyed = k;
+    t.co = t.co || String(r.company || ''); t.b[bl] = (t.b[bl] || 0) + b; t.n += b;
+  });
+  standingRows_('FH_TICKET_BLOCK', estate).forEach(function (r) { var o = split[r.ticket_no] || (split[r.ticket_no] = {}), b = String(r.block || ''); o[b] = r3_((o[b] || 0) + (Number(r.mt) || 0)); });
+  standingRows_('FH_GRADING', estate).forEach(function (r) { grade[r.ticket_no] = r; });
+  standingRows_('FH_TICKET', estate).forEach(function (r) {
+    var d = String(r.date).slice(0, 10); if (d.slice(0, 7) !== month) return;
+    var t = trips[r.trip] || null, g = grade[r.ticket_no] || {}, mt = Number(r.nett_mt) || r3_((Number(r.nett_kg) || 0) / 1000), blocks = split[r.ticket_no] || null;
+    var co = (t && t.co) || String(r.company || '') || own; cos[co] = true;
+    if (!blocks && t && t.n > 0) {
+      var ks = Object.keys(t.b).filter(function (b) { return t.b[b] > 0; }).sort(), left = r3_(mt); blocks = {};
+      ks.forEach(function (b, i) { var v = i === ks.length - 1 ? left : r3_(mt * t.b[b] / t.n); left = r3_(left - v); blocks[b] = v; });
+    }
+    function rej(a, b) { return Number(g[a]) || Number(r[b]) || 0; }
+    out.push({ no: String(r.ticket_no), date: d, time: String(r.time || ''), mill: String(r.mill || ''), dn: String(r.do_no || (t && t.dn) || ''), lorry: String(r.lorry || (t && t.lorry) || ''), driver: String(r.driver || (t && t.driver) || ''),
+      w1: Number(r.first_kg) || 0, w2: Number(r.second_kg) || 0, nett: mt, bunches: Number(r.bunches) || (t && t.n) || 0, ur: rej('rej_ur', 'rej_ur'), emp: rej('rej_eb', 'rej_emp'), rott: rej('rej_rt', 'rej_rott'), rmt: Number(r.rej_mt) || 0,
+      co: co, blocks: blocks || {}, wait: waitingTicket_(r), late: !!(t && t.keyed && (t.keyed > d || t.keyed > t.date)) });
+  });
+  function mins(x) { var m = /(\d{1,2})[.:](\d{1,2})\s*$/.exec(x.time); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; }
+  out.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : mins(a) - mins(b) || (a.no < b.no ? -1 : 1); });
+  standingRows_('LIST_BUDGET', estate).forEach(function (r) { if (String(r.month).slice(0, 7) === month) cos[String(r.company || '') || own] = true; });
+  var target = {}; Object.keys(cos).forEach(function (co) { var b = budgetFor_(estate, month, co === own ? null : co); if (b && b.mt) target[co] = b.mt; });
+  return { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), tickets: out, target: target };
 }
 
 // ---------------- 1.144 Servis kenderaan · vehicle service and status, Part A core (Brief v1.0, 25 Dec 2026) ----------------

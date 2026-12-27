@@ -793,6 +793,7 @@
           (EA.baru && EA.baru('hujan', estate) ? recTile('hujan', 'Hujan', 'Rain', 'Bacaan tolok bulan ini, ikut hari', 'This month\'s gauge readings, by day') : '') +
           (EA.baru && EA.baru('borang', estate) ? recTile('borang', 'Borang', 'Forms', 'Borang penyelenggaraan, sama susunan dengan kertas', 'Maintenance forms, laid out as on paper') : '') +
           (EA.baru && EA.baru('kadar', estate) ? recTile('kadar', 'Kadar upah', 'Piece rate', 'Borang kadar upah bulan ini, kuantiti dari Kerja', 'The month\'s piece rate form, quantities from Kerja') : '') +
+          (EA.fh && EA.fh.hantar && EA.fh.hantar.may(u, estate) ? recTile('hantar', 'Penghantaran bulan', 'Month delivery', 'Setiap tiket kilang bulan ini, tan ikut blok', 'Every mill ticket this month, tonnes by block') : '') +
           (dur ? '<button class="tile live" type="button" data-room="durian"><span class="mark" aria-hidden="true">DR</span><span class="name"><span class="bm">Durian</span><span class="en">Durian farm</span></span><span class="when"><span class="bm">Buka DMS</span><span class="en">Opens the DMS</span></span></button>' : '') + '</div>' :
           '<p class="hint">' + EA.t('Tiada rekod untuk ' + esc(estate) + ' lagi.', 'No records for ' + esc(estate) + ' yet.') + '</p>');
       $('pane-rekod').querySelectorAll('[data-rec]').forEach(function (b) {

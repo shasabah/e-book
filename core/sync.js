@@ -184,7 +184,11 @@ window.EA = window.EA || {};
     // 1.148 (Brief_Borang_Kadar_Upah v1.0, signed by YC Lee 25 Dec 2026 11:55 am): the piece rate form, Part A
     { key: 'kadar', bm: 'Borang kadar upah', en: 'Piece rate form',
     nbm: 'Rekod › Kadar upah: satu kotak bagi setiap kerja dan blok, satu baris bagi setiap pekerja: kuantiti dan hari dari Kerja, kadar dari senarai kadar yang diluluskan. Tiada kadar, tiada jumlah. Ringgit hanya untuk Kerani, Pengurus, Ibu Pejabat dan Pemilik. Kerani tanda sama atau beza dengan kertas; Pengurus lulus bulan itu. Gaji masih di Ekklesia.',
-    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' }];
+    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' },
+    // Brief_Tiket_Dulu_DN_Kemudian v1.0, Part D (signed by YC Lee 23 Dec 2026 11:14 am): HQ's month delivery sheet, by block
+    { key: 'hantar', bm: 'Penghantaran bulan', en: 'Month delivery',
+    nbm: 'Rekod › Penghantaran bulan: satu baris bagi setiap tiket kilang, dalam susunan helaian Ibu Pejabat, dengan tan bersih ikut blok (Paitan: ikut kawasan, setiap satu dengan bloknya). Cetak satu muka. Untuk Kerani, Pengurus, Ibu Pejabat dan Pemilik di Sugut dan Paitan. Hanya menunjuk; tiada isian baru.',
+    nen: 'Records › Month delivery: one line for each mill ticket, laid out as HQ\'s sheet, with the net tonnes by block (Paitan: by area, each with its own blocks). Prints on one page. For the clerk, the manager, HQ and the Owner at Sugut and Paitan. It only shows; nothing new to key.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

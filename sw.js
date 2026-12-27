@@ -2,12 +2,12 @@
 // with no signal. Entries are NOT kept here; they stay in the phone's
 // saving (core/sync.js) until sent.
 //
-// When core/version.js gets a new number, the phone notices, downloads the
-// new copy in the background, and the LOAD IT button switches to it.
-importScripts('core/version.js');
-
-// The page registers this file as sw.js?v=<version>, so a new version is a new file.
-var CACHE = 'ebook-v' + (new URL(location.href).searchParams.get('v') || EA.VERSION);
+// Brief_EBook_Lebih_Laju Part A (signed by YC Lee 27 Dec 2026, 9:00 pm). The page finds a new version, has this file
+// fetch it quietly (sw.js?v=<new>&q=1), and shows MUAT only when every file is on the phone. MUAT then only switches.
+// This file no longer reads core/version.js by importScripts: the browser looks at sw.js again by itself at every opening,
+// saw the new number there, and began writing the new files into the OLD version's copy.
+var ASK = new URL(location.href).searchParams, VER = Number(ASK.get('v')) || 0, QUIET = ASK.has('q');
+var CACHE = 'ebook-v' + VER;
 var FILES = [
   './',
   'index.html',
@@ -47,30 +47,45 @@ var FILES = [
 // unchanged file answers "not changed" in about 200 bytes instead of resending itself. And each file is
 // fetched on its own, falling back to the copy already on the phone, so a dropout costs one file, not the
 // release. Pictures may fail outright: a missing icon must never stop an update.
+// (27 Dec 2026: the second change is replaced below. Each file is still fetched on its own, and now tried three times.)
 var MUST = FILES.filter(function (f) { return !/\.(png|svg)$/.test(f); });
 
-function keep(c, f) {
-  return fetch(new Request(f, { cache: 'no-cache' })).then(function (res) {
+// One file: up to three tries, each at most 45 seconds. A file is never taken from an older version's copy (it was, from
+// 1.77): that gave a phone a mix of two versions. If one still fails, the whole new copy is dropped and the phone stays on
+// the version it has; the page tries again later by itself, with nobody waiting for it.
+var WAIT = [0, 1500, 5000];
+function get(f) {
+  var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 45000);
+  return fetch(new Request(f, { cache: 'no-cache' }), { signal: ctl.signal }).then(function (res) {
     if (!res || !res.ok) throw new Error('bad status');
-    return c.put(f, res);
-  }).catch(function (err) {
-    // No signal, or this one file failed: use the copy the phone already has, from any older version.
-    return caches.match(f, { ignoreSearch: true }).then(function (old) {
-      if (old) return c.put(f, old);
-      throw err;
-    });
+    return res.blob().then(function (b) { return new Response(b, { status: 200, headers: res.headers }); });   // the whole file, not half of it
+  }).finally(function () { clearTimeout(t); });
+}
+function tryGet(f, n) {
+  return new Promise(function (ok) { setTimeout(ok, WAIT[n]); }).then(function () { return get(f); })
+    .catch(function (err) { if (n + 1 < WAIT.length) return tryGet(f, n + 1); throw err; });
+}
+function keep(c, f) { return tryGet(f, 0).then(function (res) { return c.put(f, res); }); }
+// The site must be serving exactly the version this copy is for.
+function sameVersion() {
+  return tryGet('core/version.js', 0).then(function (res) { return res.text(); }).then(function (t) {
+    var m = t.match(/VERSION\s*=\s*(\d+)/);
+    if (!m || Number(m[1]) !== VER) throw new Error('the site has another version');
   });
 }
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) {
+  e.waitUntil(sameVersion().then(function () { return caches.open(CACHE); }).then(function (c) {
     var must = MUST.map(function (f) { return keep(c, f); });
     // Pictures are allowed to fail; the app works without them and they are the biggest files here.
     var extra = FILES.filter(function (f) { return MUST.indexOf(f) < 0; })
-      .map(function (f) { return keep(c, f).catch(function () {}); });
+      .map(function (f) {
+        return keep(c, f).catch(function () { return caches.match(f, { ignoreSearch: true }).then(function (old) { if (old) return c.put(f, old); }); }).catch(function () {});
+      });
     return Promise.all(must.concat(extra));
-  }).then(function () { return self.skipWaiting(); }));
+  }).then(sameVersion).then(function () { if (!QUIET) return self.skipWaiting(); }));   // a phone still on 1.151 or older has no 'muat' to send
 });
+self.addEventListener('message', function (e) { if (e.data === 'muat') self.skipWaiting(); });
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {

@@ -80,16 +80,17 @@ const setVersion = n => {
   check('an update costs a few KB, not the whole app',
     bytes < 400 * 1024, Math.round(bytes / 1024) + ' KB over ' + served + ' requests (was 1,621 KB)');
 
-  // 2 · one file drops out, as it does on an estate line
+  // 2 · one file drops out, as it does on an estate line. Brief_EBook_Lebih_Laju Part A (27 Dec 2026): the phone stays
+  // whole on its version (from 1.77 it took the missing file from the older version, a mix of two), and gets it next time.
   setVersion(start + 2);
   failing = ['core/users.js'];
+  await p.evaluate(() => EA.prepareUpdate());
+  check('a file that will not come leaves the phone whole on the version it has',
+    (await p.evaluate(() => EA.VERSION)) === start + 1 && (await p.evaluate(() => EA.updateReady)) === 0 && await p.locator('#notice-update').isHidden());
+  failing = [];
   await p.evaluate(() => EA.loadUpdate());
-  await p.waitForTimeout(3000);
   await p.waitForFunction(v => window.EA && EA.VERSION === v, start + 2, { timeout: 15000 }).catch(() => {});
-  check('one dropped file does not silently fail the whole update',
-    (await p.evaluate(() => EA.VERSION)) === start + 2);
-  check('and the phone keeps the copy it already had of that file',
-    await p.evaluate(async () => !!(await caches.match('core/users.js', { ignoreSearch: true }))));
+  check('and the next try brings the whole new version', (await p.evaluate(() => EA.VERSION)) === start + 2);
 
   // 3 · the reason sw.js exists at all
   failing = [];
@@ -106,8 +107,7 @@ const setVersion = n => {
   const sw = swRaw.split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
   check('no file is fetched with "ignore what you have"', !/cache: 'reload'/.test(sw), 'reload');
   check('files are kept one at a time, not as one all-or-nothing batch', !/addAll/.test(sw), 'addAll');
-  check('a failed file falls back to the copy already on the phone',
-    /caches\.match\(f, \{ ignoreSearch: true \}\)/.test(sw), 'fallback');
+  check('a program file is never taken from an older version', !/function keep[^\n]*caches\.match/.test(sw) && /function tryGet/.test(sw), 'keep');
   check('pictures may fail without stopping an update',
     /var MUST = FILES\.filter/.test(sw) && /\\\.\(png\|svg\)\$/.test(sw), 'MUST');
 

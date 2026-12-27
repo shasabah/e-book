@@ -1217,11 +1217,13 @@
   EA.logoutAsk = logoutAsk;
 
   $('load-btn').onclick = EA.loadUpdate;
-  async function checkUpdate() {
-    var v = await EA.checkUpdate();
+  // Lebih Laju A: the notice shows only when the new version is already on this phone, so MUAT only switches.
+  function showUpdate(v) {
     $('notice-update').hidden = !v;
     if (EA.bantuan) { EA.bantuan.newVersion = !!v; renderHelp(); }
   }
+  async function checkUpdate() { showUpdate(await EA.prepareUpdate()); }
+  document.addEventListener('ea:update-ready', function () { showUpdate(EA.updateReady); });
 
   document.addEventListener('ea:sync', function () { if (EA.currentUser()) renderSync(); });
   window.addEventListener('hashchange', function () { render(); window.scrollTo(0, 0); });

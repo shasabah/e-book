@@ -1753,3 +1753,4 @@ body.papan-on .tabs.botbar a[aria-current="page"], body.papan-on .top:not(.pract
 .pp-rec { margin-top: 10px; border-top: 2px solid var(--line); } .pp-rec .pp-rc { display: inline-block; margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 400; color: var(--muted, #555); white-space: nowrap; }
 .pp-rp { margin: 4px 0 0; font-size: 15px; } .pp-fr { margin: 6px 0 0; font-weight: 700; } .pp-fr i { font-style: normal; display: inline-block; min-width: 1.1em; }
 .pp-fr.g { color: var(--ok); } .pp-fr.a { color: var(--wait-ink); } .pp-fr.r { color: var(--bad); }
+.pp-rec b { white-space: nowrap; } .pp-rec > span { min-width: 0; }

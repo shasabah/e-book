@@ -23,7 +23,7 @@ const TK = ['ticket_no', 'trip', 'mill', 'do_no', 'lorry', 'driver', 'time', 'fi
 // The tonnage book, as HQ keeps it: a title, a header row, one line a lorry, then empty numbered lines and a summary.
 const HEAD = ['No', 'Ticket No.', 'Date', 'Time', 'Collecting Centre', 'DO NO.', 'PH', ' Block ', 'Lorry No.', 'Driver', '1st Weight (MT)', '2nd Weight (MT)', 'Nett Weight (MT)', 'Todate Tonnage', 'Est. Reject', 'UR', 'EMP', 'ROTT', 'Total Rejected'];
 function tonTab(lines) {
-  const v = [['SYARIKAT CONTOH'], ['FFB DELIVERY FOR THE MONTH OF DECEMBER 2026'], [], ['', 'ESTATE', '', '', '', 'TARGET', '1000'], HEAD.slice()];
+  const v = [['SYARIKAT CONTOH'], ['FFB DELIVERY FOR THE MONTH OF DECEMBER 2026'], [], ['', 'ESTATE', '', '', '', 'TARGET', '1,000', '', '', 'ABW', '15.38'], HEAD.slice()];
   let to = 0;
   lines.forEach((l, i) => { to = l.todate === undefined ? Math.round((to + l.nett) * 100) / 100 : l.todate; v.push([String(i + 1), l.tk, l.date, l.time || '10.05', l.mill || 'BOUSTEAD', l.do || String(7000 + i), l.ph === undefined ? '1' : l.ph, l.block === undefined ? '4A' : l.block, l.lorry || 'SAB 1234 X', l.driver || 'PEMANDU SATU', String(l.first === undefined ? Math.round(l.nett * 1000) + 12000 : l.first), '12000', l.nett.toFixed(2), to.toFixed(2), ' 0.10 ', l.ur || '0', l.emp || '0', '0', '0']); });
   v.push([String(lines.length + 1), '', '', '', '', '', '', '', '', '', '', '', '0.00', to.toFixed(2)]);
@@ -31,7 +31,7 @@ function tonTab(lines) {
   return v;
 }
 function build(lines, today) {
-  const tabs = { FH_TICKET: new Sheet([std.concat(TK)]) };
+  const tabs = { FH_TICKET: new Sheet([std.concat(TK)]), LIST_BUDGET: new Sheet([std.concat(['month', 'budget_mt', 'abw_kg', 'work_days', 'note', 'received_at'])]) };
   const put = vals => { const h = tabs.FH_TICKET.rows[0]; tabs.FH_TICKET.rows.push(h.map(c => vals[c] === undefined ? '' : vals[c])); };
   put({ id: 'TK-SSGT-1', date: '2026-12-02', company: 'SPLT', estate: 'SSGT', keyed_by: 'SSGT-C01', status: 'active', ticket_no: '900001', nett_mt: 12.5, mill: 'Fortuna' });
   put({ id: 'IMP-KWNN-TK-800001', date: '2026-11-30', company: 'PJSB', estate: 'KWNN', keyed_by: 'IMPORT', status: 'active', ticket_no: '800001', nett_mt: 10, mill: 'Boustead (BOU)' });
@@ -107,19 +107,17 @@ t = build(L, '2026-11-05'); o = t.run(true);
 check('no tab for the month: nothing, said plainly', o.error === 'no_tab' && t.rows().length === 2);
 t = build(L, '2026-12-05'); t.src.v[4][1] = 'Tiket'; o = t.run(true);
 check('a book whose header changed is not guessed', o.error === 'no_header' && t.rows().length === 2);
-// 7. the daily run: skips Sunday, keeps the last answer, one clock only
-t = build(L, '2026-12-05');   // a Saturday
-const made = [], gone = [];
-t.ctx.ScriptApp = { getProjectTriggers: () => made.filter(x => !gone.includes(x)), deleteTrigger: x => gone.push(x),
-  newTrigger: fn => { const b = { fn, timeBased: () => b, everyDays: d => (b.days = d, b), atHour: h => (b.hour = h, b), nearMinute: m => (b.min = m, b), inTimezone: z => (b.tz = z, b), create: () => { const tr = { getHandlerFunction: () => fn, hour: b.hour, min: b.min, tz: b.tz }; made.push(tr); return tr; } }; return b; } };
-const store = {}; t.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => store[k] || null, getProperties: () => store, setProperty: (k, v) => { store[k] = v; } }) };
-vm.runInContext('kwnnPasangJam(); kwnnPasangJam();', t.ctx);
-const liveT = made.filter(x => !gone.includes(x));
-check('the clock is set once, 10:30 Kuala Lumpur time, even if set twice', liveT.length === 1 && liveT[0].hour === 10 && liveT[0].min === 30 && liveT[0].tz === 'Asia/Kuala_Lumpur' && liveT[0].getHandlerFunction() === 'kwnnHarianAuto');
-o = JSON.parse(JSON.stringify(vm.runInContext('kwnnHarianAuto()', t.ctx)));
-const last = JSON.parse(store.KWNN_HARIAN_LAST || '{}');
-check('the daily run loads and keeps its answer, with no name in it', o.tickets === 4 && last.out.tickets === 4 && last.at === '2026-12-05 10:30' && !/PEMANDU/.test(store.KWNN_HARIAN_LAST), store.KWNN_HARIAN_LAST);
-t = build(L, '2026-12-06');   // a Sunday
-t.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: () => null, getProperties: () => ({}), setProperty() {} }) };
-o = vm.runInContext('kwnnHarianAuto()', t.ctx);
-check('Sunday: nothing is loaded', o.skipped === 'sunday' && t.rows().length === 2);
+// 8. the month's target, from the book's own TARGET figure
+t = build(L, '2026-12-05');
+const bud = () => { const h = t.tabs.LIST_BUDGET.rows[0]; return t.tabs.LIST_BUDGET.rows.slice(1).map(r => Object.fromEntries(h.map((c, i) => [c, r[i]]))); };
+o = t.run(false);
+check('target, count only: read from the book (1,000), nothing written', o.target === 1000 && o.budget === 'new' && bud().length === 0, JSON.stringify(o));
+o = t.run(true);
+check('target written once on the budget list: KWNN, PJSB, the month, ABW from the book', o.budget === 'new' && bud().length === 1 && bud()[0].estate === 'KWNN' && bud()[0].company === 'PJSB' && bud()[0].month === '2026-12' && bud()[0].budget_mt === 1000 && bud()[0].abw_kg === 15.38 && bud()[0].keyed_by === 'IMPORT', JSON.stringify(bud()));
+check('the office gives it as the month\'s budget', JSON.parse(JSON.stringify(vm.runInContext("(function(){ROWS_MEMO_=null;return budgetFor_('KWNN','2026-12',null);})()", t.ctx))).mt === 1000);
+o = t.run(true);
+check('a second run does not add it again', o.budget === 'same' && bud().length === 1);
+t.src.v[3][6] = '1,244'; o = t.run(true);
+check('the book changes the target: a new line replaces the old one', o.budget === 'changed' && bud().length === 2 && bud()[1].replaces === bud()[0].id && bud()[1].budget_mt === 1244 && JSON.parse(JSON.stringify(vm.runInContext("(function(){ROWS_MEMO_=null;return budgetFor_('KWNN','2026-12',null);})()", t.ctx))).mt === 1244, JSON.stringify(o));
+t = build(L, '2026-12-05'); t.src.v[3][6] = ''; o = t.run(true);
+check('no target in the book: none is made up', o.target === null && o.budget === '' && t.tabs.LIST_BUDGET.rows.length === 1 && o.tickets === 4);

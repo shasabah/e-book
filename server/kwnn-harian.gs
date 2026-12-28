@@ -36,6 +36,15 @@ function kwnnTonRead_(tabName) {
       h === 'ur' ? 'ur' : h === 'emp' ? 'emp' : h === 'rott' ? 'rott' : '';
     if (k && col[k] === undefined) col[k] = j;
   });
+  // the month's target and ABW stand in the title rows above the header: a cell "TARGET" (or "ABW") with its figure beside it
+  var target = null, abw = null;
+  function beside_(word) {
+    for (var i = 0; i < hr; i++) for (var j = 0; j < v[i].length; j++) if (String(v[i][j]).replace(/\s+/g, ' ').trim().toUpperCase() === word) {
+      for (var k = j + 1; k < Math.min(v[i].length, j + 4); k++) { var n = Number(String(v[i][k]).replace(/[, ]/g, '')); if (String(v[i][k]).trim() !== '' && !isNaN(n) && n > 0) return n; }
+    }
+    return null;
+  }
+  target = beside_('TARGET'); abw = beside_('ABW');
   var need = ['ticket', 'date', 'mill', 'do', 'ph', 'block', 'lorry', 'driver', 'first', 'second', 'nett', 'todate'];
   for (var n = 0; n < need.length; n++) if (col[need[n]] === undefined) return { error: 'no_column_' + need[n] };
   function num_(s) { s = String(s == null ? '' : s).replace(/[, ]/g, ''); return s === '' || isNaN(Number(s)) ? null : Number(s); }
@@ -51,12 +60,12 @@ function kwnnTonRead_(tabName) {
       first: num_(x[col.first]), second: num_(x[col.second]), nett: num_(x[col.nett]), todate: num_(x[col.todate]),
       ur: col.ur === undefined ? null : num_(x[col.ur]), emp: col.emp === undefined ? null : num_(x[col.emp]), rott: col.rott === undefined ? null : num_(x[col.rott]) });
   }
-  return { lines: lines };
+  return { lines: lines, target: target, abw: abw };
 }
 
 // upTo: the last day to load, 'yyyy-MM-dd' (default: yesterday). The month read is upTo's month.
 function kwnnHarian(write, upTo) {
-  var was = PRACTICE_, out = { book: '', write: !!write, tab: '', upTo: '', inBook: 0, tickets: 0, mt: 0, same: 0, changed: 0, later: 0, first: '', last: '', held: [], dayHeld: [] };
+  var was = PRACTICE_, out = { book: '', write: !!write, tab: '', upTo: '', inBook: 0, tickets: 0, mt: 0, same: 0, changed: 0, later: 0, first: '', last: '', held: [], dayHeld: [], target: null, budget: '' };
   try {
     PRACTICE_ = false; BOOK_ = null; ROWS_MEMO_ = null;
     var tz = 'Asia/Kuala_Lumpur', now = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm');
@@ -125,30 +134,26 @@ function kwnnHarian(write, upTo) {
     });
     out.dayHeld.sort();
     if (write && rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, head.length).setValues(rows);
+    // The month's target (YC Lee, 29 Dec 2026, 7:31 am: "Record and with the target of this month"): the book's own TARGET
+    // figure goes on the budget list, once; if the book changes it, a new line replaces the old one (Rule 4).
+    out.target = src.target;
+    if (src.target) {
+      var mon = year + '-' + upTo.slice(5, 7), oldB = null;
+      standingRows_('LIST_BUDGET', est).forEach(function (r) { if (String(r.month).slice(0, 7) === mon && (String(r.company || '') === co || !r.company)) oldB = r; });
+      if (oldB && Number(oldB.budget_mt) === Number(src.target)) out.budget = 'same';
+      else {
+        out.budget = oldB ? 'changed' : 'new';
+        var bs = roomTab_(ss, 'LIST_BUDGET'), bh = bs.getRange(1, 1, 1, bs.getLastColumn()).getValues()[0];
+        var br = { id: 'BG-' + est + '-' + mon + (oldB ? '-P' + now.replace(/[^0-9]/g, '') : ''), date: now.slice(0, 10), company: co, estate: est, keyed_by: IMPORT_BY, keyed_at: now, phone: '', status: 'active',
+          replaces: oldB ? oldB.id : '', received_at: now, month: mon, budget_mt: src.target, abw_kg: src.abw || '', work_days: '', note: 'Data harian Drive: TARGET dalam buku TONNAGE KWNN ' + KWNN_BULAN_[mi] + ' ' + year + '.' };
+        if (write) bs.getRange(bs.getLastRow() + 1, 1, 1, bh.length).setValues([bh.map(function (c) { return plain(br[c] === undefined ? '' : br[c]); })]);
+      }
+    }
   } finally { PRACTICE_ = was; BOOK_ = null; ROWS_MEMO_ = null; if (write) newGen_(); }
   Logger.log('kwnnHarian: ' + JSON.stringify(out) + ' (live sheet only)');
   return out;
 }
 function kwnnHarianWrite() { return kwnnHarian(true); }
 
-// ---- the daily run (brief, question 1: 10:30 am, Monday to Saturday) ----
-// kwnnPasangJam() is run once by hand: it sets one clock for kwnnHarianAuto and removes an older one, so it is safe to
-// run again. The clock needs Google's permission to "run when you are not present"; the Owner presses Allow once.
-// kwnnHarianAuto() is what the clock runs: it loads up to yesterday and keeps the last answer (counts and held lines,
-// no names) where the morning check and the Owner can read it: kwnnHarianLast().
-function kwnnHarianAuto() {
-  var tz = 'Asia/Kuala_Lumpur', now = new Date(), out;
-  if (new Date(Utilities.formatDate(now, tz, 'yyyy-MM-dd') + 'T00:00:00Z').getUTCDay() === 0) return { skipped: 'sunday' };
-  try { out = kwnnHarian(true); } catch (e) { out = { error: 'office_error', detail: String(e).slice(0, 200) }; }
-  try { PropertiesService.getScriptProperties().setProperty('KWNN_HARIAN_LAST', JSON.stringify({ at: Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm'), out: out }).slice(0, 8000)); } catch (e2) {}
-  return out;
-}
-function kwnnHarianLast() { var s = PropertiesService.getScriptProperties().getProperty('KWNN_HARIAN_LAST') || '{}'; Logger.log('kwnnHarianLast: ' + s); return JSON.parse(s); }
-function kwnnPasangJam() {
-  var n = 0;
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'kwnnHarianAuto') { ScriptApp.deleteTrigger(t); n++; } });
-  ScriptApp.newTrigger('kwnnHarianAuto').timeBased().everyDays(1).atHour(10).nearMinute(30).inTimezone('Asia/Kuala_Lumpur').create();
-  var out = { clock: 'kwnnHarianAuto', at: '10:30 Asia/Kuala_Lumpur, every day (Sunday is skipped inside)', removedOld: n };
-  Logger.log('kwnnPasangJam: ' + JSON.stringify(out));
-  return out;
-}
+// The daily run is a Claude scheduled task (YC Lee, 29 Dec 2026, 7:15 am "Task"): it runs kwnnHarian, then kwnnHarianWrite,
+// then kwnnHarian again by hand in the editor. No clock is set in this project, so no new Google permission is asked.

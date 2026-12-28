@@ -165,6 +165,13 @@ var ROOM_TABS = {
   // FH_WORK; only the checks are kept here, one row a check, newest stands. form = the job code. kind tick (date = the work day,
   // result same / diff / none), checked (the clerk's DISEMAK for the month), approved (the manager's LULUS).
   FH_FORMCHECK: ['month', 'form', 'kind', 'result', 'note'],
+  // 1.152 Mesyuarat mingguan, Part A (Brief_Mesyuarat_Mingguan v1.0, signed 25 Dec 2026; Brief_Mesyuarat_Mingguan_Tambahan_Prestasi
+  // v1.0, signed 28 Dec 2026). One row per thing said or done about a week's meeting; week = the Monday of the week the
+  // meeting covers. kind: agenda (an own agenda item), arahan (the Owner's direction), start, promise (an earlier action
+  // answered done / late), act (an action: ref = what it answers, text, who, due; result none + note = no action, why),
+  // none (a role has no issue), safe, stock, target, end (minutes saved), confirm, back (sent back, note), done (the named
+  // person closes an action with its proof: result foto / rekod / lihat), komen (Latihan). Nothing is deleted.
+  FH_MEET: ['week', 'kind', 'ref', 'text', 'who', 'due', 'result', 'note'],
   // Errors on phones, so the builder can see what went wrong without asking for screenshots.
   APP_ERROR: ['where', 'message', 'stack', 'version', 'agent'],
   // 1.128 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): what the Owner did with each problem, one line per step,
@@ -331,13 +338,13 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+var READS_ = { meet: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
 function readCached_(user, req) {
-  var personal = req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
-  var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '') + (req.all ? 'A' : '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
+  var personal = req.action === 'meet' || req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
+  var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '') + String(req.week || '') + (req.all ? 'A' : '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
   var c = CacheService.getScriptCache(), hit = null;
   try { hit = c.get(key); } catch (e) {}
   if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
@@ -377,6 +384,10 @@ function doRead_(user, req) {
   if (req.action === 'crop') {
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
     return crop_(req.estate, String(req.month));
+  }
+  if (req.action === 'meet') {   // 1.152
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.week || '')) || meetMonday_(String(req.week)) !== String(req.week)) return { ok: false, error: 'bad_week' };
+    return meet_(user, req.estate, String(req.week));
   }
   if (req.action === 'kadar') {   // 1.148
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
@@ -521,6 +532,7 @@ function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   // 1.123: in Latihan (the practice book) at Meliau only, so it can be tried before the switch (YC Lee 9 Dec)
   if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && ((isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
   if (tab === 'FH_FORMCHECK') return formMay_(user, row, keraniKerja);   // 1.147
+  if (tab === 'FH_MEET') return meetMay_(user, row);   // 1.152
   // v1.49 SEMAK PETAK: the Staf bertugas ticks which lots have had the round (LIST_LOTSTART), for his own estate.
   // It is a record of field work, not a shared list, so the staff may write it; every tick is a new row.
   if (tab === 'LIST_LOTSTART') return r === 'Staff' || r === 'Owner' || r === 'HQ';
@@ -546,7 +558,7 @@ function saveRow(user, tab, row) {
   if (beforeLive_(user, row, tab)) return { ok: true, skipped: 'before_live' };
   CLOSED_MEMO_ = null;
   if (dayLocked_(user, tab, row)) return { ok: false, error: 'day_closed' };
-  var dc = dayCloseCheck_(user, tab, row) || formCheckErr_(user, tab, row) || svcErr_(user, tab, row); if (dc) return { ok: false, error: dc };
+  var dc = dayCloseCheck_(user, tab, row) || formCheckErr_(user, tab, row) || svcErr_(user, tab, row) || meetErr_(user, tab, row); if (dc) return { ok: false, error: dc };
   if (tab === 'FH_MUSTER') { CLASH_ = null; var cl = chitClash_(row); if (cl) return { ok: false, error: cl }; }   // 1.130
   row.keyed_by = user.user_code;                 // always the person whose key it is
   row.received_at = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
@@ -743,7 +755,7 @@ function saveBatch(user, items) {
       if (beforeLive_(user, row, tab)) { results.push({ id: id, ok: true, skipped: 'before_live' }); return; }
       // v1.43: a closed day takes no new rows (C / C2 corrections excepted); a day close must be for a day with a chit.
       if (dayLocked_(user, tab, row)) return fail('day_closed');
-      var dcErr = dayCloseCheck_(user, tab, row) || formCheckErr_(user, tab, row) || svcErr_(user, tab, row, t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; })); if (dcErr) return fail(dcErr);
+      var dcErr = dayCloseCheck_(user, tab, row) || formCheckErr_(user, tab, row) || svcErr_(user, tab, row, t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; })) || meetErr_(user, tab, row, tab === 'FH_MEET' ? t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; }) : null); if (dcErr) return fail(dcErr);
       if (tab === 'FH_MUSTER') { var clErr = chitClash_(row, t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; })); if (clErr) return fail(clErr); }   // 1.130
       row.keyed_by = user.user_code;
       row.received_at = now;
@@ -3713,12 +3725,16 @@ function fotoSrc_(est, ref) {
   var r = standingRows_('FL_SVC', est).filter(function (x) { return x.id === ref; })[0];
   if (r) return { tab: 'FL_SVC', row: r };
   r = standingRows_('FL_STATUS', est).filter(function (x) { return x.id === ref; })[0];
-  return r ? { tab: 'FL_STATUS', row: r } : null;
+  if (r) return { tab: 'FL_STATUS', row: r };
+  // 1.152: the proof photo of a meeting action (the "done" row), or the photo of the meeting itself (the "start" row)
+  r = standingRows_('FH_MEET', est).filter(function (x) { return x.id === ref && (x.kind === 'done' || x.kind === 'start'); })[0];
+  return r ? { tab: 'FH_MEET', row: r } : null;
 }
 function fotoSave_(user, req) {
   var est = String(req.estate || ''), ref = String(req.ref || ''), n = Number(req.n) || 0, data = String(req.data || '');
   if (user.estates.indexOf(est) < 0) return { ok: false, error: 'not_your_estate' };
-  if (!svcMay_(user, 'FL_SVC')) return { ok: false, error: 'not_allowed' };
+  var meetF = standingRows_('FH_MEET', est).some(function (x) { return x.id === ref; });   // 1.152: a meeting photo needs no service role
+  if (!meetF && !svcMay_(user, 'FL_SVC')) return { ok: false, error: 'not_allowed' };
   if (!ref || n < 1 || n > 3 || data.length < 200 || data.length > FOTO_MAX_B64 || !/^[A-Za-z0-9+\/]+=*$/.test(data)) return { ok: false, error: 'bad_foto' };
   var src = fotoSrc_(est, ref);
   if (!src) return { ok: false, error: 'foto_wait' };            // its record has not arrived yet: the phone tries again
@@ -3728,12 +3744,12 @@ function fotoSave_(user, req) {
   try { bytes = Utilities.base64Decode(data); } catch (e) { return { ok: false, error: 'bad_foto' }; }
   if (!(bytes.length > 2 && (bytes[0] & 255) === 255 && (bytes[1] & 255) === 216)) return { ok: false, error: 'bad_foto' };   // a JPEG only
   var file;
-  try { file = fotoFolder_().createFile(Utilities.newBlob(bytes, 'image/jpeg', est + '-' + svcReg_(src.row.reg_no) + '-' + String(src.row.date).slice(0, 10) + '-' + ref + '-' + n + '.jpg')); }
+  try { file = fotoFolder_().createFile(Utilities.newBlob(bytes, 'image/jpeg', est + '-' + (src.tab === 'FH_MEET' ? 'MESYUARAT' : svcReg_(src.row.reg_no)) + '-' + String(src.row.date).slice(0, 10) + '-' + ref + '-' + n + '.jpg')); }
   catch (e) { return { ok: false, error: 'foto_drive' }; }      // Drive not allowed yet, or full: the phone keeps the picture
   var now = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
   var row = { id: 'FO-' + ref + '-' + n, date: String(src.row.date).slice(0, 10), company: String(src.row.company || ''), estate: est, keyed_by: user.user_code,
     keyed_at: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(req.at || '')) ? String(req.at) : now, phone: String(req.phone || ''), status: 'active', replaces: '',
-    ref_id: ref, reg_no: String(src.row.reg_no), n: n, kind: String(req.kind || '').slice(0, 20), file_id: file.getId(), bytes: bytes.length };
+    ref_id: ref, reg_no: src.tab === 'FH_MEET' ? 'MESYUARAT' : String(src.row.reg_no), n: n, kind: String(req.kind || '').slice(0, 20), file_id: file.getId(), bytes: bytes.length };
   var r;
   FOTO_OK_ = true;
   try { r = saveRow(user, 'FL_FOTO', row); } finally { FOTO_OK_ = false; }
@@ -3744,7 +3760,7 @@ function fotoSave_(user, req) {
 function fotoGet_(user, req) {
   var est = String(req.estate || ''), ref = String(req.ref || '');
   if (user.estates.indexOf(est) < 0) return { ok: false, error: 'not_your_estate' };
-  if (!svcMay_(user, 'FL_SVC') && !svcMay_(user, 'FL_SVCCHK')) return { ok: false, error: 'not_allowed' };
+  if (!standingRows_('FH_MEET', est).some(function (x) { return x.id === ref; }) && !svcMay_(user, 'FL_SVC') && !svcMay_(user, 'FL_SVCCHK')) return { ok: false, error: 'not_allowed' };   // 1.152: anyone at the estate may look at a meeting's photo
   var un = {};
   try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}
   var out = [];
@@ -3986,6 +4002,176 @@ function kadarCheckErr_(user, row) {
 // earlier day. Everyone who sees the room's records may ask (staff, clerk, Pengurus, HQ, Owner).
 var AP_OPEN_ = { SSGT: { at: '2026-10-31' } };
 var LOT_START_ = { SSGT: { manFrom: '2026-10-31' } };   // v1.49: manuring keyed by lot after this date counts for round 4   // v1.48: count AP palms keyed after this date (balance 362 in Status Ladang 29.10.2026)
+// ---------------- 1.152 Mesyuarat mingguan, Part A ----------------
+// Brief_Mesyuarat_Mingguan v1.0 (signed 25 Dec 2026) with Brief_Mesyuarat_Mingguan_Tambahan_Prestasi v1.0 (signed 28 Dec 2026).
+// The clerk launches and writes; the agenda is built here from what is already keyed; every action has a name and a date;
+// the manager confirms; the named person closes an action only with its proof (photo, an E-Book record, or the manager's
+// "saya sudah lihat"). Nothing is deleted: the newest row for a thing stands.
+var MEET_KINDS_ = { agenda: 1, arahan: 1, start: 1, promise: 1, act: 1, none: 1, safe: 1, stock: 1, target: 1, end: 1, confirm: 1, back: 1, done: 1, komen: 1 };
+var MEET_WRITE_ = { start: 1, promise: 1, act: 1, none: 1, safe: 1, stock: 1, target: 1, end: 1, komen: 1 };   // the clerk's hand (or the stand-in's)
+function meetMonday_(d) { var p = String(d).slice(0, 10).split('-'), x = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]))); return dayAdd_(String(d).slice(0, 10), -((x.getUTCDay() + 6) % 7)); }
+function meetMay_(user, row) {
+  var r = user.role, k = String((row || {}).kind);
+  if (r === 'Owner' || isPractice_(user)) return true;   // Latihan: any position tries every hand
+  if (k === 'arahan') return false;
+  if (k === 'agenda' || k === 'done') return r === 'Staff' || r === 'Clerk' || r === 'Manager' || r === 'HQ';
+  if (k === 'confirm' || k === 'back') return r === 'Manager';
+  if (MEET_WRITE_[k]) return r === 'Clerk' || r === 'Staff';   // Staff: the stand-in, when the clerk cannot join
+  return false;
+}
+function meetMap_(r) {
+  return { id: String(r.id), week: dstr_(r.week), kind: String(r.kind), ref: String(r.ref || ''), text: String(r.text || ''), who: String(r.who || ''), due: dstr_(r.due),
+    result: String(r.result === 0 ? '0' : r.result || ''), note: String(r.note || ''), by: String(r.keyed_by), at: minAt_(r), date: dstr_(r.date) };
+}
+// In time order. "adding": the rows of the same batch that are accepted but not in the sheet yet (a phone sends several at once).
+function meetRows_(estate, adding) {
+  var list = standingRows_('FH_MEET', estate).map(meetMap_).map(function (x, i) { x.n = i; return x; });
+  (adding || []).forEach(function (r) { if (String(r.estate) === estate && String(r.status || 'active') === 'active') { var x = meetMap_(r); x.n = list.length; list.push(x); } });
+  return list.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : a.n - b.n; });
+}
+// Where a week's meeting stands, from its rows in time order.
+function meetState_(rows, week) {
+  var st = { status: 'none', start: null, end: null, confirm: null, back: null };
+  rows.forEach(function (r) {
+    if (r.week !== week) return;
+    if (r.kind === 'start') { st.start = r; st.status = 'started'; st.end = null; st.confirm = null; }
+    else if (r.kind === 'end') { st.end = r; st.status = 'sent'; st.back = null; }
+    else if (r.kind === 'back') { st.back = r; st.status = 'back'; }
+    else if (r.kind === 'confirm') { st.confirm = r; st.status = 'confirmed'; }
+  });
+  return st;
+}
+function meetErr_(user, tab, row, adding) {
+  if (tab !== 'FH_MEET') return '';
+  var k = String(row.kind), week = dstr_(row.week), est = String(row.estate);
+  if (!MEET_KINDS_[k] || !/^\d{4}-\d{2}-\d{2}$/.test(week) || meetMonday_(week) !== week) return 'bad_meet';
+  if (k === 'agenda' || k === 'arahan' || k === 'komen') return String(row.text || '').trim() ? '' : 'meet_need';
+  var rows = meetRows_(est, adding), st = meetState_(rows, week);
+  if (MEET_WRITE_[k] && k !== 'start') {
+    if (!st.start) return 'meet_not_started';
+    if (st.status === 'sent' || st.status === 'confirmed') return 'meet_sent';
+  }
+  if (k === 'start' && (st.status === 'sent' || st.status === 'confirmed')) return 'meet_sent';
+  if (k === 'act') {
+    if (!String(row.ref || '')) return 'bad_meet';
+    if (String(row.result) === 'none') return String(row.note || '').trim() ? '' : 'meet_need';
+    if (!String(row.text || '').trim() || !String(row.who || '').trim() || !/^\d{4}-\d{2}-\d{2}$/.test(dstr_(row.due))) return 'meet_need';   // a solution, a name and a date
+  }
+  if (k === 'promise' && !/^(done|late)$/.test(String(row.result))) return 'bad_meet';
+  if (k === 'confirm' || k === 'back') {
+    if (st.status !== 'sent') return 'meet_not_sent';
+    if (k === 'back' && !String(row.note || '').trim()) return 'meet_need';
+  }
+  if (k === 'done') {
+    var a = rows.filter(function (r) { return r.kind === 'act' && r.id === String(row.ref); })[0];
+    if (!a || a.result === 'none') return 'meet_no_act';
+    if (meetState_(rows, a.week).status !== 'confirmed') return 'meet_not_confirmed';
+    var p = String(row.result);
+    if (!/^(foto|rekod|lihat)$/.test(p)) return 'meet_proof';   // no proof, no close
+    if (p === 'lihat') { if (!(user.role === 'Manager' || user.role === 'Owner' || isPractice_(user))) return 'meet_proof'; if (!String(row.note || '').trim()) return 'meet_need'; }
+    else if (a.who !== String(user.user_code) && user.role !== 'Owner' && !isPractice_(user)) return 'meet_not_yours';
+    if (p === 'rekod' && !String(row.note || '').trim()) return 'meet_need';
+  }
+  return '';
+}
+// The agenda lines of one week (Monday to Sunday), each with the three weeks before it. Built only from what is keyed.
+// Part A has six of the brief's lines; the rest (fruit left overnight, machines, late service, upkeep, harvesters) come next.
+function meetLines_(estate, week, today) {
+  var W = [-21, -14, -7, 0].map(function (n) { var a = dayAdd_(week, n); return { a: a, b: dayAdd_(a, 6) }; });
+  function wk(d) { d = String(d).slice(0, 10); for (var i = 0; i < 4; i++) if (d >= W[i].a && d <= W[i].b) return i; return -1; }
+  function r1(n) { return Math.round(n * 10) / 10; }
+  var out = [], cur = W[3];
+  // 1 Harvest against budget: tonnes of the tickets, by the DN's day.
+  var dn = {}, mt = [0, 0, 0, 0], tk = [0, 0, 0, 0];
+  standingRows_('FH_DISPATCH', estate).forEach(function (r) { if (r.trip && (!dn[r.trip] || String(r.date) < dn[r.trip])) dn[r.trip] = String(r.date); });
+  var tno = {};
+  standingRows_('FH_TICKET', estate).forEach(function (t) { var i = wk((t.trip && dn[t.trip]) || t.date); if (i < 0) return; mt[i] += Number(t.nett_mt) || 0; tk[i]++; if (i === 3) tno[t.ticket_no] = 1; });
+  mt = mt.map(r1);
+  var bud = budgetFor_(estate, week.slice(0, 7)), wb = bud && bud.mt && bud.days ? r1(bud.mt / bud.days * 6) : 0;
+  out.push({ k: 'crop', lv: wb && mt[3] < wb ? 'r' : 'i', v: mt[3], bud: wb, tr: mt });
+  // 2 Harvesting round: the block harvested longest ago, counted to the end of each week (late after 15 days, the app's rule).
+  var hv = {};
+  standingRows_('FH_WORK', estate).forEach(function (r) { if (r.task_code !== HARVEST_CODE || !r.block) return; var b = String(r.block); (hv[b] = hv[b] || []).push(String(r.date).slice(0, 10)); });
+  var blocks = Object.keys(hv), old = W.map(function (w) {
+    var end = w.b > today ? today : w.b, worst = { d: -1, b: '' };
+    blocks.forEach(function (b) { var last = ''; hv[b].forEach(function (d) { if (d <= end && d > last) last = d; }); if (!last) return; var n = dayDiff_(last, end); if (n > worst.d) worst = { d: n, b: b }; });
+    return worst;
+  });
+  if (blocks.length) out.push({ k: 'round', lv: old[3].d > 15 ? 'r' : 'i', v: old[3].d, block: old[3].b, tr: old.map(function (x) { return Math.max(0, x.d); }) });
+  else out.push({ k: 'round', lv: 'i', nodata: 1, tr: [0, 0, 0, 0] });
+  // 3 Fruit quality: tickets the mill graded poorly. No grading on the week's tickets: "tiada data", never a guess.
+  var gf = [0, 0, 0, 0], graded = 0;
+  standingRows_('FH_GRADING', estate).forEach(function (r) { var i = wk(r.date); if (i < 0) return; if (i === 3 && tno[r.ticket_no]) graded++; if (r.grade_flag) gf[i]++; });
+  out.push(tk[3] && !graded && !gf[3] ? { k: 'quality', lv: 'i', nodata: 1, tr: gf } : { k: 'quality', lv: gf[3] ? 'r' : 'i', v: gf[3], of: tk[3], tr: gf });
+  // 4 Days not closed: a day with a chit and no TUTUP HARI, before today.
+  var chitDay = {}, rain = {}, from = dayCloseFrom_(), cl = dayCloses_(estate), nc = [0, 0, 0, 0], ncd = [];
+  standingRows_('FH_CHIT', estate).forEach(function (r) { var d = String(r.date).slice(0, 10); chitDay[d] = 1; var mm = Number(r.rain_mm) || 0; if (mm > (rain[d] || 0)) rain[d] = mm; });
+  Object.keys(chitDay).forEach(function (d) { var i = wk(d); if (i < 0 || d >= today || d < from) return; if (!(cl[d] && cl[d].closed)) { nc[i]++; if (i === 3) ncd.push(d); } });
+  out.push({ k: 'close', lv: nc[3] ? 'r' : 'i', v: nc[3], days: ncd.sort(), tr: nc });
+  // 5 Attendance: present lines over all lines on the chits.
+  var pr = [0, 0, 0, 0], al = [0, 0, 0, 0];
+  standingRows_('FH_MUSTER', estate).forEach(function (r) { var i = wk(r.date); if (i < 0 || !r.worker_id) return; al[i]++; if (String(r.muster) === 'H') pr[i]++; });
+  var pc = pr.map(function (p, i) { return al[i] ? Math.round(p * 100 / al[i]) : 0; });
+  out.push(al[3] ? { k: 'attend', lv: 'i', v: pc[3], tr: pc } : { k: 'attend', lv: 'i', nodata: 1, tr: pc });
+  // 6 Rain: the gauge reading keyed with the chit.
+  var mm = [0, 0, 0, 0], rd = 0;
+  Object.keys(rain).forEach(function (d) { var i = wk(d); if (i < 0) return; mm[i] += rain[d]; if (i === 3 && rain[d] > 0) rd++; });
+  mm = mm.map(r1);
+  out.push({ k: 'rain', lv: 'i', v: mm[3], days: rd, tr: mm });
+  return out.filter(function (x) { return x.lv === 'r'; }).concat(out.filter(function (x) { return x.lv !== 'r'; }));
+}
+function meet_(user, estate, week) {
+  var today = todayKL_(), un = {}, names = [];
+  try { readUsers_().list.forEach(function (u) {
+    var c = String(u.user_code), nm = String(u.name).replace(/^'/, ''); un[c] = nm;
+    if (String(u.status) !== 'active') return;
+    var es = String(u.estates || '').split(','), role = String(u.role);
+    if (/^(Staff|Clerk|Manager)$/.test(role) && es.indexOf(estate) >= 0 || role === 'HQ') names.push({ code: c, name: nm, role: role });   // rule 10: a login at the estate, plus Liew and HQ
+  }); } catch (e) {}
+  var rows = meetRows_(estate), st = meetState_(rows, week), me = String(user.user_code);
+  function nm(c) { return un[c] || c; }
+  // every action ever made, with its meeting's state, its close and how often it was answered "late"
+  var acts = {}, lateN = {}, ans = {};
+  rows.forEach(function (r) {
+    if (r.kind === 'act') acts[r.ref + '|' + r.week] = r;                       // the newest answer to a thing in a week stands
+    else if (r.kind === 'promise') { if (r.week === week) ans[r.ref] = r.result; if (r.result === 'late') lateN[r.ref + '|' + r.week] = 1; }
+  });
+  var list = Object.keys(acts).map(function (k) { return acts[k]; }), done = {};
+  rows.forEach(function (r) { if (r.kind === 'done') done[r.ref] = r; });
+  var lates = {}; Object.keys(lateN).forEach(function (k) { var id = k.split('|')[0]; lates[id] = (lates[id] || 0) + 1; });
+  var conf = {}; function isConf(w) { if (conf[w] === undefined) conf[w] = meetState_(rows, w).status === 'confirmed'; return conf[w]; }
+  function actOut(a) { var o = { id: a.id, ref: a.ref, week: a.week, text: a.text, who: a.who, whoName: nm(a.who), due: a.due, by: nm(a.by) }; if (a.result === 'none') { o.none = 1; o.reason = a.note; } else if (a.note) o.issue = a.note; return o; }
+  // step 1: promises = confirmed actions of earlier weeks that are still open (or were answered in this meeting)
+  var promises = list.filter(function (a) { return a.week < week && a.result !== 'none' && isConf(a.week) && (!done[a.id] || done[a.id].at > (st.start ? st.start.at : '9')); })
+    .map(function (a) { var o = actOut(a); o.late = lates[a.id] || 0; o.ans = ans[a.id] || ''; if (done[a.id]) o.closed = 1; return o; })
+    .sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
+  // own agenda and the Owner's directions: open until a meeting gives them an outcome that is not "held over"
+  function openItems(kind) {
+    return rows.filter(function (r) { return r.kind === kind && r.week <= week; }).filter(function (r) {
+      var p = kind === 'agenda' ? 'G:' : 'O:', settled = list.some(function (a) { return a.ref === p + r.id && a.week < week && !(a.result === 'none' && /^tangguh/i.test(a.note)) && meetState_(rows, a.week).end; });
+      return !settled;
+    }).map(function (r) {
+      var p = kind === 'agenda' ? 'G:' : 'O:', held = list.filter(function (a) { return a.ref === p + r.id && a.week < week && a.result === 'none' && /^tangguh/i.test(a.note); }).length;
+      return { id: r.id, text: r.text, by: nm(r.by), code: r.by, at: r.at, held: held };
+    });
+  }
+  var cur = list.filter(function (a) { return a.week === week; }).map(actOut);
+  var one = {}; rows.forEach(function (r) { if (r.week === week && /^(safe|stock|target|none)$/.test(r.kind)) one[r.kind === 'none' ? 'none:' + r.ref : r.kind] = r; });
+  var inPerson = ''; rows.forEach(function (r) { if (r.kind === 'start' && r.result === 'tempat' && r.week <= week && r.date > inPerson && meetState_(rows, r.week).end) inPerson = r.date; });
+  var mine = list.filter(function (a) { return a.who === me && a.result !== 'none' && isConf(a.week); }).map(function (a) { var o = actOut(a); o.late = lates[a.id] || 0; if (done[a.id]) o.done = { kind: done[a.id].result, note: done[a.id].note, at: done[a.id].at, by: nm(done[a.id].by) }; return o; })
+    .sort(function (a, b) { return (a.done ? 1 : 0) - (b.done ? 1 : 0) || (a.due < b.due ? -1 : 1); });
+  var out = { ok: true, estate: estate, week: week, today: today, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), practice: !!PRACTICE_,
+    day: dayAdd_(week, 4), due: dayAdd_(week, 5), status: st.status,
+    start: st.start ? { at: st.start.at, by: nm(st.start.by), mode: st.start.result, attend: st.start.text, photo: st.start.note } : null,
+    end: st.end ? { at: st.end.at, by: nm(st.end.by) } : null, confirm: st.confirm ? { at: st.confirm.at, by: nm(st.confirm.by) } : null, back: st.back ? { at: st.back.at, by: nm(st.back.by), note: st.back.note } : null,
+    lastInPerson: inPerson, lines: meetLines_(estate, week, today), promises: promises, agenda: openItems('agenda'), arahan: openItems('arahan'), acts: cur,
+    safe: one.safe ? one.safe.result : '', stock: one.stock ? one.stock.text : '', target: one.target ? Number(one.target.result) || 0 : 0,
+    none: { s: !!(one['none:s'] && one['none:s'].result === 'yes'), k: !!(one['none:k'] && one['none:k'].result === 'yes'), m: !!(one['none:m'] && one['none:m'].result === 'yes') },
+    mine: mine, team: user.role === 'Manager' || user.role === 'Owner' || isPractice_(user) ? list.filter(function (a) { return a.result !== 'none' && isConf(a.week) && !done[a.id]; }).map(function (a) { var o = actOut(a); o.late = lates[a.id] || 0; return o; }) : [], names: names.sort(function (a, b) { return a.name < b.name ? -1 : 1; }), me: me,
+    komen: rows.filter(function (r) { return r.kind === 'komen' && r.week === week; }).map(function (r) { return { text: r.text, by: nm(r.by), at: r.at }; }) };
+  return out;
+}
+
 function program_(estate, month) {
   CLOSED_MEMO_ = null;
   var year = month.slice(0, 4), today = todayKL_(), r2 = function (v) { return Math.round(v * 100) / 100; };

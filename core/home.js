@@ -809,6 +809,8 @@
           '<button type="button" class="btn" data-rec="">OPEN DAY BY DAY<small>BUKA HARI DEMI HARI</small></button></div>' +
           '<div class="card"><h2><span class="bm">Bulanan</span><span class="en">Monthly</span></h2><p class="hint">' + EA.t('Laporan bulan (2 muka A4, ditandatangani Kerani, Staf, Pengurus). Cetak di komputer pejabat.', 'The month report (2 A4 pages, signed by Clerk, Staff, Manager). Print on the office computer.') + '</p>' +
           '<button type="button" class="btn" data-rec="">MONTH REPORT<small>LAPORAN BULAN</small></button></div>' : '') +
+        (fh && EA.fh && EA.fh.meet && EA.fh.meet.on(estate) ? '<div class="card"><h2><span class="bm">Mingguan</span><span class="en">Weekly</span></h2><p class="hint">' + EA.t('Mesyuarat mingguan: agenda dibina oleh E-Book, tindakan dengan nama dan tarikh, ditutup dengan bukti.', 'The weekly meeting: the agenda is built by E-Book, actions carry a name and a date, and close on proof.') + '</p>' +
+          '<button type="button" class="btn" id="lp-meet">WEEKLY MEETING<small>MESYUARAT MINGGUAN</small></button></div>' : '') +
         (isHQ(u) && senaraiOn(u, estate) ? '<div class="card"><h2><span class="bm">Ringkasan ladang</span><span class="en">Estate summary</span></h2><p class="hint">' + EA.t('Semua ladang: chit, kerja, tandan, MT, ABW, lori tanpa tiket, amaran. Dipindah dari Senarai.', 'All estates: chit, work, bunches, MT, ABW, lorries without a ticket, alerts. Moved here from Lists.') + '</p>' +
           '<button type="button" class="btn" id="lp-sum">OPEN ESTATE SUMMARY<small>BUKA RINGKASAN LADANG</small></button></div>' : '') +
         '<div class="card"><h2><span class="bm">Akan datang</span><span class="en">Coming</span></h2><ul class="lp-list">' +
@@ -816,6 +818,7 @@
           soon('Laporan Kemajuan Bulanan', 'Monthly Progress Report', '19 muka, diisi dari rekod', '19 pages, filled from the records') +
           soon('Pek gaji', 'Pay pack', 'Bila bilik Gaji dibuka', 'When the Pay room opens') + '</ul></div>';
       if ($('lp-sum')) $('lp-sum').onclick = function () { location.hash = 'admin'; };
+      if ($('lp-meet')) $('lp-meet').onclick = function () { location.hash = 'field-harvest/meet'; };
       $('pane-laporan').querySelectorAll('[data-rec]').forEach(function (b) {
         b.onclick = function () { if (EA.fh && EA.fh.recView) EA.fh.recView(''); if (EA.fh && EA.fh.history && EA.fh.history.reset) EA.fh.history.reset(); location.hash = 'field-harvest/history'; };
       });
@@ -948,7 +951,7 @@
     var room = rid && EA.roomsFor(u, estate).find(function (r) { return r.id === rid && enterable(r, estate); });
     $('home-main').hidden = !!room;
     // v1.62: the same four tabs inside a room; the tab lit is where the screen belongs
-    renderBar(room ? (LIST_ROOMS.indexOf(room.id) >= 0 ? 'lists' : room.id === 'field-harvest' && screen === 'history' ? 'rekod' : 'today') : pane());
+    renderBar(room ? (LIST_ROOMS.indexOf(room.id) >= 0 ? 'lists' : room.id === 'field-harvest' && screen === 'history' ? 'rekod' : room.id === 'field-harvest' && screen === 'meet' ? 'laporan' : 'today') : pane());
     $('room').hidden = !room;
     if (room) {
       try { EA.roomViews[room.id].render($('room'), { user: u, estate: estate, room: room, screen: screen }); }
@@ -1001,6 +1004,16 @@
     need_why: ['Rosak: pilih apa yang rosak dan ambil satu gambar.', 'Breakdown: pick what is wrong and take one photo.'],
     bad_state: ['Status tidak dikenali.', 'Unknown status.'],
     bad_svc: ['Rekod servis ini tidak boleh disimpan. Muat semula dan cuba lagi.', 'This service record cannot be saved. Reload and try again.'],
+    // 1.152 Mesyuarat mingguan
+    bad_meet: ['Rekod mesyuarat ini tidak boleh disimpan. Muat semula dan cuba lagi.', 'This meeting record cannot be saved. Reload and try again.'],
+    meet_need: ['Tindakan perlu penyelesaian, nama dan tarikh.', 'An action needs a solution, a name and a date.'],
+    meet_not_started: ['Mesyuarat belum dimulakan.', 'The meeting has not started.'],
+    meet_sent: ['Minit sudah dihantar. Pengurus boleh pulangkan jika perlu dibetulkan.', 'The minutes are already sent. The manager can send them back to be corrected.'],
+    meet_not_sent: ['Minit belum dihantar.', 'The minutes are not sent yet.'],
+    meet_no_act: ['Tindakan ini tiada dalam minit.', 'This action is not in the minutes.'],
+    meet_not_confirmed: ['Minit belum disahkan oleh Pengurus.', 'The manager has not confirmed the minutes yet.'],
+    meet_proof: ['Tindakan ditutup hanya dengan bukti: foto, rekod E-Book, atau Pengurus sudah lihat.', 'An action closes only on its proof: a photo, an E-Book record, or seen by the manager.'],
+    meet_not_yours: ['Hanya orang yang dinamakan boleh tutup tindakan ini.', 'Only the named person may close this action.'],
     // 1.147 Borang penyelenggaraan
     bad_form_order: ['Borang belum disemak oleh kerani. Pengurus lulus selepas itu.', 'The clerk has not checked the form yet. The manager approves after that.'],
     bad_form_same: ['Orang yang semak tidak boleh lulus borang yang sama.', 'The person who checked a form may not approve it too.'],

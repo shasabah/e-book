@@ -188,7 +188,11 @@ window.EA = window.EA || {};
     // Brief_Papan_Pemuka v1.0 (signed by YC Lee 24 Dec 2026 7:01 pm), Part A: the first page by position
     { key: 'papan', bm: 'Papan pemuka', en: 'Dashboard by position',
     nbm: 'Muka pertama baru untuk Pemilik, Pengurus dan Ibu Pejabat: Buat ini dahulu, Selepas itu, butang + Kunci. Skrin kunci masuk tidak berubah.',
-    nen: 'A new first page for the Owner, Manager and HQ: Do this first, After that, a + Key in button. The key-in screens do not change.' }];
+    nen: 'A new first page for the Owner, Manager and HQ: Do this first, After that, a + Key in button. The key-in screens do not change.' },
+    // 1.153 (Brief_Mesyuarat_Mingguan v1.0, signed 25 Dec 2026; Brief_Mesyuarat_Mingguan_Tambahan_Prestasi v1.0, signed 28 Dec 2026): Part A
+    { key: 'mesyuarat', bm: 'Mesyuarat mingguan', en: 'Weekly meeting',
+    nbm: 'Laporan › Mingguan: kerani mulakan dan tulis mesyuarat dalam empat langkah. Agenda dibina oleh E-Book dari rekod. Setiap tindakan ada nama dan tarikh. Pengurus sahkan minit. Tindakan ditutup hanya dengan bukti: foto, rekod E-Book, atau Pengurus sudah lihat. Kunci harian dan gaji tidak berubah.',
+    nen: 'Reports › Weekly: the clerk starts and writes the meeting in four steps. The agenda is built by E-Book from the records. Every action has a name and a date. The manager confirms the minutes. An action closes only on its proof: a photo, an E-Book record, or seen by the manager. Daily key-in and pay do not change.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

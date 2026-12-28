@@ -1718,3 +1718,29 @@ body.papan-on #home-main > #late, body.papan-on #work-screens, body.papan-on #ro
 /* dark mode: words on coloured grounds stay readable on the dashboard */
 .papan .btn-main { background: #1f7a45; color: #fff; } .papan .pp-g7 i.late, body.papan-on .tabs.botbar .tab-n { background: #b3261e; } .papan .pp-g7 i { background: #1f5fa8; }
 body.papan-on .tabs.botbar a[aria-current="page"], body.papan-on .top:not(.practice) .brand .brand-name { color: var(--ok); }
+/* 1.153 Mesyuarat mingguan (rooms/field/meet.js) */
+.mt { display: grid; gap: 10px; } .mt small { display: block; font-size: .82rem; color: var(--muted); font-weight: 400; } .mt .hint { margin: 0; }
+.mt-wk { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
+.mt-wk button { width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--ok-soft, #e3f3e8); color: var(--slate); font-size: 1.4rem; cursor: pointer; } .mt-wk button:disabled { opacity: .4; }
+.mt-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--line); border-radius: 12px; padding: 4px; }
+.mt-seg button { border: 0; background: none; border-radius: 9px; min-height: 44px; font: inherit; font-weight: 600; font-size: .85rem; color: var(--ink); cursor: pointer; line-height: 1.2; padding: 4px 2px; }
+.mt-seg button[aria-pressed="true"] { background: var(--surface); color: var(--slate); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+.mt-kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: .95rem; } .mt-kv dt { color: var(--muted); } .mt-kv dd { margin: 0; font-weight: 600; }
+.mt-h { margin: 6px 0 0; font-size: 1.02rem; }
+.mt-c { display: grid; gap: 6px; padding: 10px 12px; margin: 0; } .mt-c.r { border-color: var(--bad, #b3261e); } .mt-c.d { border-color: var(--slate); background: var(--ok-soft, #f3faf5); }
+.mt-c .pill { justify-self: start; }
+.mt-tr { display: inline-flex; gap: 2px; align-items: flex-end; height: 20px; margin-left: 8px; vertical-align: middle; } .mt-tr i { width: 7px; border-radius: 2px; background: #b9c6be; } .mt-tr i:last-child { background: var(--slate); }
+.mt-done { background: rgba(0,0,0,.045); border-radius: 10px; padding: 6px 10px; }
+.mt-form { display: grid; gap: 6px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.mt-chips { display: flex; gap: 6px; flex-wrap: wrap; } .mt-chips button { border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 4px 14px; min-height: 40px; font: inherit; font-weight: 600; font-size: .9rem; text-align: left; cursor: pointer; }
+.mt-chips button[aria-pressed="true"] { background: var(--ok-soft, #e3f3e8); border-color: var(--slate); color: var(--slate); }
+.mt-in { width: 100%; min-height: 46px; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 10px; font: inherit; background: var(--surface); color: var(--ink); }
+.mt .btn { width: 100%; min-height: 50px; } .mt .btn.btn-main { min-height: 52px; font-size: 1rem; } .mt .btn.mt-sec { background: var(--surface); color: var(--slate); border: 1.5px solid var(--slate); box-shadow: none; }
+.mt .btn.mt-on { border-color: var(--bad, #b3261e); color: var(--bad, #b3261e); } .mt .btn.mt-yes { background: var(--ok-soft, #e3f3e8); }
+.mt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mt-red { margin: 0; color: var(--bad, #b3261e); font-weight: 600; } .mt-red:empty { display: none; }
+.mt-opt { display: block; width: 100%; min-height: 52px; text-align: left; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); padding: 8px 12px; font: inherit; cursor: pointer; }
+.mt-opt[aria-pressed="true"] { border-color: var(--slate); background: var(--ok-soft, #e3f3e8); } .mt-opt b { display: block; } .mt-opt .mt-sub { display: block; font-size: .82rem; color: var(--muted); }
+.mt-kom { border: 2px solid var(--sun, #f0a81e); }
+.mt-steps button { font-size: .78rem; }
+.pr-doc .mt-pt { width: 100%; border-collapse: collapse; font-size: 9.5pt; } .pr-doc .mt-pt th, .pr-doc .mt-pt td { border: 1px solid #17301f; padding: 3px 5px; text-align: left; vertical-align: top; }

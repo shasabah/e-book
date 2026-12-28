@@ -293,15 +293,35 @@ window.EA = window.EA || {};
     if (miss.length) h += '<p class="hint">' + t('Belum dimuat: ', 'Not loaded yet: ') + names(miss) + '</p>';
     return h + recordHtml(u, est) + '</section>';
   }
-  // 1.155: the record estates, one line each, under the Owner's own tonnes.
+  // 1.155: the record estates, one line each, under the Owner's own tonnes: tonnes against the month's target (the
+  // book's own TARGET figure), the share of what is due by today, and whether the record is up to date.
+  // Up to date (YC Lee, 29 Dec 2026, 7:31 am: "I need the alert to show is the record uptode each day"): the daily load
+  // runs at about 10:30 am and brings the lorries up to yesterday. So after 11:00 am the newest lorry should be of the
+  // last working day; before that, of the working day before it. One working day behind is amber (a day with no lorry
+  // happens); two or more is red.
+  function fresh(last) {
+    var today = EA.today(), now = new Date(), late = now.getHours() >= 11, want = lastWork(today), n = 0, d;
+    if (!late) want = lastWork(want);
+    if (!last) return { cl: 'r', n: 99, want: want };
+    for (d = want; d > last && n < 60; d = lastWork(d)) n++;
+    return { cl: n === 0 ? 'g' : n === 1 ? 'a' : 'r', n: n, want: want };
+  }
   function recordHtml(u, est) {
     return records(u, est).map(function (e) {
       var c = crop(e), nm = esc(EA.lists.estateName(e)), tag = ' <small class="pp-rc">' + t('rekod dari Drive', 'record from Drive') + '</small>';
       if (!c) return '<div class="pp-kv pp-rec" data-rec="' + e + '"><span>' + nm + tag + '</span><b>–</b></div><p class="hint">' + t('Belum dimuat. Perlu isyarat.', 'Not loaded yet. Needs signal.') + '</p>';
       var m = (c.months || []).filter(function (y) { return y.month === c.month; })[0], mt = m ? Number(m.mt) || 0 : 0, b = (c.budget && c.budget.mt) || 0;
-      var last = (c.tickets || []).reduce(function (a, x) { return x.date > a ? x.date : a; }, '');
-      return '<div class="pp-kv pp-rec" data-rec="' + e + '"><span>' + nm + tag + '</span><b>' + f1(mt) + (b ? ' / ' + f1(b) : '') + '</b></div>' +
-        '<p class="hint">' + t('Tidak dikira dalam jumlah di atas. ', 'Not counted in the total above. ') + (last ? t('Tiket hingga ', 'Tickets up to ') + dm(last) + '.' : t('Tiada tiket bulan ini.', 'No ticket this month.')) + '</p>';
+      var last = (c.tickets || []).reduce(function (a, x) { return x.date > a ? x.date : a; }, ''), f = fresh(last);
+      var h = '<div class="pp-kv pp-rec" data-rec="' + e + '"><span>' + nm + tag + '</span><b>' + f1(mt) + (b ? ' / ' + f1(b) : '') + '</b></div>';
+      if (b) {
+        var due = b * EA.fh.workShare(EA.today().slice(0, 7)).frac, pct = due ? Math.round(mt / due * 100) : 0, cl = pct >= 100 ? 'g' : pct >= 85 ? 'a' : 'r';
+        h += '<p class="pp-pct pp-rp ' + cl + '">' + pct + '% ' + t('daripada yang patut hingga hari ini', 'of what is due by today') + '</p>';
+      } else h += '<p class="hint">' + t('Sasaran bulan ini belum dimuat.', 'This month\'s target is not loaded yet.') + '</p>';
+      h += '<p class="pp-fr ' + f.cl + '" data-fresh="' + f.cl + '"><i aria-hidden="true">' + (f.cl === 'g' ? '✓' : '!') + '</i> ' +
+        (f.cl === 'g' ? t('Rekod terkini', 'Record up to date') : !last ? t('Tiada lori bulan ini dalam rekod', 'No lorry this month in the record') :
+          f.n === 1 ? t('Tiada lori baharu untuk ', 'No new lorry for ') + dm(f.want) : t('Rekod lewat ', 'Record is ') + f.n + t(' hari kerja', ' working days late')) +
+        (last ? ' · ' + t('lori terakhir ', 'last lorry ') + dm(last) : '') + '</p>';
+      return h + '<p class="hint">' + t('Tidak dikira dalam jumlah di atas.', 'Not counted in the total above.') + '</p>';
     }).join('');
   }
   // HQ's number: days fully keyed this month (every step done, or nothing to do), out of the working days before today.

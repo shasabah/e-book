@@ -150,6 +150,7 @@ own({ action: 'adminSwitch', which: 'live', on: false, room: 'baru:senarai', est
 const { chromium } = require('playwright');
 (async () => {
   const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 390, height: 844 } });
+  await p.addInitScript(() => { window.EA_TEST_NOBARU_lapor = 1; });   // the report page as the estates have it before Lapor masalah dengan gambar (that one: v153)
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.exposeFunction('office', body => ctx.doPost({ postData: { contents: body } }));
   await p.route('https://script.google.com/**', async rt => rt.fulfill({ status: 200, contentType: 'application/json', body: await p.evaluate(b => window.office(b), rt.request().postData()) }));

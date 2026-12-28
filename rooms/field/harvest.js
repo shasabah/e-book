@@ -131,7 +131,7 @@
     var oldB = old ? Object.assign({}, old.disIds) : {}, oldL = old ? Object.assign({}, old.lotIds) : {};
     var bl = Object.keys(d.blocks).sort();
     // DN buah relai: loose fruit kg by block, bunches 0. The column is sent only on such a row; every other row is as before.
-    function kg(x, b) { return x && x.loose && num(x.loose[b]) ? { loose_kg: String(num(x.loose[b])) } : {}; }
+    function kg(x, b) { return x && x.loose && num(x.loose[b]) ? Object.assign({ loose_kg: String(num(x.loose[b])) }, x.est ? { note: 'Anggaran kg' } : {}) : {}; }
     if (!bl.length) bl = [''];   // ramp emptied with no load
     bl.forEach(function (b) {
       var id = EA.save('FH_DISPATCH', 'FH', estate, Object.assign({ date: rec.date, block: b, trip: trip, dn_no: d.dn, driver: d.driver, bunches: String(num(d.blocks[b])), lorry: d.lorry, mill: d.mill, ramp_cleared: d.ramp_cleared || '', note: '' }, kg(d, b)), oldB[b] || '').id;

@@ -27,7 +27,7 @@
   // A lorry keyed today for an earlier DN date (Tarikh DN) belongs to its own day, but stays on today's list so it can be corrected.
   function todays() { return saved().filter(function (s) { return s.estate === ctx.estate && (s.date === EA.today() || s.keyedOn === EA.today()); }); }
   function blank() { return { v: 22, date: EA.today(), estate: ctx.estate, lots: {}, dispatch: blankDis() }; }
-  function blankDis() { return { on: false, lot: {}, extra: {}, lorry: '', mill: EA.lists.millsFor(ctx.estate)[0], dn: '', driver: '', ramp_cleared: '', replacing: '', date: '', kind: '', loose: {} }; }
+  function blankDis() { return { on: false, lot: {}, extra: {}, lorry: '', mill: EA.lists.millsFor(ctx.estate)[0], dn: '', driver: '', ramp_cleared: '', replacing: '', date: '', kind: '', loose: {}, est: false }; }
   function sumOf(o) { return Object.keys(o || {}).reduce(function (a, b) { return a + num(o[b]); }, 0); }
   function loadDraft() {
     var all = EA.local.get(K.draft, {}), d = all[ctx.estate];
@@ -161,11 +161,13 @@
     return '<div class="blk-in" id="cl-loose">' + EA.lists.blocksFor(ctx.estate).map(function (b) {
       return '<div class="field"><label for="cl-lk-' + esc(b.block) + '"><span class="bm">Blok ' + esc(b.block) + ' · Buah relai (kg)</span><span class="en">Block ' + esc(b.block) + ' · Loose fruit, kg</span></label>' +
         '<input id="cl-lk-' + esc(b.block) + '" class="text-input" inputmode="numeric" data-lkg="' + esc(b.block) + '" value="' + esc(draft.dispatch.loose[b.block] || '') + '"></div>';
-    }).join('') + '</div>';
+    }).join('') + '</div>' +
+      '<label class="inline-check"><input type="checkbox" id="cl-est"' + (draft.dispatch.est ? ' checked' : '') + '> ' + EA.t('Anggaran: kertas DN tiada kg', 'Estimate: the DN paper shows no kg') + '</label>';   // open question 1, yes by YC Lee 28 Dec 2026 11:33 pm
   }
   function wireDn() {
     function kind(k) { return function () { draft.dispatch.kind = k; keepDraft(); render(el, ctx); }; }
     if ($('#cl-k-tandan')) { $('#cl-k-tandan').onclick = kind(''); $('#cl-k-relai').onclick = kind('relai'); }
+    if ($('#cl-est')) $('#cl-est').onchange = function () { draft.dispatch.est = this.checked; keepDraft(); };
     if ($('#cl-date')) $('#cl-date').onchange = function () {
       var v = this.value || EA.today();
       if (v > EA.today()) { ui().toast(EA.t('Tarikh DN tidak boleh akan datang.', 'The DN date cannot be in the future.'), 'bad'); v = dnDate(); }
@@ -395,7 +397,7 @@
       Object.keys(extra).forEach(function (b) { if (num(extra[b])) blocks[b] = (blocks[b] || 0) + num(extra[b]); });
       dcopy = { trip: trip, dn: dis.dn, driver: dis.driver.trim(), lorry: dis.lorry.trim(), mill: dis.mill, ramp_cleared: dis.ramp_cleared,
                 blocks: blocks, parts: parts, sel: sel, extra: JSON.parse(JSON.stringify(extra)), bunches: String(sumOf(blocks)) };
-      if (rl) { Object.keys(loose).forEach(function (b) { blocks[b] = 0; }); dcopy.loose = loose; dcopy.looseKg = sumOf(loose); dcopy.ramp_cleared = ''; }
+      if (rl) { Object.keys(loose).forEach(function (b) { blocks[b] = 0; }); dcopy.loose = loose; dcopy.looseKg = sumOf(loose); dcopy.est = !!dis.est; dcopy.ramp_cleared = ''; }
     }
     var rec = { date: hasDis && dateOn() ? dnDate() : old ? old.date : EA.today(), keyedOn: EA.today(), estate: ctx.estate, at: EA.ui.hhmm(now), tractor: '', loader: '', lines: lines, dispatch: dcopy, ids: [], disIds: {}, lotIds: {} };
     try {
@@ -427,7 +429,7 @@
         var waiting = s.ids.some(function (i) { return EA.isWaiting(i); });
         return '<div class="list-line"><div><b>' + esc(s.at) + '</b><span class="en">' +
           (s.lines.length ? 'Kutip: ' + s.lines.map(function (l) { return l.lot + ' ' + (l.bunches || 0) + (l.cleared === 'Y' ? ' (habis)' : ''); }).join(', ') : '') +
-          (s.dispatch ? (s.lines.length ? ' · ' : '') + (s.date !== EA.today() ? 'DN ' + esc(EA.fh.shortDate(s.date)) + ' · ' : '') + 'Lori ' + esc(s.dispatch.lorry || '') + ': ' + (s.dispatch.loose ? EA.t('buah relai ', 'loose fruit ') + kgText(s.dispatch.looseKg) + ' (' + Object.keys(s.dispatch.loose).sort().map(function (b) { return 'Blk ' + esc(b) + ' ' + kgText(s.dispatch.loose[b]); }).join(', ') + ')' : (s.dispatch.bunches || 0) + ' tandan') + (!s.dispatch.loose && s.dispatch.blocks && Object.keys(s.dispatch.blocks).length ? ' (' + Object.keys(s.dispatch.blocks).map(function (b) { return 'Blk ' + b + ' ' + s.dispatch.blocks[b]; }).join(', ') + ')' : '') + ' ke ' + esc(s.dispatch.mill) + (s.dispatch.ramp_cleared === 'Y' ? ' (ramp kosong)' : '') : '') +
+          (s.dispatch ? (s.lines.length ? ' · ' : '') + (s.date !== EA.today() ? 'DN ' + esc(EA.fh.shortDate(s.date)) + ' · ' : '') + 'Lori ' + esc(s.dispatch.lorry || '') + ': ' + (s.dispatch.loose ? EA.t('buah relai ', 'loose fruit ') + kgText(s.dispatch.looseKg) + (s.dispatch.est ? EA.t(' anggaran', ' estimate') : '') + ' (' + Object.keys(s.dispatch.loose).sort().map(function (b) { return 'Blk ' + esc(b) + ' ' + kgText(s.dispatch.loose[b]); }).join(', ') + ')' : (s.dispatch.bunches || 0) + ' tandan') + (!s.dispatch.loose && s.dispatch.blocks && Object.keys(s.dispatch.blocks).length ? ' (' + Object.keys(s.dispatch.blocks).map(function (b) { return 'Blk ' + b + ' ' + s.dispatch.blocks[b]; }).join(', ') + ')' : '') + ' ke ' + esc(s.dispatch.mill) + (s.dispatch.ramp_cleared === 'Y' ? ' (ramp kosong)' : '') : '') +
           (s.dispatch && s.dispatch.replacedBy ? ' <i>' + EA.t('(dibetulkan)', '(corrected)') + '</i>' : '') +
           (refusedDn(s) ? '<br><b class="warn-t">' + EA.t('Pembetulan ditolak: lori ini sudah ada tiket. Hubungi kerani.', 'Correction refused: this lorry already has a ticket. Call the clerk.') + '</b>' : '') +
           '</span><span class="pill ' + (waiting ? 'wait">' + EA.t('Menunggu', 'Waiting') : 'ok">' + EA.t('Dihantar', 'Sent')) + '</span></div>' +
@@ -453,7 +455,7 @@
         var lot = {};
         Object.keys(d.sel || {}).forEach(function (k) { lot[k] = { on: true, n: String(d.sel[k]) }; });
         draft.dispatch = { on: true, lot: lot, extra: JSON.parse(JSON.stringify(d.extra || {})), lorry: d.lorry || '', mill: d.mill, dn: d.dn || '', driver: d.driver || '',
-                           ramp_cleared: d.ramp_cleared || '', replacing: d.trip, date: s.date, kind: d.loose ? 'relai' : '', wasRelai: !!d.loose, loose: {} };
+                           ramp_cleared: d.ramp_cleared || '', replacing: d.trip, date: s.date, kind: d.loose ? 'relai' : '', wasRelai: !!d.loose, loose: {}, est: !!d.est };
         Object.keys(d.loose || {}).forEach(function (b) { draft.dispatch.loose[b] = String(d.loose[b]); });
         draft.lots = {};
         keepDraft(); render(el, ctx);

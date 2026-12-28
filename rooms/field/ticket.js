@@ -55,7 +55,7 @@
   function keepGrading(g) { var list = EA.local.get(K.grades, []).filter(function (x) { return !(x.estate === g.estate && x.ticket_no === g.ticket_no); }); list.push(g); EA.local.set(K.grades, list); }
   function blank() {
     return { date: EA.today(), estate: ctx.estate, trip: '', lorryBunches: 0, ticket_no: '', time: '', mill: mills()[0], do_no: '', lorry: '', driver: '',
-             w1: '', w2: '', ded: '', nett: '', blocks: {}, note: '', replacing: '', dnLots: [], tripDn: '', loose: {}, tripDate: '', gapWhy: '' };
+             w1: '', w2: '', ded: '', nett: '', blocks: {}, note: '', replacing: '', dnLots: [], tripDn: '', loose: {}, tripDate: '', gapWhy: '', kgOk: '' };
   }
   function loadDraft() {
     var all = EA.local.get(K.draft, {}), d = all[ctx.estate];
@@ -379,6 +379,18 @@
         };
       });
   }
+  // Open question 2 of Brief_DN_Buah_Relai (yes by YC Lee, 28 Dec 2026 11:33 pm): the DN's kg and the ticket's net weight more
+  // than 20% apart (of the ticket) → "Betul?". It asks, it does not stop her.
+  function kgFar(c) { return !!c.loose && c.nettKg > 0 && Math.abs(c.looseKg - c.nettKg) > 0.2 * c.nettKg; }
+  function kgSheet(c) {
+    ui().openSheet('<h2 id="sheet-title"><span class="bm">Betul?</span><span class="en">Is this right?</span></h2>' +
+      '<p class="msg"><span class="bm">DN: ' + kgText(c.looseKg) + ' buah relai. Tiket: ' + kgText(c.nettKg) + '. Beza lebih 20%. Semak kedua-dua nombor.</span><span class="en">DN: ' + kgText(c.looseKg) + ' loose fruit. Ticket: ' + kgText(c.nettKg) + '. More than 20% apart. Check both numbers.</span></p>' +
+      '<div class="actions"><button class="btn btn-ghost btn-back" type="button" id="kf-back">‹ BACK<small>‹ BALIK</small></button><button class="btn btn-ok" type="button" id="kf-ok">YES, SAVE<small>Betul, simpan</small></button></div>',
+      function (s) {
+        s.querySelector('#kf-back').onclick = ui().closeSheet;
+        s.querySelector('#kf-ok').onclick = function () { draft.kgOk = c.looseKg + '/' + c.nettKg; keepDraft(); ui().closeSheet(); save(); };
+      });
+  }
   function problemSheet(p, id) {
     ui().openSheet('<h2 id="sheet-title"><span class="bm">Belum lengkap</span><span class="en">Not complete yet</span></h2>' +
       p.map(function (x) { return '<p class="msg"><span class="bm">' + esc(x[0]) + '</span><span class="en">' + esc(x[1]) + '</span></p>'; }).join('') +
@@ -391,6 +403,8 @@
     if (p.length) return problemSheet(p, 'tp-ok');
     var g = gap(), noted = / hari selepas DN: /.test(draft.note);
     if (g >= 2 && !noted && !draft.gapWhy) return gapSheet(g);
+    var kc = calc(draft);
+    if (kgFar(kc) && draft.kgOk !== kc.looseKg + '/' + kc.nettKg) return kgSheet(kc);
     if (g >= 2 && !noted) draft.note = (draft.note.trim() ? draft.note.trim() + ' · ' : '') + 'Tiket ' + g + ' hari selepas DN: ' + draft.gapWhy;
     var old = draft.replacing ? saved().find(function (t) { return t.key === draft.replacing; }) : null;
     var t = { key: old ? old.key : ctx.estate + '-' + draft.ticket_no + '-' + Date.now().toString(36), date: draft.date, estate: ctx.estate,

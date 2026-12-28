@@ -249,7 +249,7 @@
       if (!kind && !txt) return err(t('Tekan satu daripada empat butang.', 'Tap one of the four buttons.'));
       var k = kind || 'lain', K = KIND.filter(function (x) { return x[0] === k; })[0], at = nowStr(), row;
       try {
-        row = EA.save('APP_ERROR', 'EA', est, { where: 'lapor: ' + scr, message: txt || (o.red ? K[1] + ': ' + safe(o.red).slice(0, 240) : K[1]), stack: safe(o.red || '').slice(0, 400), version: String(EA.VERSION),
+        row = EA.save('APP_ERROR', 'EA', est, { where: 'lapor: ' + scr, message: txt || (o.red ? safe(o.red).slice(0, 280) : K[1]), stack: safe(o.red || '').slice(0, 400), version: String(EA.VERSION),
           agent: 'v' + EA.RELEASE + ' · ' + navigator.userAgent.slice(0, 160), jenis: k, facts: f.map(function (x) { return x[0] + ': ' + x[1]; }).join(' | ').slice(0, 600), pics: pics.length, promised: navigator.onLine ? L.by(new Date()) : '', snap: snap });
       } catch (e) { return err(t('Telefon penuh. Laporan tidak dapat disimpan.', 'The phone is full. The report could not be saved.')); }
       sent = true;

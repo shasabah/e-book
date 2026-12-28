@@ -195,7 +195,7 @@ EA.roomViews = EA.roomViews || {};
       var head = x.kind === 'tanya' ? t('Soalan: ', 'Question: ') + esc(x.message) : x.kind === 'report' ? t('Laporan: ', 'Report: ') + esc(x.message) : x.kind === 'refused' ? t('Ditolak pejabat: ', 'Refused by the office: ') + esc(x.message) : t('Ralat di telefon: ', 'Error on a phone: ') + esc(x.where);
       var st = x.state === 'answered' ? '<i class="pb-st ok">' + t('DIJAWAB', 'ANSWERED') + '</i>' : x.state === 'fixed' ? '<i class="pb-st ok">' + t('DIBAIKI', 'FIXED') + (x.fixedIn ? ' ' + esc(x.fixedIn) : '') + '</i>' : x.state === 'seen' || x.seen ? '<i class="pb-st warn">' + t('DILIHAT', 'SEEN') + '</i>' : '<i class="pb-st bad">' + t('BARU', 'NEW') + '</i>';
       var lap = x.kind === 'report' && x.jenis && EA.lapor && EA.lapor.on();   // Lapor masalah dengan gambar
-      if (lap) head = '<span class="lp-no">' + esc(EA.lapor.no(x.id)) + '</span> ' + esc(EA.lapor.kindName(x.jenis)) + ': ' + esc(x.message);
+      if (lap) head = '<span class="lp-no">' + esc(EA.lapor.no(x.id)) + '</span> ' + esc(EA.lapor.kindName(x.jenis)) + (EA.lapor.KIND.some(function (k) { return k[1] === x.message; }) ? '' : ': ' + esc(x.message));
       h += '<div class="adm-pb' + (x.seen ? ' seen' : '') + (x.kind === 'report' || x.kind === 'tanya' ? ' rep' : '') + '"><b>' + head + ' ' + st + '</b>' + (x.kind === 'refused' || x.kind === 'report' || x.kind === 'tanya' ? esc(x.where) : esc(x.message)) +
         (x.answer ? '<span class="bt-ans">' + t('Jawapan: ', 'Answer: ') + esc(x.answer) + '</span>' : '') +
         '<span>' + esc(x.who) + ' · ' + esc(x.phone) + ' · ' + esc(when(x.at)) + (x.version ? ' · v' + esc(x.version) : '') + '</span>' +

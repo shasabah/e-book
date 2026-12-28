@@ -23,7 +23,7 @@ const TK = ['ticket_no', 'trip', 'mill', 'do_no', 'lorry', 'driver', 'time', 'fi
 // The tonnage book, as HQ keeps it: a title, a header row, one line a lorry, then empty numbered lines and a summary.
 const HEAD = ['No', 'Ticket No.', 'Date', 'Time', 'Collecting Centre', 'DO NO.', 'PH', ' Block ', 'Lorry No.', 'Driver', '1st Weight (MT)', '2nd Weight (MT)', 'Nett Weight (MT)', 'Todate Tonnage', 'Est. Reject', 'UR', 'EMP', 'ROTT', 'Total Rejected'];
 function tonTab(lines) {
-  const v = [['SYARIKAT CONTOH'], ['FFB DELIVERY FOR THE MONTH OF DECEMBER 2026'], [], ['', 'ESTATE', '', '', '', 'TARGET', '1000'], HEAD];
+  const v = [['SYARIKAT CONTOH'], ['FFB DELIVERY FOR THE MONTH OF DECEMBER 2026'], [], ['', 'ESTATE', '', '', '', 'TARGET', '1000'], HEAD.slice()];
   let to = 0;
   lines.forEach((l, i) => { to = l.todate === undefined ? Math.round((to + l.nett) * 100) / 100 : l.todate; v.push([String(i + 1), l.tk, l.date, l.time || '10.05', l.mill || 'BOUSTEAD', l.do || String(7000 + i), l.ph === undefined ? '1' : l.ph, l.block === undefined ? '4A' : l.block, l.lorry || 'SAB 1234 X', l.driver || 'PEMANDU SATU', String(l.first === undefined ? Math.round(l.nett * 1000) + 12000 : l.first), '12000', l.nett.toFixed(2), to.toFixed(2), ' 0.10 ', l.ur || '0', l.emp || '0', '0', '0']); });
   v.push([String(lines.length + 1), '', '', '', '', '', '', '', '', '', '', '', '0.00', to.toFixed(2)]);
@@ -107,3 +107,19 @@ t = build(L, '2026-11-05'); o = t.run(true);
 check('no tab for the month: nothing, said plainly', o.error === 'no_tab' && t.rows().length === 2);
 t = build(L, '2026-12-05'); t.src.v[4][1] = 'Tiket'; o = t.run(true);
 check('a book whose header changed is not guessed', o.error === 'no_header' && t.rows().length === 2);
+// 7. the daily run: skips Sunday, keeps the last answer, one clock only
+t = build(L, '2026-12-05');   // a Saturday
+const made = [], gone = [];
+t.ctx.ScriptApp = { getProjectTriggers: () => made.filter(x => !gone.includes(x)), deleteTrigger: x => gone.push(x),
+  newTrigger: fn => { const b = { fn, timeBased: () => b, everyDays: d => (b.days = d, b), atHour: h => (b.hour = h, b), nearMinute: m => (b.min = m, b), inTimezone: z => (b.tz = z, b), create: () => { const tr = { getHandlerFunction: () => fn, hour: b.hour, min: b.min, tz: b.tz }; made.push(tr); return tr; } }; return b; } };
+const store = {}; t.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => store[k] || null, getProperties: () => store, setProperty: (k, v) => { store[k] = v; } }) };
+vm.runInContext('kwnnPasangJam(); kwnnPasangJam();', t.ctx);
+const liveT = made.filter(x => !gone.includes(x));
+check('the clock is set once, 10:30 Kuala Lumpur time, even if set twice', liveT.length === 1 && liveT[0].hour === 10 && liveT[0].min === 30 && liveT[0].tz === 'Asia/Kuala_Lumpur' && liveT[0].getHandlerFunction() === 'kwnnHarianAuto');
+o = JSON.parse(JSON.stringify(vm.runInContext('kwnnHarianAuto()', t.ctx)));
+const last = JSON.parse(store.KWNN_HARIAN_LAST || '{}');
+check('the daily run loads and keeps its answer, with no name in it', o.tickets === 4 && last.out.tickets === 4 && last.at === '2026-12-05 10:30' && !/PEMANDU/.test(store.KWNN_HARIAN_LAST), store.KWNN_HARIAN_LAST);
+t = build(L, '2026-12-06');   // a Sunday
+t.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: () => null, getProperties: () => ({}), setProperty() {} }) };
+o = vm.runInContext('kwnnHarianAuto()', t.ctx);
+check('Sunday: nothing is loaded', o.skipped === 'sunday' && t.rows().length === 2);

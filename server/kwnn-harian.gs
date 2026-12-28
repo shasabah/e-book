@@ -130,3 +130,25 @@ function kwnnHarian(write, upTo) {
   return out;
 }
 function kwnnHarianWrite() { return kwnnHarian(true); }
+
+// ---- the daily run (brief, question 1: 10:30 am, Monday to Saturday) ----
+// kwnnPasangJam() is run once by hand: it sets one clock for kwnnHarianAuto and removes an older one, so it is safe to
+// run again. The clock needs Google's permission to "run when you are not present"; the Owner presses Allow once.
+// kwnnHarianAuto() is what the clock runs: it loads up to yesterday and keeps the last answer (counts and held lines,
+// no names) where the morning check and the Owner can read it: kwnnHarianLast().
+function kwnnHarianAuto() {
+  var tz = 'Asia/Kuala_Lumpur', now = new Date(), out;
+  if (new Date(Utilities.formatDate(now, tz, 'yyyy-MM-dd') + 'T00:00:00Z').getUTCDay() === 0) return { skipped: 'sunday' };
+  try { out = kwnnHarian(true); } catch (e) { out = { error: 'office_error', detail: String(e).slice(0, 200) }; }
+  try { PropertiesService.getScriptProperties().setProperty('KWNN_HARIAN_LAST', JSON.stringify({ at: Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm'), out: out }).slice(0, 8000)); } catch (e2) {}
+  return out;
+}
+function kwnnHarianLast() { var s = PropertiesService.getScriptProperties().getProperty('KWNN_HARIAN_LAST') || '{}'; Logger.log('kwnnHarianLast: ' + s); return JSON.parse(s); }
+function kwnnPasangJam() {
+  var n = 0;
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'kwnnHarianAuto') { ScriptApp.deleteTrigger(t); n++; } });
+  ScriptApp.newTrigger('kwnnHarianAuto').timeBased().everyDays(1).atHour(10).nearMinute(30).inTimezone('Asia/Kuala_Lumpur').create();
+  var out = { clock: 'kwnnHarianAuto', at: '10:30 Asia/Kuala_Lumpur, every day (Sunday is skipped inside)', removedOld: n };
+  Logger.log('kwnnPasangJam: ' + JSON.stringify(out));
+  return out;
+}

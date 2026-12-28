@@ -1749,3 +1749,5 @@ body.papan-on .tabs.botbar a[aria-current="page"], body.papan-on .top:not(.pract
 .pp-who summary > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .pp-who summary b { font-weight: 600; } .pp-who summary small { display: block; color: var(--muted); font-size: .9rem; }
 .pp-who[open] summary .pp-ar { transform: rotate(90deg); } .pp-who > .pp-it:first-of-type { border-top: 1px solid var(--line); } .pp-who > .hint { margin: 0 0 14px; }
 .pp-wn { flex: none; min-width: 34px; text-align: center; padding: 3px 9px; border-radius: 99px; } .pp-wn.r { background: var(--bad-soft); color: var(--bad); } .pp-wn.g { background: var(--ok-soft); color: var(--ok); } .pp-wn.q { background: var(--paper); color: var(--muted); }
+/* 1.155 Papan pemuka: an estate loaded as a record from its Drive books (Kawananan) */
+.pp-rec { margin-top: 10px; border-top: 2px solid var(--line); } .pp-rec .pp-rc { display: inline-block; margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 400; color: var(--muted, #555); white-space: nowrap; }

@@ -15,6 +15,16 @@ window.EA = window.EA || {};
     var live = ((EA.switches() || {}).live || {})['field-harvest'] || [];
     return [est].concat(u.estates.filter(function (e) { return e !== est && e !== 'SDK' && live.indexOf(e) >= 0; }));
   }
+  // 1.155 (Brief_Muat_Harian_Kawananan v1.0; YC Lee 29 Dec 2026, 7:19 am "I still can't see the tonnage kawanna at my
+  // dashboard", 7:21 am "Add dashboard"): an estate that does not key E-Book but is loaded every day as a record from its
+  // Drive books. The Owner sees its tonnes this month under his own box, named as a record and left out of the total
+  // and the percentage. It never has a Perlu tindakan line, a day chain or a follow-up line.
+  var RECORD = ['KWNN'];
+  function records(u, est) {
+    if (!u || u.role !== 'Owner') return [];
+    var live = ((EA.switches() || {}).live || {})['field-harvest'] || [];
+    return RECORD.filter(function (e) { return e !== est && u.estates.indexOf(e) >= 0 && live.indexOf(e) < 0; });
+  }
   // Every line of every estate, the most urgent first (EA.todoItems' own order: p). The phone's own lines about the
   // person (records not sent, holidays not loaded) are the same at each estate, so they are shown once.
   P.items = function (u, est) {
@@ -226,6 +236,7 @@ window.EA = window.EA || {};
       if (pm !== m) jobs.push(['history', e, pm, 'fh.hist.' + e + '.' + pm]);
       jobs.push(['backlog', e, '', 'fh.backlog.' + e]);
     });
+    records(u, est).forEach(function (e) { jobs.push(['crop', e, m, 'fh.crop.' + e + '.' + m]); });   // 1.155: tonnes only
     var j = jobs.filter(function (x) { return !at[x[3]] || Date.now() - at[x[3]] > 30 * 60000 || !EA.local.get(x[3], null); })[0];
     if (!j) return;
     busy = true;
@@ -271,7 +282,7 @@ window.EA = window.EA || {};
   function tonnesHtml(u, est) {
     var es = estates(u, est), miss = es.filter(function (e) { return !crop(e); }), R = [].concat.apply([], es.map(function (e) { return tonneRows(e) || []; }));
     var h = '<h2 class="pp-h2">' + t('Tan bulan ini', 'Tonnes this month') + '</h2><section class="pp-card pp-num" id="pp-mt">';
-    if (!R.length) return h + '<p class="hint">' + t('Belum dimuat. Perlu isyarat.', 'Not loaded yet. Needs signal.') + '</p></section>';
+    if (!R.length) return h + '<p class="hint">' + t('Belum dimuat. Perlu isyarat.', 'Not loaded yet. Needs signal.') + '</p>' + recordHtml(u, est) + '</section>';
     var share = EA.fh.workShare(EA.today().slice(0, 7)), all = 0, mt = 0, b = 0;
     R.forEach(function (r) { all += r.mt; if (r.b) { mt += r.mt; b += r.b; } });
     var due = b * share.frac, pct = due ? Math.round(mt / due * 100) : 0, cl = pct >= 100 ? 'g' : pct >= 85 ? 'a' : 'r', no = R.filter(function (r) { return !r.b; });
@@ -280,7 +291,18 @@ window.EA = window.EA || {};
     if (R.length > 1) h += R.map(function (r) { return '<div class="pp-kv"><span>' + esc(r.name) + '</span><b>' + f1(r.mt) + (r.b ? ' / ' + f1(r.b) : '') + '</b></div>'; }).join('');
     if (no.length) h += '<p class="hint">' + t('Bajet belum dimuat: ', 'Budget not loaded: ') + no.map(function (r) { return esc(r.name); }).join(', ') + (due ? t(' (tidak dikira dalam %)', ' (not counted in the %)') : '') + '</p>';
     if (miss.length) h += '<p class="hint">' + t('Belum dimuat: ', 'Not loaded yet: ') + names(miss) + '</p>';
-    return h + '</section>';
+    return h + recordHtml(u, est) + '</section>';
+  }
+  // 1.155: the record estates, one line each, under the Owner's own tonnes.
+  function recordHtml(u, est) {
+    return records(u, est).map(function (e) {
+      var c = crop(e), nm = esc(EA.lists.estateName(e)), tag = ' <small class="pp-rc">' + t('rekod dari Drive', 'record from Drive') + '</small>';
+      if (!c) return '<div class="pp-kv pp-rec" data-rec="' + e + '"><span>' + nm + tag + '</span><b>–</b></div><p class="hint">' + t('Belum dimuat. Perlu isyarat.', 'Not loaded yet. Needs signal.') + '</p>';
+      var m = (c.months || []).filter(function (y) { return y.month === c.month; })[0], mt = m ? Number(m.mt) || 0 : 0, b = (c.budget && c.budget.mt) || 0;
+      var last = (c.tickets || []).reduce(function (a, x) { return x.date > a ? x.date : a; }, '');
+      return '<div class="pp-kv pp-rec" data-rec="' + e + '"><span>' + nm + tag + '</span><b>' + f1(mt) + (b ? ' / ' + f1(b) : '') + '</b></div>' +
+        '<p class="hint">' + t('Tidak dikira dalam jumlah di atas. ', 'Not counted in the total above. ') + (last ? t('Tiket hingga ', 'Tickets up to ') + dm(last) + '.' : t('Tiada tiket bulan ini.', 'No ticket this month.')) + '</p>';
+    }).join('');
   }
   // HQ's number: days fully keyed this month (every step done, or nothing to do), out of the working days before today.
   function daysHtml(u, est) {

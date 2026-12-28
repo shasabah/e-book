@@ -31,14 +31,115 @@ window.EA = window.EA || {};
   };
   // Some estate's list has never reached this phone: the page must not say "nothing waits for you".
   P.unread = function (u, est) { return estates(u, est).filter(function (e) { var r = EA.todoItems(u, e); return !r || !r.at; }); };
-  P.count = function (u, est) { return P.items(u, est).length; };
+  P.count = function (u, est) { return P.who(u, est) ? sort_(u, est).mine.length : P.items(u, est).length; };
   // Late key-ins: urgent lines that open a screen this position keys (the same list as + Kunci).
   P.keyCount = function (u, est, screens) {
+    if (P.who(u, est)) return 0;   // the late key-ins are the clerk's: they stand under her name
     var ks = screens.map(function (s) { return '#field-harvest' + (s[0] ? '/' + s[0] : ''); });
     return P.items(u, est).filter(function (it) { return it.x.p <= 1 && ks.indexOf(it.x.go) >= 0; }).length;
   };
   // Ask the office for each estate's lines, one at a time (EA.todoPeek lets one question out; its answer redraws the page).
   P.peek = function (u, est) { estates(u, est).forEach(function (e) { EA.todoPeek(u, e); }); };
+
+  // ---------- Muka depan Pemilik (Brief_Muka_Depan_Pemilik v1.0, signed by YC Lee 28 Dec 2026 10:40 pm; Ciri baru "muka") ----------
+  // The Owner's page only: the number counts what he alone decides; every other line stands under the person who must do it.
+  // Nothing is dropped: a kind of line this page does not know is shown as his. Names come from the office, never from here.
+  P.who = function (u, est) { return !!(u && u.role === 'Owner' && P.on(u, est) && EA.baru('muka', est)); };
+  var STAFF = /^(TH|RP|FO|CH|FA|LF|SF|SP|WD|MO)$/, OFFICE = /^(HQ|PH|PE|TL|HL)$/, SAME = { TO: 'TH', RO: 'RP', FW: 'FO' };
+  // Lines of the same kind are joined in one: [one kind] = the words for n of them.
+  var JOIN = { TH: function (n) { return t('Tutup ' + n + ' hari', 'Close ' + n + ' days'); }, SF: function (n) { return t('Betulkan ' + n + ' chit', 'Fix ' + n + ' chits'); },
+    DN: function (n) { return t('Kunci ' + n + ' tiket', 'Key ' + n + ' tickets'); }, ST: function (n) { return t(n + ' perubahan pekerja tunggu lulus', n + ' worker changes to approve'); } };
+  function people(u, est) {
+    var d = EA.lateData ? EA.lateData(u) : null, o = {};
+    (d ? d.estates : []).forEach(function (e) { o[e.estate] = e; });
+    return o;
+  }
+  function plain(x) { var a = {}; Object.keys(x).forEach(function (k) { a[k] = x[k]; }); function f(v, re) { v = String(v || '').replace(re, ''); return v.charAt(0).toUpperCase() + v.slice(1); }
+    a.bm = f(x.bm, /^Tersangkut: /); a.en = f(x.en || x.bm, /^Stuck: /);
+    if (/^ST:/.test(x.id)) a.en = a.bm.replace(/ menunggu Pengurus$/, '') + ': waiting for approval';   // the office's English has no name
+    return a; }
+  function dates(id) { var m = /(\d{4})-(\d\d)-(\d\d)$/.exec(id); return m ? Number(m[3]) + '/' + Number(m[2]) : ''; }
+  function workDays(n) { var c = 0, d = EA.today(); for (var i = 0; i < n; i++) { if (!rest_(d)) c++; d = addDays(d, -1); } return c; }   // working days since then, today counted
+  function sort_(u, est) {
+    var L = people(u, est), mine = [], office = [], by = {}, order = [], seen = {}, stuck = {};
+    function card(name, e) { var c = by[name]; if (!c) { c = by[name] = { name: name, es: [], rows: [] }; order.push(c); } if (e && c.es.indexOf(e) < 0) c.es.push(e); return c; }
+    estates(u, est).forEach(function (e) { var l = L[e]; if (!l) return; [l.staff, l.clerk, l.manager].forEach(function (n) { if (n && !/^(Staf bertugas|Kerani|Pengurus)$/.test(n)) card(n, e); }); });
+    P.items(u, est).forEach(function (it) {
+      var e = it.est, l = L[e] || {}, parts = String(it.x.id).split(':'), k = parts[0], x = plain(it.x), key;
+      var staff = l.staff || t('Staf bertugas', 'Staff in charge'), clerk = l.clerk || t('Kerani', 'Clerk'), named = !!l.manager && l.manager !== 'Pengurus';
+      if (k === 'OW') { k = parts[1]; key = it.x.id.slice(3); } else key = (SAME[k] || k) + ':' + parts.slice(1).join(':');
+      k = SAME[k] || k;
+      if (k === 'PH' || k === 'PE') { if (seen[k]) return; seen[k] = 1; }                      // the phones are the same at each estate: once
+      else { if (seen[e + '|' + key]) return; seen[e + '|' + key] = 1; }                      // told twice (the day and its follow-up): once
+      if (k === 'TH' && it.x.id.indexOf('OW:') !== 0 && parts.length > 2) k = 'HL';   // a lot not harvested out, not a day to close
+      var row = { est: e, k: k, x: x, n: 1 };
+      if (k === 'LR') {   // a job paid by the day needs no piece rate
+        var need = String(parts[2] || '').split(',').filter(function (c) { var j = EA.lists.task(c); return !j || j.pay !== 'day'; });
+        if (!need.length) { x.bm = 'Kerja gaji hari · tidak perlu kadar'; x.en = 'Jobs paid by the day · no rate needed'; office.push(row); return; }
+        x.bm = need.length + ' kerja perlu kadar'; x.en = need.length + (need.length > 1 ? ' jobs need' : ' job needs') + ' a pay rate';
+        x.sub = need.map(function (c) { var j = EA.lists.task(c); return j ? t(j.bm, j.en) : c; }).join(', ');
+        mine.push(row); return;
+      }
+      if (OFFICE.test(k)) { office.push(row); return; }
+      if (k === 'DN') card(clerk, e).rows.push(row);
+      else if (STAFF.test(k)) card(staff, e).rows.push(row);
+      else if (k === 'MT' && parts[1] === 'C' && named) card(l.manager, e).rows.push(row);   // the meeting's minutes: the manager confirms them
+      else if (k === 'ST' && l.estate && !named) mine.push(row);   // an estate with no manager: only the Owner can approve it
+      else if (k === 'SJ' || k === 'SD' || k === 'ST') {
+        var mgr = named ? l.manager : l.estate ? staff : t('Pengurus', 'Manager');
+        card(mgr, e).rows.push(row);
+        // his answer to question 1: a line the manager left for 3 working days comes up to the Owner, one line for each manager
+        var m = k === 'ST' && /\((\d+) hari\)/.exec(it.x.sub || '');
+        if (m && workDays(Number(m[1])) >= 3) (stuck[mgr] = stuck[mgr] || []).push(row);
+      }
+      else mine.push(row);
+    });
+    Object.keys(stuck).forEach(function (w) {
+      var r = stuck[w], n = r.length;
+      mine.push({ est: r[0].est, k: 'UP', x: { id: 'UP:' + w, p: 1, go: r[0].x.go, bm: short(w) + ' belum jawab selepas 3 hari kerja: ' + n + ' perkara', en: short(w) + ' has not acted for 3 working days: ' + n + (n > 1 ? ' things' : ' thing'),
+        sub: r.map(function (q) { return q.x.bm.replace(/ menunggu Pengurus$/, ''); }).join(', ') } });
+    });
+    order.forEach(function (c) { c.n = c.rows.length; c.rows = join(c.rows); });
+    order.sort(function (a, b) { return b.n - a.n; });
+    return { mine: join(mine), people: order, office: office };
+  }
+  function join(rows) {
+    var out = [], at = {};
+    rows.forEach(function (r) {
+      var id = r.est + '|' + r.k;
+      if (!JOIN[r.k]) { out.push(r); return; }
+      if (at[id]) { at[id].all.push(r); return; }
+      at[id] = { est: r.est, k: r.k, all: [r] }; out.push(at[id]);
+    });
+    return out.map(function (g) {
+      if (!g.all) return g;
+      if (g.all.length === 1) return g.all[0];
+      var f = g.all[0].x, sub = g.all.map(function (r) {
+        if (r.k === 'TH') return dates(r.x.id) || txt_(r.x);
+        if (r.k === 'DN') { var m = /DN (\S+)/.exec(r.x.bm); return m ? 'DN ' + m[1] : txt_(r.x); }
+        if (r.k === 'ST') return r.x.bm.replace(/ menunggu Pengurus$/, '');
+        return r.x.sub || txt_(r.x);
+      });
+      if (g.k === 'TH') sub.sort(function (a, b) { return Number(a.split('/')[1]) * 100 + Number(a.split('/')[0]) - Number(b.split('/')[1]) * 100 - Number(b.split('/')[0]); });
+      return { est: g.est, k: g.k, n: g.all.length, x: { id: f.id, p: f.p, go: f.go, ref: f.ref, bm: JOIN[g.k](g.all.length), en: JOIN[g.k](g.all.length), sub: sub.join(g.k === 'SF' ? ' | ' : ', ') } };
+    });
+  }
+  function txt_(x) { return t(x.bm, x.en || x.bm); }
+  var openWho = {};
+  // "Contoh Satu Bin Dua" is "Contoh Satu" on the page: the name people call him by, as far as the office's list has it
+  function short(n) { return String(n).split(', ').map(function (x) { return x.replace(/\s+(bin|binti|bt|b|a\/l|a\/p|al|ap)\.?\s.*$/i, ''); }).join(', '); }
+  function whoHtml(S, unread, list) {   // list: every row that can be tapped, in the order drawn
+    function rowsHtml(rows, one) { return rows.map(function (r) { list.push(r); return line({ est: one ? '' : r.est, x: r.x }, list.length - 1); }).join(''); }
+    function cardHtml(id, name, es, n, cls, body) {
+      return '<details class="pp-card pp-who" data-w="' + esc(id) + '"' + (openWho[id] ? ' open' : '') + '><summary><span><b>' + esc(name) + '</b><small>' + es + '</small></span><b class="pp-wn ' + cls + '">' + n + '</b><span class="pp-ar" aria-hidden="true">›</span></summary>' + body + '</details>';
+    }
+    var h = S.mine.length ? '<div class="pp-card pp-list" id="pp-mine">' + rowsHtml(S.mine) + '</div>' : !unread.length ? '<div class="pp-ok" id="pp-mine">✓ ' + t('Tiada yang perlu keputusan anda', 'Nothing needs your decision') + '</div>' : '';
+    if (S.people.length) h += '<h2 class="pp-h2">' + t('Kerja lewat, ikut orang', 'Late work, by person') + '</h2><div id="pp-people">' + S.people.map(function (c) {
+      return cardHtml(c.name, short(c.name), names(c.es), c.n, c.n ? 'r' : 'g', c.n ? rowsHtml(c.rows, c.es.length < 2) : '<p class="hint">' + t('Tiada yang lewat', 'Nothing late') + '</p>');
+    }).join('') + '</div>';
+    if (S.office.length) h += '<h2 class="pp-h2">' + t('Tidak perlu diikut', 'No need to follow') + '</h2>' + cardHtml('#office', t('Pejabat dan app', 'Office and app'), t('Untuk makluman', 'For information'), S.office.length, 'q', rowsHtml(S.office));
+    return h;
+  }
 
   function go(u, est, it) {
     var e = it.est || est;
@@ -63,7 +164,16 @@ window.EA = window.EA || {};
     var h = '<h1 class="pp-h1">' + (list.length ? list.length + t(' perkara tunggu anda', list.length > 1 ? ' things wait for you' : ' thing waits for you') : unread.length ? t('Hari ini', 'Today') : t('Semua siap hari ini', 'All done today')) + '</h1>' +
       '<p class="pp-sub">' + esc(P.dateText()) + '</p>' +
       '<div class="pp-seg" role="group">' + [['today', 'Hari ini', 'Today'], ['cal', 'Kalendar', 'Calendar']].map(function (x) { return '<button type="button" data-pt="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + t(x[1], x[2]) + '</button>'; }).join('') + '</div>';
+    var S = P.who(u, est) ? sort_(u, est) : null;
+    if (S) h = h.replace(/<h1[\s\S]*?<\/h1>/, '<h1 class="pp-h1">' + (S.mine.length || !unread.length ? S.mine.length + t(' perlu keputusan anda', S.mine.length === 1 ? ' needs your decision' : ' need your decision') : t('Hari ini', 'Today')) + '</h1>');
     if (tab === 'cal') { box.innerHTML = h + calHtml(list); wire(box, u, est, null, rows); return; }
+    if (S) {
+      var all = [], W = whoHtml(S, unread, all), U = unread.length ? '<p class="hint pp-un">' + t('Belum dapat senarai: ', 'List not received yet: ') + names(unread) + '. ' + t('Perlu isyarat.', 'Needs signal.') + '</p>' : '';
+      box.innerHTML = h + '<div class="pp-cols"><div>' + U + W + '</div><div>' + tonnesHtml(u, est) + estatesHtml(u, est) + followHtml(u, true) + '</div></div>';
+      wire(box, u, est, null, all);
+      box.querySelectorAll('.pp-who').forEach(function (d) { d.addEventListener('toggle', function () { openWho[d.dataset.w] = d.open; }); });
+      return;
+    }
     var L = '', R = '';
     if (first) L += '<section class="pp-card pp-hero p' + first.x.p + '" aria-labelledby="pp-first"><h2 class="pp-eye" id="pp-first">' + t('Buat ini dahulu', 'Do this first') + '</h2>' +
       '<b class="pp-t">' + txt(first.x) + '</b><small>' + sub(first) + '</small><button type="button" class="btn btn-main" id="pp-go">' + label(first.x) + '</button></section>';
@@ -204,7 +314,7 @@ window.EA = window.EA || {};
   }
 
   // Susulan harian and the team, for the Owner and HQ (the office gives this list to them only).
-  function followHtml(u) {
+  function followHtml(u, noTeam) {   // noTeam: the Owner's page has a card for each person already
     var d = EA.lateData ? EA.lateData(u) : null; if (!d) return '';
     var by = {}, order = [], n = 0;
     d.estates.forEach(function (e) {
@@ -215,9 +325,9 @@ window.EA = window.EA || {};
     function row(w) { var x = by[w]; return '<div class="pp-it"><i class="pp-dot ' + (x.n ? 'p1' : 'p4') + '" aria-hidden="true"></i><span><b>' + esc(w) + '</b><small>' + (x.r[1] && w !== x.r[1] ? t(x.r[1], x.r[2]) + ' · ' : '') + names(x.es) + '</small></span><b class="' + (x.n ? 'pp-r' : 'pp-g') + '">' + (x.n ? x.n + t(' lewat', ' late') : '✓') + '</b></div>'; }
     var late = order.filter(function (w) { return by[w].n; }), ok = order.filter(function (w) { return !by[w].n; });
     return '<h2 class="pp-h2">' + t('Susulan harian', 'Daily follow-up') + '</h2><div class="pp-two"><button type="button" class="btn btn-ghost" id="pp-late">LIST · WHATSAPP TO ESTATES<small>SENARAI · WHATSAPP KE LADANG' + (n ? ' · ' + n : '') + '</small></button>' +
-      '<button type="button" class="btn btn-ghost" id="pp-board">BOARD TO THE GROUP<small>PAPAN KE KUMPULAN</small></button></div>' +
+      '<button type="button" class="btn btn-ghost" id="pp-board">BOARD TO THE GROUP<small>PAPAN KE KUMPULAN</small></button></div>' + (noTeam ? '' :
       '<h2 class="pp-h2">' + t('Pasukan', 'The team') + '</h2><div class="pp-card pp-list" id="pp-team">' + late.map(row).join('') +
-      (ok.length ? '<details' + (late.length ? '' : ' open') + '><summary>' + ok.length + t(' orang ikut masa', ' on time') + '</summary>' + ok.map(row).join('') + '</details>' : '') + '</div>';
+      (ok.length ? '<details' + (late.length ? '' : ' open') + '><summary>' + ok.length + t(' orang ikut masa', ' on time') + '</summary>' + ok.map(row).join('') + '</details>' : '') + '</div>');
   }
 
   // ---------- Kalendar saya: the same lines on their own day, and the public holidays. Company dates come with Christy's list. ----------

@@ -192,7 +192,11 @@ window.EA = window.EA || {};
     // 1.153 (Brief_Mesyuarat_Mingguan v1.0, signed 25 Dec 2026; Brief_Mesyuarat_Mingguan_Tambahan_Prestasi v1.0, signed 28 Dec 2026): Part A
     { key: 'mesyuarat', bm: 'Mesyuarat mingguan', en: 'Weekly meeting',
     nbm: 'Laporan › Mingguan: kerani mulakan dan tulis mesyuarat dalam empat langkah. Agenda dibina oleh E-Book dari rekod. Setiap tindakan ada nama dan tarikh. Pengurus sahkan minit. Tindakan ditutup hanya dengan bukti: foto, rekod E-Book, atau Pengurus sudah lihat. Kunci harian dan gaji tidak berubah.',
-    nen: 'Reports › Weekly: the clerk starts and writes the meeting in four steps. The agenda is built by E-Book from the records. Every action has a name and a date. The manager confirms the minutes. An action closes only on its proof: a photo, an E-Book record, or seen by the manager. Daily key-in and pay do not change.' }];
+    nen: 'Reports › Weekly: the clerk starts and writes the meeting in four steps. The agenda is built by E-Book from the records. Every action has a name and a date. The manager confirms the minutes. An action closes only on its proof: a photo, an E-Book record, or seen by the manager. Daily key-in and pay do not change.' },
+    // Brief_Muka_Depan_Pemilik v1.0 (signed by YC Lee 28 Dec 2026 10:40 pm): the Owner's own first page, by person
+    { key: 'muka', bm: 'Muka depan Pemilik · ikut orang', en: 'Owner\'s first page · by person',
+    nbm: 'Hanya untuk Pemilik: nombor besar mengira yang perlu keputusannya sahaja. Kerja lewat di bawah nama orang yang perlu membuatnya. Tiada baris dibuang.',
+    nen: 'The Owner only: the big number counts what needs his decision. Late work stands under the name of the person who must do it. No line is dropped.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

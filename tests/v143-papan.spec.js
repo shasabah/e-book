@@ -13,7 +13,7 @@ const all = kinds.map((k, i) => ({ id: k + ':x', p: 1 + i % 4, ic: '!', bm: 'Bar
   const b = await chromium.launch();
   async function session(role, estates, lists, o = {}) {
     const cx = await b.newContext({ viewport: { width: o.w || 360, height: 740 }, timezoneId: 'Asia/Kuching' });
-    const p = await cx.newPage(), errs = [], asked = [], reads = [], other = []; p.on('pageerror', e => errs.push(e.message));
+    const p = await cx.newPage(); await p.addInitScript(() => { window.EA_TEST_NOBARU_muka = 1; }); const errs = [], asked = [], reads = [], other = []; p.on('pageerror', e => errs.push(e.message));
     if (o.on !== false) await p.addInitScript(() => { window.EA_TEST_BARU_papan = 1; }); else await p.addInitScript(() => { window.EA_TEST_NOBARU_papan = 1; });
     const live = { 'field-harvest': ['SSGT', 'PTAN'] }; if (o.on !== false) live['baru:papan'] = ['SSGT', 'PTAN'];
     await p.route('https://script.google.com/**', rt => {

@@ -1744,3 +1744,8 @@ body.papan-on .tabs.botbar a[aria-current="page"], body.papan-on .top:not(.pract
 .mt-kom { border: 2px solid var(--sun, #f0a81e); }
 .mt-steps button { font-size: .78rem; }
 .pr-doc .mt-pt { width: 100%; border-collapse: collapse; font-size: 9.5pt; } .pr-doc .mt-pt th, .pr-doc .mt-pt td { border: 1px solid #17301f; padding: 3px 5px; text-align: left; vertical-align: top; }
+/* Muka depan Pemilik (Ciri baru "muka"): one card for each person */
+.pp-who { padding: 0 16px; margin-bottom: 10px; } .pp-who summary { display: flex; align-items: center; gap: 12px; padding: 12px 0; min-height: 56px; cursor: pointer; list-style: none; } .pp-who summary::-webkit-details-marker { display: none; }
+.pp-who summary > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .pp-who summary b { font-weight: 600; } .pp-who summary small { display: block; color: var(--muted); font-size: .9rem; }
+.pp-who[open] summary .pp-ar { transform: rotate(90deg); } .pp-who > .pp-it:first-of-type { border-top: 1px solid var(--line); } .pp-who > .hint { margin: 0 0 14px; }
+.pp-wn { flex: none; min-width: 34px; text-align: center; padding: 3px 9px; border-radius: 99px; } .pp-wn.r { background: var(--bad-soft); color: var(--bad); } .pp-wn.g { background: var(--ok-soft); color: var(--ok); } .pp-wn.q { background: var(--paper); color: var(--muted); }

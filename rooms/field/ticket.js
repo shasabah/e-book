@@ -55,7 +55,7 @@
   function keepGrading(g) { var list = EA.local.get(K.grades, []).filter(function (x) { return !(x.estate === g.estate && x.ticket_no === g.ticket_no); }); list.push(g); EA.local.set(K.grades, list); }
   function blank() {
     return { date: EA.today(), estate: ctx.estate, trip: '', lorryBunches: 0, ticket_no: '', time: '', mill: mills()[0], do_no: '', lorry: '', driver: '',
-             w1: '', w2: '', ded: '', nett: '', blocks: {}, note: '', replacing: '', dnLots: [], tripDn: '' };
+             w1: '', w2: '', ded: '', nett: '', blocks: {}, note: '', replacing: '', dnLots: [], tripDn: '', loose: {}, tripDate: '', gapWhy: '' };
   }
   function loadDraft() {
     var all = EA.local.get(K.draft, {}), d = all[ctx.estate];
@@ -72,8 +72,9 @@
     EA.local.get('fh.collect', []).forEach(function (s) {
       if (s.estate !== ctx.estate || !s.dispatch || !s.dispatch.blocks || s.dispatch.replacedBy) return;
       var total = Object.keys(s.dispatch.blocks).reduce(function (a, b) { return a + num(s.dispatch.blocks[b]); }, 0);
-      if (!total) return;
-      out.push({ trip: s.dispatch.trip || ('L-' + s.date + '-' + s.at), date: s.date, lorry: s.dispatch.lorry, mill: s.dispatch.mill, dn: s.dispatch.dn || '', driver: s.dispatch.driver || '',
+      var loose = s.dispatch.loose || null, lkg = loose ? Object.keys(loose).reduce(function (a, b) { return a + num(loose[b]); }, 0) : 0;
+      if (!total && !lkg) return;
+      out.push({ loose: loose, loose_kg: lkg, trip: s.dispatch.trip || ('L-' + s.date + '-' + s.at), date: s.date, lorry: s.dispatch.lorry, mill: s.dispatch.mill, dn: s.dispatch.dn || '', driver: s.dispatch.driver || '',
                  ramp_cleared: s.dispatch.ramp_cleared || '', blocks: s.dispatch.blocks, bunches: total, blockIds: s.disIds || {},
                  lots: (s.dispatch.parts || []).map(function (h) { return Object.assign({}, h, { row: (s.lotIds || {})[h.id] || '' }); }) });
     });
@@ -89,7 +90,10 @@
     saved().forEach(function (t) { if (t.trip && t.estate === ctx.estate && t.key !== draft.replacing) done[t.trip] = true; });
     return list.filter(function (x) { return !done[x.trip] || x.trip === draft.trip; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
   }
+  function kgText(n) { return Number(n || 0).toLocaleString('en-US') + ' kg'; }
   function tripLabel(x) {
+    // DN buah relai (Brief_DN_Buah_Relai v1.0): kg by block, no bunches
+    if (num(x.loose_kg) > 0 && !num(x.bunches)) return sd(x.date) + (x.dn ? ' · DN ' + x.dn : '') + ' · ' + (x.lorry || 'lori') + ' · ' + Object.keys(x.loose).sort().map(function (b) { return 'Blk ' + b + ' ' + kgText(x.loose[b]); }).join(', ') + ' (buah relai)';
     return sd(x.date) + (x.dn ? ' · DN ' + x.dn : '') + ' · ' + (x.lorry || 'lori') + ' · ' + Object.keys(x.blocks).sort().map(function (b) { return 'Blk ' + b + ' ' + x.blocks[b]; }).join(', ') + ' (' + x.bunches + ' tandan)';
   }
 
@@ -111,10 +115,13 @@
     if (!draft || !draft.trip || draft.replacing) return;
     var x = trips().find(function (y) { return y.trip === draft.trip; });
     if (!x) return;
-    draft.lorryBunches = x.bunches; draft.tripDn = x.dn || draft.tripDn;
+    draft.lorryBunches = x.bunches; draft.tripDn = x.dn || draft.tripDn; takeLoose(x);
     draft.dnLots = (x.lots || []).map(function (h) { return Object.assign({}, h); });
     draft.blocks = {}; Object.keys(x.blocks).forEach(function (b) { draft.blocks[b] = String(x.blocks[b]); });
   }
+  // The DN's loose fruit kg by block (only when it carries no bunches) and its own date.
+  function takeLoose(x) { draft.loose = num(x.loose_kg) > 0 && !num(x.bunches) ? JSON.parse(JSON.stringify(x.loose || {})) : {}; draft.tripDate = String(x.date || '').slice(0, 10); }
+  function dropTrip() { draft.trip = ''; draft.lorryBunches = 0; draft.dnLots = []; draft.blocks = {}; draft.loose = {}; draft.tripDate = ''; }
   async function refreshOffice() {
     if (!EA.sendLink()) return;
     await EA.fh.harvest.refreshOpen(ctx.estate);
@@ -147,6 +154,13 @@
     }
     var blocks = Object.keys(byBlock).sort();
     var bunches = blocks.reduce(function (a, b) { return a + byBlock[b]; }, 0);
+    // A loose fruit DN: the ticket's own net weight counts, shared by block in the same share as the DN's kg. No harvester lines, no ABW.
+    var lk = {}, lkg = 0; Object.keys(d.loose || {}).forEach(function (b) { if (num(d.loose[b]) > 0) { lk[b] = num(d.loose[b]); lkg += lk[b]; } });
+    if (lkg && !bunches) {
+      var lb = Object.keys(lk).sort(), ls = {}, rest = nett;
+      lb.forEach(function (b, i) { var mt = i === lb.length - 1 ? r3(rest) : r3(nett * lk[b] / lkg); rest = r3(rest - mt); ls[b] = { bunches: 0, mt: mt, kg: lk[b] }; });
+      return { nettKg: nettKg, nett: nett, blocks: lb, split: ls, bunches: 0, abw: 0, harv: [], balance: after, source: 'dn', loose: lk, looseKg: lkg };
+    }
     var abw = bunches ? r2(nett * 1000 / bunches) : 0;
     function share(items, get, whole) {      // split the nett tonnes by bunches; when the items hold every bunch, the last one takes the rounding
       var left = nett;
@@ -229,7 +243,7 @@
         }
         draft[bind[id]] = v; keepDraft(); drawSums();
         if (id === 'tk-do' && !draft.trip) { if (!matchDn() && waitOk()) drawLots(); }
-        if (id === 'tk-do' && draft.trip && draft.tripDn && draft.do_no !== draft.tripDn) { draft.trip = ''; draft.lorryBunches = 0; draft.dnLots = []; draft.blocks = {}; keepDraft(); matchDn() || render(el, ctx); var i2 = $('#tk-do'); if (i2) { i2.focus(); i2.setSelectionRange(i2.value.length, i2.value.length); } }
+        if (id === 'tk-do' && draft.trip && draft.tripDn && draft.do_no !== draft.tripDn) { dropTrip(); keepDraft(); matchDn() || render(el, ctx); var i2 = $('#tk-do'); if (i2) { i2.focus(); i2.setSelectionRange(i2.value.length, i2.value.length); } }
       };
     });
     $('#tk-date').onchange = function () { draft.date = this.value || EA.today(); keepDraft(); };
@@ -254,7 +268,7 @@
     return true;
   }
   function useTrip(x) {
-    draft.trip = x.trip; draft.lorryBunches = x.bunches; draft.tripDn = x.dn || '';
+    draft.trip = x.trip; draft.lorryBunches = x.bunches; draft.tripDn = x.dn || ''; takeLoose(x);
     draft.dnLots = (x.lots || []).map(function (h) { return Object.assign({}, h); });
     draft.blocks = {}; Object.keys(x.blocks).forEach(function (b) { draft.blocks[b] = String(x.blocks[b]); });
     if (!draft.lorry && x.lorry) draft.lorry = x.lorry;
@@ -271,7 +285,7 @@
       list.map(function (x) { return '<option value="' + esc(x.trip) + '"' + (x.trip === draft.trip ? ' selected' : '') + '>' + esc(tripLabel(x)) + '</option>'; }).join('') + '</select></div>';
     $('#tk-trip').onchange = function () {
       var v = this.value, x = list.find(function (y) { return y.trip === v; });
-      if (x) useTrip(x); else { draft.trip = ''; draft.lorryBunches = 0; draft.dnLots = []; draft.blocks = {}; keepDraft(); }
+      if (x) useTrip(x); else { dropTrip(); keepDraft(); }
       render(el, ctx);
     };
   }
@@ -286,6 +300,12 @@
       }).join('') + c.blocks.filter(function (b) { return c.split[b].bunches > (inLots[b] || 0); }).map(function (b) {
         return '<div class="list-line"><div><b>Blk ' + esc(b) + '</b><span class="en">' + EA.t('tanpa rekod tuai', 'no harvest record') + '</span></div><div class="mono">' + (c.split[b].bunches - (inLots[b] || 0)) + ' tandan</div></div>';
       }).join('') + '</div>';
+      return;
+    }
+    var cl = calc(draft);
+    if (cl.loose) {
+      $('#tk-lots').innerHTML = '<p class="hint" id="tk-relai">' + EA.t('DN buah relai: tiada petak dan tiada tandan. Berat bersih di tiket dibahagi ikut kg DN setiap blok.', 'Loose fruit DN: no lots and no bunches. The ticket\'s net weight is shared by the DN\'s kg for each block.') + '</p><div class="rows">' +
+        cl.blocks.map(function (b) { return '<div class="list-line"><div><b>Blk ' + esc(b) + '</b><span class="en">' + EA.t('buah relai, dari nota hantar', 'loose fruit, from the delivery note') + '</span></div><div class="mono">' + kgText(cl.loose[b]) + '</div></div>'; }).join('') + '</div>';
       return;
     }
     // No lots on the delivery note: the clerk never ticks lots herself.
@@ -303,7 +323,9 @@
     var c = calc(draft);
     if (num(draft.w1) && num(draft.w2) && $('#tk-nett') && document.activeElement !== $('#tk-nett')) { var nv = /[.,]/.test(String(draft.w1)) ? (c.nettKg / 1000).toFixed(2) : String(c.nettKg); $('#tk-nett').value = nv; draft.nett = nv; }
     var f = flags(draft, c);
-    $('#tk-sum').innerHTML = EA.t('Tiket ini: <b>', 'This ticket: <b>') + c.bunches + '</b> ' + EA.t('tandan', 'bunches') + ' · <b>' + c.nett.toFixed(2) + '</b> MT · ABW <b>' + (c.abw || 0) + '</b> ' + EA.t('kg/tandan', 'kg/bunch') +
+    $('#tk-sum').innerHTML = c.loose ? EA.t('Tiket ini: <b>', 'This ticket: <b>') + c.nett.toFixed(2) + '</b> MT · ' + EA.t('buah relai', 'loose fruit') + '<br>' + c.blocks.map(function (b) { return 'Blk ' + esc(b) + ': ' + c.split[b].mt.toFixed(2) + ' MT'; }).join(' · ') +
+      f.map(function (x) { return '<span class="warn" style="display:block;margin-top:6px">' + EA.t(esc(x[0]), esc(x[1])) + '</span>'; }).join('')
+      : EA.t('Tiket ini: <b>', 'This ticket: <b>') + c.bunches + '</b> ' + EA.t('tandan', 'bunches') + ' · <b>' + c.nett.toFixed(2) + '</b> MT · ABW <b>' + (c.abw || 0) + '</b> ' + EA.t('kg/tandan', 'kg/bunch') +
       (c.blocks.length ? '<br>' + c.blocks.map(function (b) { return 'Blk ' + esc(b) + ': ' + c.split[b].bunches + EA.t(' tandan, ', ' bunches, ') + c.split[b].mt.toFixed(2) + ' MT'; }).join(' · ') : '') +
       f.map(function (x) { return '<span class="warn" style="display:block;margin-top:6px">' + EA.t(esc(x[0]), esc(x[1])) + '</span>'; }).join('');
     var bal = Object.keys(c.balance).filter(function (b) { return c.balance[b] > 0; }).sort();
@@ -331,10 +353,31 @@
     if (!draft.trip && !early && !(waitOk() && String(draft.do_no || '').trim())) p.push(waitOk()
       ? ['Isi No. DO dari tiket.', 'Fill in the DO no. from the ticket.']
       : ['Taip No. DO untuk cari nota hantar staf.', 'Type the DO no. to find the staff\'s delivery note.']);
-    else if (draft.trip && !c.bunches) p.push(['Pilih petak dalam lori ini.', 'Choose the lots on this lorry.']);
+    else if (draft.trip && !c.bunches && !c.loose) p.push(['Pilih petak dalam lori ini.', 'Choose the lots on this lorry.']);
     var twice = saved().find(function (t) { return t.estate === ctx.estate && t.ticket_no === draft.ticket_no && t.key !== draft.replacing; });
+    if (gap() < 0) p.push(['Tarikh tiket (' + sd(draft.date) + ') lebih awal daripada tarikh DN (' + sd(draft.tripDate) + '). Semak tarikh DN atau tiket.', 'The ticket date (' + sd(draft.date) + ') is before the DN date (' + sd(draft.tripDate) + '). Check one of the two dates.']);
     if (draft.ticket_no && twice) p.push(['Tiket ' + draft.ticket_no + ' sudah disimpan (' + sd(twice.date) + ').', 'Ticket ' + draft.ticket_no + ' is already saved. Use CORRECT on it instead.']);
     return p;
+  }
+  // Tarikh DN (Brief_Tarikh_DN v1.0 section 2C): days from the DN's date to the ticket's. Same day or the next: fine. Two or
+  // more: a short reason, kept in the ticket's note. Before the DN: stopped. Behind Ciri baru 'tarikhdn'.
+  function gap() {
+    if (!draft.trip || !draft.tripDate || !draft.date || !(EA.baru && EA.baru('tarikhdn', ctx.estate))) return 0;
+    return Math.round((Date.parse(draft.date + 'T00:00:00Z') - Date.parse(draft.tripDate + 'T00:00:00Z')) / 864e5);
+  }
+  function gapSheet(n) {
+    ui().openSheet('<h2 id="sheet-title"><span class="bm">Tiket ' + n + ' hari selepas DN</span><span class="en">The ticket is ' + n + ' days after the DN</span></h2>' +
+      '<p class="msg"><span class="bm">DN ' + esc(sd(draft.tripDate)) + ', tiket ' + esc(sd(draft.date)) + '. Semak kedua-dua tarikh. Kalau betul, tulis sebab ringkas.</span><span class="en">DN ' + esc(sd(draft.tripDate)) + ', ticket ' + esc(sd(draft.date)) + '. Check both dates. If they are right, write a short reason.</span></p>' +
+      '<div class="field"><label for="tg-why"><span class="bm">Sebab (cth. lori rosak)</span><span class="en">Reason (e.g. lorry broke down)</span></label><input id="tg-why" class="text-input" value="' + esc(draft.gapWhy || '') + '"></div>' +
+      '<div class="actions"><button class="btn btn-ghost btn-back" type="button" id="tg-back">‹ BACK<small>‹ BALIK</small></button><button class="btn btn-ok" type="button" id="tg-ok">SAVE<small>Simpan</small></button></div>',
+      function (s) {
+        s.querySelector('#tg-back').onclick = ui().closeSheet;
+        s.querySelector('#tg-ok').onclick = function () {
+          var v = s.querySelector('#tg-why').value.trim();
+          if (v.length < 3) { ui().toast(EA.t('Tulis sebab ringkas.', 'Write a short reason.'), 'bad'); return; }
+          draft.gapWhy = v; keepDraft(); ui().closeSheet(); save();
+        };
+      });
   }
   function problemSheet(p, id) {
     ui().openSheet('<h2 id="sheet-title"><span class="bm">Belum lengkap</span><span class="en">Not complete yet</span></h2>' +
@@ -346,12 +389,15 @@
     syncTrip();
     var c = calc(draft), p = problems(c);
     if (p.length) return problemSheet(p, 'tp-ok');
+    var g = gap(), noted = / hari selepas DN: /.test(draft.note);
+    if (g >= 2 && !noted && !draft.gapWhy) return gapSheet(g);
+    if (g >= 2 && !noted) draft.note = (draft.note.trim() ? draft.note.trim() + ' · ' : '') + 'Tiket ' + g + ' hari selepas DN: ' + draft.gapWhy;
     var old = draft.replacing ? saved().find(function (t) { return t.key === draft.replacing; }) : null;
     var t = { key: old ? old.key : ctx.estate + '-' + draft.ticket_no + '-' + Date.now().toString(36), date: draft.date, estate: ctx.estate,
               ticket_no: draft.ticket_no, trip: draft.trip, lorryBunches: draft.lorryBunches, time: draft.time, mill: draft.mill, do_no: draft.do_no,
               lorry: draft.lorry.trim(), driver: draft.driver.trim(), w1: draft.w1, w2: draft.w2, ded: draft.ded, nettKg: c.nettKg, nett: c.nett,
               bunches: c.bunches, abw: c.abw, split: c.split, harv: c.harv, balance: c.balance, note: draft.note.trim(),
-              source: c.source, dnLots: JSON.parse(JSON.stringify(draft.dnLots || [])), blocks: JSON.parse(JSON.stringify(draft.blocks || {})), tripDn: draft.tripDn || '',
+              source: c.source, dnLots: JSON.parse(JSON.stringify(draft.dnLots || [])), blocks: JSON.parse(JSON.stringify(draft.blocks || {})), tripDn: draft.tripDn || '', tripDate: draft.tripDate || '', loose: c.loose || null,
               keyedName: ctx.user.name, rev: old ? (old.rev || 1) + 1 : 1, ids: { blocks: {}, harv: {} } };
     try {
       EA.batchStart();
@@ -505,7 +551,7 @@
       (list.length ? list.map(function (t) {
         var waiting = allIds(t).some(function (i) { return EA.isWaiting(i); });
         return '<div class="list-line"><div><b>' + esc(sd(t.date)) + ' · ' + esc(t.ticket_no) + ' · ' + t.nett.toFixed(2) + ' MT</b><span class="en">' + esc(t.mill) + ' · ' +
-          Object.keys(t.split).sort().map(function (b) { return 'Blk ' + esc(b) + ' ' + t.split[b].mt.toFixed(2); }).join(', ') + ' · ABW ' + t.abw + ' kg</span>' +
+          Object.keys(t.split).sort().map(function (b) { return 'Blk ' + esc(b) + ' ' + t.split[b].mt.toFixed(2); }).join(', ') + (t.loose ? ' · ' + EA.t('buah relai', 'loose fruit') : ' · ABW ' + t.abw + ' kg') + '</span>' +
           '<span class="pill ' + (waiting ? 'wait">' + EA.t('Menunggu', 'Waiting') : 'ok">' + EA.t('Dihantar', 'Sent')) + '</span></div>' +
           '<div class="acts"><button type="button" class="btn btn-ghost" data-tview="' + esc(t.key) + '">VIEW<small>Lihat</small></button>' +
           (canKey(ctx.user) ? '<button type="button" class="btn btn-ghost" data-tfix="' + esc(t.key) + '">CORRECT<small>Betulkan</small></button>' : '') + '</div></div>';
@@ -520,7 +566,7 @@
         var d = blank();
         Object.assign(d, { date: t.date, trip: t.trip, lorryBunches: t.lorryBunches || 0, ticket_no: t.ticket_no, time: t.time, mill: t.mill, do_no: t.do_no, lorry: t.lorry, driver: t.driver,
                   w1: t.w1, w2: t.w2, ded: t.ded || '', nett: String(t.nettKg || Math.round(t.nett * 1000)), note: t.note || '', replacing: t.key,
-                  dnLots: JSON.parse(JSON.stringify(t.dnLots || [])), tripDn: t.tripDn || '' });
+                  dnLots: JSON.parse(JSON.stringify(t.dnLots || [])), tripDn: t.tripDn || '', tripDate: t.tripDate || '', loose: JSON.parse(JSON.stringify(t.loose || {})) });
         if (t.source === 'dn') d.blocks = JSON.parse(JSON.stringify(t.blocks || {}));
         else if (!(t.harv || []).length) Object.keys(t.split).forEach(function (k) { d.blocks[k] = String(t.split[k].bunches); });
         draft = d;
@@ -537,8 +583,8 @@
     L.push('Tiket ' + t.ticket_no + ' · ' + t.mill + ' · ' + sd(t.date) + (t.time ? ' ' + t.time : ''));
     L.push('Lori ' + (t.lorry || '-') + (t.do_no ? ' · DO ' + t.do_no : ''));
     L.push('Berat bersih · Net weight: ' + t.nett.toFixed(2) + ' MT' + (num(t.w1) && num(t.w2) ? ' (' + kg(t.w1) + ' − ' + kg(t.w2) + (num(t.ded) ? ' − ' + num(t.ded) : '') + ' kg)' : ''));
-    Object.keys(t.split).sort().forEach(function (b) { L.push('Blk ' + b + ': ' + t.split[b].bunches + ' tandan, ' + t.split[b].mt.toFixed(2) + ' MT'); });
-    L.push('ABW: ' + t.abw + ' kg/tandan' + (t.lorryBunches && t.lorryBunches !== t.bunches ? ' · lori ' + t.lorryBunches + ' tandan' : ''));
+    Object.keys(t.split).sort().forEach(function (b) { L.push('Blk ' + b + ': ' + (t.loose ? 'buah relai, ' : t.split[b].bunches + ' tandan, ') + t.split[b].mt.toFixed(2) + ' MT'); });
+    if (!t.loose) L.push('ABW: ' + t.abw + ' kg/tandan' + (t.lorryBunches && t.lorryBunches !== t.bunches ? ' · lori ' + t.lorryBunches + ' tandan' : ''));
     if ((t.harv || []).length) {
       var lots = {}; t.harv.forEach(function (h) { lots[h.lot] = (lots[h.lot] || 0) + h.bunches; });
       L.push('Petak · Lots: ' + Object.keys(lots).sort(byLot).map(function (l) { return l + ' (' + lots[l] + ')'; }).join(', '));

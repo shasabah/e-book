@@ -56,7 +56,7 @@
     EA.local.get('fh.collect', []).forEach(function (s) {
       var dsp = s.dispatch;
       if (s.estate !== estate || !dsp || dsp.replacedBy || !dsp.trip) return;
-      day(s.date).lorries.push({ trip: dsp.trip, dn: dsp.dn, lorry: dsp.lorry, mill: dsp.mill, bunches: num(dsp.bunches), ticket: tickets[dsp.trip] || null });
+      day(s.date).lorries.push({ trip: dsp.trip, dn: dsp.dn, lorry: dsp.lorry, mill: dsp.mill, bunches: num(dsp.bunches), loose: num(dsp.looseKg), late: !!s.keyedOn && s.keyedOn > s.date, ticket: tickets[dsp.trip] || null });
       delete tickets[dsp.trip];
     });
     // A ticket for a lorry keyed on another phone: shown on its own ticket date.
@@ -75,6 +75,7 @@
       if (l.local.work) { o.work = l.work; o.harvest = l.harvest; }
       l.lorries.forEach(function (x) {
         var had = o.lorries.find(function (y) { return y.trip === x.trip; });
+        if (had && had.late) x.late = true;
         if (had && !x.ticket && had.ticket) x.ticket = had.ticket;          // the ticket keyed on the clerk's phone
         o.lorries = o.lorries.filter(function (y) { return y.trip !== x.trip; }).concat([x]);
       });
@@ -179,7 +180,9 @@
       list.forEach(function (d) { t.bunches += d.harvest; t.mt += dayFacts(d).mt; });
     }
     t.mt = Math.round(t.mt * 100) / 100;
-    t.abw = t.bunches && t.mt ? Math.round(t.mt * 1000 / t.bunches * 100) / 100 : 0;
+    // A lorry with loose fruit only (DN buah relai) counts in the tonnes, never in the bunch weight.
+    var lmt = c && c.harvesters ? c.tickets.reduce(function (a, x) { return a + (x.relai ? num(x.nett) : 0); }, 0) : 0;
+    t.abw = t.bunches && t.mt - lmt > 0 ? Math.round((t.mt - lmt) * 1000 / t.bunches * 100) / 100 : 0;
     return t;
   }
   function tiles(t, on) {
@@ -468,7 +471,7 @@
     var h = '<section class="card rk-card"><h2>' + EA.t('Lori & tiket', 'Lorries & tickets') + '<small>' + (n ? f2(f.mt) + ' MT' : EA.t('tiada lori hari ini', 'no lorry this day')) + '</small></h2>';
     d.lorries.forEach(function (x) {
       var t = x.ticket;
-      h += '<div class="rk-job"><div><b>DN ' + esc(x.dn || '—') + ' · ' + esc(x.lorry || '') + '</b><small>' + n0(x.bunches) + EA.t(' tandan', ' bunches') + ' · ' + esc(x.mill || '') + (t ? ' · ' + EA.t('tiket ', 'ticket ') + esc(t.no) + (t.abw ? ' · ABW ' + num(t.abw).toFixed(2) + ' kg' : '') : '') + '</small></div>' +
+      h += '<div class="rk-job"><div><b>DN ' + esc(x.dn || '—') + ' · ' + esc(x.lorry || '') + '</b><small>' + (num(x.loose) > 0 && !num(x.bunches) ? EA.t('Buah relai · ', 'Loose fruit · ') + n0(x.loose) + ' kg' : n0(x.bunches) + EA.t(' tandan', ' bunches')) + ' · ' + esc(x.mill || '') + (x.late && EA.baru && EA.baru('tarikhdn', ctx.estate) ? ' · <i class="dn-late">' + EA.t('dikunci lewat', 'keyed late') + '</i>' : '') + (t ? ' · ' + EA.t('tiket ', 'ticket ') + esc(t.no) + (t.abw ? ' · ABW ' + num(t.abw).toFixed(2) + ' kg' : '') : '') + '</small></div>' +
         (t ? '<b class="ok-t">' + f2(t.mt) + ' MT</b>' : '<span class="chip2">' + EA.t('belum ada tiket', 'no ticket yet') + '</span>') + '</div>';
     });
     d.tickets.forEach(function (t) { h += '<div class="rk-job"><div><b>' + EA.t('Tiket ', 'Ticket ') + esc(t.no) + '</b><small>' + EA.t('tandan ikut lori tidak direkod', 'bunches per lorry not recorded') + '</small></div><b class="ok-t">' + f2(t.mt) + ' MT</b></div>'; });

@@ -184,7 +184,15 @@ window.EA = window.EA || {};
     // 1.148 (Brief_Borang_Kadar_Upah v1.0, signed by YC Lee 25 Dec 2026 11:55 am): the piece rate form, Part A
     { key: 'kadar', bm: 'Borang kadar upah', en: 'Piece rate form',
     nbm: 'Rekod › Kadar upah: satu kotak bagi setiap kerja dan blok, satu baris bagi setiap pekerja: kuantiti dan hari dari Kerja, kadar dari senarai kadar yang diluluskan. Tiada kadar, tiada jumlah. Ringgit hanya untuk Kerani, Pengurus, Ibu Pejabat dan Pemilik. Kerani tanda sama atau beza dengan kertas; Pengurus lulus bulan itu. Gaji masih di Ekklesia.',
-    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' }];
+    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' },
+    // Brief_Tarikh_DN v1.0 (signed by Yu Chen 27 Nov 2026 6:01 pm): the lorry goes on the date on the DN paper
+    { key: 'tarikhdn', bm: 'Tarikh DN', en: 'DN date',
+    nbm: 'Ramp & lori: kotak Tarikh DN, sehingga 5 hari dikira hari ini. Hanya buah yang dituai pada atau sebelum tarikh itu. Lori boleh masuk hari yang sudah ditutup (dikunci lewat). Tiket: sebelum DN tidak boleh, 2 hari atau lebih selepas DN minta sebab.',
+    nen: 'Ramp & lorry: a DN date box, up to 5 days counting today. Only fruit harvested on or before that date. The lorry may go into a closed day (keyed late). Ticket: not before the DN; 2 days or more after it asks for a reason.' },
+    // Brief_DN_Buah_Relai v1.0 (signed by YC Lee 28 Dec 2026): a lorry with loose fruit only
+    { key: 'dnrelai', bm: 'DN buah relai', en: 'Loose fruit DN',
+    nbm: 'Ramp & lori: pilih Tandan atau Buah relai. Buah relai: kg ikut blok, tiada tandan. Tiket dibahagi ikut kg DN. Tandan dan gaji penuai, ABW dan buah di ramp tidak berubah.',
+    nen: 'Ramp & lorry: choose Bunches or Loose fruit. Loose fruit: kg by block, no bunches. The ticket is shared by the DN\'s kg. Harvesters\' bunches and pay, ABW and fruit at the ramp do not change.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

@@ -71,7 +71,8 @@
       var d = s.dispatch, atOffice = office && !waiting(lotIds(s));
       if (d.replacedBy) {
         // Corrected: the office still counts the old one until the new one arrives there.
-        var nw = all.find(function (x) { return x !== s && x.dispatch.trip === d.trip && !x.dispatch.replacedBy; });
+        // (the new one may be a loose fruit DN, which carries no lots)
+        var nw = EA.local.get('fh.collect', []).find(function (x) { return x.estate === estate && x.dispatch && x.dispatch.trip === d.trip && !x.dispatch.replacedBy; });
         if (atOffice && nw && waiting(lotIds(nw))) d.parts.forEach(function (h) { adjust(h, h.bunches); });
         return;
       }
@@ -129,9 +130,11 @@
     rec.ids = rec.ids || []; rec.disIds = {}; rec.lotIds = {};
     var oldB = old ? Object.assign({}, old.disIds) : {}, oldL = old ? Object.assign({}, old.lotIds) : {};
     var bl = Object.keys(d.blocks).sort();
+    // DN buah relai: loose fruit kg by block, bunches 0. The column is sent only on such a row; every other row is as before.
+    function kg(x, b) { return x && x.loose && num(x.loose[b]) ? { loose_kg: String(num(x.loose[b])) } : {}; }
     if (!bl.length) bl = [''];   // ramp emptied with no load
     bl.forEach(function (b) {
-      var id = EA.save('FH_DISPATCH', 'FH', estate, { date: rec.date, block: b, trip: trip, dn_no: d.dn, driver: d.driver, bunches: String(num(d.blocks[b])), lorry: d.lorry, mill: d.mill, ramp_cleared: d.ramp_cleared || '', note: '' }, oldB[b] || '').id;
+      var id = EA.save('FH_DISPATCH', 'FH', estate, Object.assign({ date: rec.date, block: b, trip: trip, dn_no: d.dn, driver: d.driver, bunches: String(num(d.blocks[b])), lorry: d.lorry, mill: d.mill, ramp_cleared: d.ramp_cleared || '', note: '' }, kg(d, b)), oldB[b] || '').id;
       rec.ids.push(id); rec.disIds[b] = id; delete oldB[b];
     });
     d.parts.forEach(function (h) {
@@ -141,7 +144,7 @@
     if (!old) return rec;
     var od = old.dispatch;
     Object.keys(oldB).forEach(function (b) {
-      rec.ids.push(EA.save('FH_DISPATCH', 'FH', estate, { date: old.date, block: b, trip: trip, dn_no: od.dn, driver: od.driver, bunches: String(num(od.blocks[b])), lorry: od.lorry, mill: od.mill, ramp_cleared: od.ramp_cleared || '', note: '' }, oldB[b], 'removed').id);
+      rec.ids.push(EA.save('FH_DISPATCH', 'FH', estate, Object.assign({ date: old.date, block: b, trip: trip, dn_no: od.dn, driver: od.driver, bunches: String(num(od.blocks[b])), lorry: od.lorry, mill: od.mill, ramp_cleared: od.ramp_cleared || '', note: '' }, kg(od, b)), oldB[b], 'removed').id);
     });
     Object.keys(oldL).forEach(function (wid) {
       var h = (od.parts || []).find(function (x) { return x.id === wid; }) || {};

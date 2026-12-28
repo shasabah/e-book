@@ -91,7 +91,7 @@ var ROOM_TABS = {
   // of work; loader Y/N for a tractor carrying fruit. A correction is a new row replacing the old one (Rule 4).
   FH_MACHDAY: ['chit', 'reg_no', 'kind', 'state', 'worker_id', 'work', 'task_code', 'block', 'loader', 'why', 'driver_do', 'note'],
   FH_COLLECT: ['block', 'lot', 'bunches', 'cleared', 'tractor', 'loader', 'note'],
-  FH_DISPATCH: ['bunches', 'lorry', 'mill', 'ramp_cleared', 'note', 'block', 'trip', 'dn_no', 'driver'],
+  FH_DISPATCH: ['bunches', 'lorry', 'mill', 'ramp_cleared', 'note', 'block', 'trip', 'dn_no', 'driver', 'loose_kg'],   // loose_kg: DN buah relai (28 Dec 2026), kg of loose fruit on the block's row, bunches 0
   // The lots ticked on a delivery note: one row per harvester line on the lorry (v19).
   FH_DISPATCH_LOT: ['trip', 'dn_no', 'block', 'lot', 'work_id', 'date_cut', 'worker_id', 'bunches'],
   FH_TICKET: ['ticket_no', 'trip', 'mill', 'do_no', 'lorry', 'driver', 'time', 'first_kg', 'second_kg', 'deduct_kg', 'nett_kg', 'nett_mt',
@@ -204,10 +204,21 @@ function dayLocked_(user, tab, row) {
   if (DAY_LOCK_TABS.indexOf(String(tab)) < 0) return false;
   if (user.role === 'Owner' || user.role === 'HQ') return false;
   if (lfLateOk_(user, tab, row)) return false;
+  if (dnLateOk_(user, tab, row)) return false;
   var d = String(row.date);
   if (d < dayCloseFrom_()) return false;
   var c = dayCloses_(String(row.estate))[d];
   return !!(c && c.closed && !c.fixOpen);
+}
+// Tarikh DN (Brief_Tarikh_DN v1.0, signed by Yu Chen 27 Nov 2026 6:01 pm): a lorry keyed late goes on the date on its DN paper,
+// also into a closed day, within FIX_DAYS. Lorry rows only; the chit, work, muster and collection of that day stay locked.
+// "Keyed late" is read from the record itself (keyed_at after its date), never stored again (Rule 3). Where Ciri baru
+// "Tarikh DN" is on for the estate, and in Latihan.
+function baruAt_(key, est) { return PRACTICE_ || ((switches_().live || {})['baru:' + key] || []).indexOf(String(est)) >= 0; }
+function dnLateOk_(user, tab, row) {
+  if (tab !== 'FH_DISPATCH' && tab !== 'FH_DISPATCH_LOT') return false;
+  var d = String(row.date); if (d < fixFrom_() || d > todayKL_()) return false;
+  return isPractice_(user) || baruAt_('tarikhdn', row.estate);
 }
 // 1.125 (Brief_Jadual_Kerja_Meliau_Tambahan_2, Yu Chen 12 Dec 2026): where the clerk keys the work ("Kerani isi Kerja"; in
 // Latihan, KERANI_KERJA_LATIHAN), loose fruit's bags and kg may come up to 3 days after the day, when the mandor has
@@ -649,9 +660,15 @@ function linkTickets_(ss, estates, now) {
       drows.forEach(function (r) { var b = String(r.block || ''); byBlock[b] = (byBlock[b] || 0) + (Number(r.bunches) || 0); });
       var blocks = Object.keys(byBlock).filter(function (b) { return byBlock[b] > 0; }).sort();
       var bunches = blocks.reduce(function (a, b) { return a + byBlock[b]; }, 0);
-      if (!bunches) return;
+      // A loose fruit DN (Brief_DN_Buah_Relai v1.0): no bunches; the ticket's tonnes are shared by the DN's kg for each block.
+      var share = byBlock, whole = bunches;
+      if (!bunches) {
+        var byKg = {}; drows.forEach(function (r) { var k = Number(r.loose_kg) || 0, b = String(r.block || ''); if (k > 0) byKg[b] = (byKg[b] || 0) + k; });
+        blocks = Object.keys(byKg).sort(); whole = blocks.reduce(function (a, b) { return a + byKg[b]; }, 0); share = byKg; lots = [];
+      }
+      if (!whole) return;
       var nett = Number(t.nett_mt) || (Number(t.nett_kg) || 0) / 1000; nett = r3_(nett);
-      var abw = Math.round(nett * 1000 / bunches * 100) / 100;
+      var abw = bunches ? Math.round(nett * 1000 / bunches * 100) / 100 : 0;
       ticketed[trip] = true;
       var dn = String(drows[0].dn_no), tag = est + '-' + t.ticket_no;
       add.FH_TICKET.push(Object.assign({}, t, { id: t.id + '-L', replaces: t.id, trip: trip, bunches: String(bunches), abw_kg: String(abw),
@@ -659,9 +676,9 @@ function linkTickets_(ss, estates, now) {
         note: (String(t.note || '') + ' · DN ' + dn + ' dipadankan pejabat ' + now).replace(/^ · /, '') }));
       var left = nett;
       blocks.forEach(function (b, i) {
-        var mt = i === blocks.length - 1 ? r3_(left) : r3_(nett * byBlock[b] / bunches); left = r3_(left - mt);
+        var mt = i === blocks.length - 1 ? r3_(left) : r3_(nett * share[b] / whole); left = r3_(left - mt);
         add.FH_TICKET_BLOCK.push({ id: 'LNK-' + tag + '-B' + b, date: t.date, company: t.company, estate: est, keyed_by: LINK_BY, keyed_at: now, phone: 'OFFICE',
-          status: 'active', replaces: '', ticket_no: t.ticket_no, block: b, bunches: String(byBlock[b]), mt: String(mt), received_at: now });
+          status: 'active', replaces: '', ticket_no: t.ticket_no, block: b, bunches: String(byBlock[b] || 0), mt: String(mt), received_at: now });
       });
       var inLots = lots.reduce(function (a, h) { return a + (Number(h.bunches) || 0); }, 0), hl = nett;
       lots.forEach(function (h, i) {
@@ -887,12 +904,14 @@ function history_(estate, month) {
   standingRows_('FH_WORK', estate).forEach(function (r) {
     if (inM(r.date) && r.task_code === HARVEST_CODE) { var dd = day(r.date); dd.harvest += Number(r.bunches) || 0; if (!live_(r)) dd.imp = true; }
   });
-  var trips = {};
+  var trips = {}, dAll = {};
+  readRows_('FH_DISPATCH', estate).all.forEach(function (r) { dAll[String(r.id)] = r; });
   standingRows_('FH_DISPATCH', estate).forEach(function (r) {
     if (!inM(r.date) || !r.trip) return;
     var t = trips[r.trip];
-    if (!t) { t = trips[r.trip] = { trip: r.trip, dn: r.dn_no, lorry: r.lorry, mill: r.mill, bunches: 0, ticket: null }; day(r.date).lorries.push(t); }
-    t.bunches += Number(r.bunches) || 0;
+    if (!t) { t = trips[r.trip] = { trip: r.trip, dn: r.dn_no, lorry: r.lorry, mill: r.mill, bunches: 0, loose: 0, ticket: null }; day(r.date).lorries.push(t); }
+    t.bunches += Number(r.bunches) || 0; t.loose += Number(r.loose_kg) || 0;
+    if (dnKeyed_(r, dAll) > String(r.date).slice(0, 10)) t.late = true;      // Tarikh DN: keyed after the lorry's own day
   });
   standingRows_('FH_TICKET', estate).forEach(function (r) {
     var t = { no: r.ticket_no, trip: r.trip, mt: Number(r.nett_mt) || 0, bunches: Number(r.bunches) || 0, abw: Number(r.abw_kg) || 0, date: r.date };
@@ -1287,6 +1306,11 @@ function openHarvest(estate) {
   return { ok: true, lines: lines };
 }
 
+// The day a DN row was first keyed on a phone ('' for the office's own and old-data rows): followed back through its corrections.
+function dnKeyed_(r, byId) {
+  for (var n = 0; n < 20 && r.replaces && byId[String(r.replaces)]; n++) r = byId[String(r.replaces)];
+  return /^(OWNER-FIX|IMPORT|OFFICE)/.test(String(r.keyed_by)) || !live_(r) ? '' : String(r.keyed_at).slice(0, 10);
+}
 // Lorry loads of the last 21 days that have no mill ticket yet, for the ticket screen.
 // One lorry = the FH_DISPATCH rows sharing a trip code (one row per block).
 function openTrips(estate) {
@@ -1298,9 +1322,10 @@ function openTrips(estate) {
     // v1.67: an imported lorry is history, never a line to chase (21 Oct: imported records count in month totals
     // and History, not in backlog, lorry lines or the ungraded list). Without this, loading an estate's old
     // delivery book would put a year of "ticket not keyed" on the clerk.
-    if (!r.trip || r.date < cut || ticketed[r.trip] || !(Number(r.bunches) > 0) || !live_(r)) return;
+    if (!r.trip || r.date < cut || ticketed[r.trip] || !(Number(r.bunches) > 0 || Number(r.loose_kg) > 0) || !live_(r)) return;
     var x = trips[r.trip] || (trips[r.trip] = { trip: r.trip, date: r.date, lorry: r.lorry, mill: r.mill, dn: r.dn_no || '', driver: r.driver || '', ramp_cleared: r.ramp_cleared || '', blocks: {}, bunches: 0, blockIds: {} });
-    x.blocks[r.block] = (x.blocks[r.block] || 0) + Number(r.bunches); x.bunches += Number(r.bunches);
+    x.blocks[r.block] = (x.blocks[r.block] || 0) + (Number(r.bunches) || 0); x.bunches += Number(r.bunches) || 0;
+    if (Number(r.loose_kg) > 0) { x.loose = x.loose || {}; x.loose[r.block] = (x.loose[r.block] || 0) + Number(r.loose_kg); x.loose_kg = (x.loose_kg || 0) + Number(r.loose_kg); }   // DN buah relai
     x.blockIds[r.block] = r.id;     // so a phone can correct this delivery note (new rows replace these)
   });
   // The lots the staff ticked on each delivery note (v19), for the clerk's ticket.
@@ -3045,7 +3070,7 @@ function todo_(user, req) {
     (openTrips(est).trips || []).forEach(function (t) {
       var d = String(t.date).slice(0, 10);
       if (d >= today) return;
-      var due = ticketDue_(d), late = today > due || (today === due && hm >= TICKET_BY), what = 'Lori ' + shortD_(d) + ' · ' + t.mill + ' · ' + t.bunches + ' tandan';
+      var due = ticketDue_(d), late = today > due || (today === due && hm >= TICKET_BY), what = 'Lori ' + shortD_(d) + ' · ' + t.mill + ' · ' + (t.loose_kg && !t.bunches ? 'buah relai ' + t.loose_kg + ' kg' : t.bunches + ' tandan');
       if (r === 'Clerk') add(late
         ? { id: 'DN:' + t.trip, p: 1, ls: due, ic: '!', bm: 'LEWAT: tiket DN ' + (t.dn || '—') + ' belum dikunci', en: 'LATE: the ticket for DN ' + (t.dn || '—') + ' is not keyed', sub: what + ' · had ' + TICKET_BY + ' pagi ' + shortD_(due) + ' · tiada gambar pemandu? beritahu ' + EP_.mgr, go: '#field-harvest/ticket' }
         : { id: 'DN:' + t.trip, p: 2, ic: 'DN', bm: 'DN ' + (t.dn || '—') + ': kunci tiket sebelum ' + TICKET_BY + ' pagi' + (due > today ? ' ' + shortD_(due) : ''), en: 'DN ' + (t.dn || '—') + ': key the ticket before ' + TICKET_BY + ' am', sub: what, go: '#field-harvest/ticket' });
@@ -3542,7 +3567,7 @@ function crop_(estate, month) {
     var co = String(r.company || '') || own; cos[co] = true;
     harv.push({ r: r, d: d, co: co });
   });
-  standingRows_('FH_DISPATCH', estate).forEach(function (r) { if (r.trip) dn[r.trip] = { dn: r.dn_no, bunches: (dn[r.trip] ? dn[r.trip].bunches : 0) + (Number(r.bunches) || 0), lorry: r.lorry, date: r.date, co: (dn[r.trip] && dn[r.trip].co) || String(r.company || '') }; });
+  standingRows_('FH_DISPATCH', estate).forEach(function (r) { if (r.trip) dn[r.trip] = { dn: r.dn_no, bunches: (dn[r.trip] ? dn[r.trip].bunches : 0) + (Number(r.bunches) || 0), loose: (dn[r.trip] ? dn[r.trip].loose : 0) + (Number(r.loose_kg) || 0), lorry: r.lorry, date: r.date, co: (dn[r.trip] && dn[r.trip].co) || String(r.company || '') }; });
   standingRows_('FH_TICKET', estate).forEach(function (r) {
     var d = String(r.date);
     if (d.slice(0, 4) !== year || d.slice(0, 7) > month) return;
@@ -3551,7 +3576,7 @@ function crop_(estate, month) {
   });
   function build(only) {
     var months = {}, byW = {}, byB = {}, imp = false, tickets = [];
-    function mo(m) { return months[m] || (months[m] = { month: m, bunches: 0, mt: 0, tickets: 0 }); }
+    function mo(m) { return months[m] || (months[m] = { month: m, bunches: 0, mt: 0, tickets: 0, lf: 0 }); }
     harv.forEach(function (x) {
       if (only && x.co !== only) return;
       var r = x.r, d = x.d, b = Number(r.bunches) || 0;
@@ -3568,15 +3593,16 @@ function crop_(estate, month) {
     tick.forEach(function (x) {
       if (only && x.co !== only) return;
       var r = x.r, d = x.d, mt = Number(r.nett_mt) || 0;
-      mo(d.slice(0, 7)).mt += mt; mo(d.slice(0, 7)).tickets++;
+      var relai = !!(dn[r.trip] && dn[r.trip].loose > 0 && !dn[r.trip].bunches);      // loose fruit only: in the tonnes, never in the bunch weight
+      mo(d.slice(0, 7)).mt += mt; mo(d.slice(0, 7)).tickets++; if (relai) mo(d.slice(0, 7)).lf += mt;
       if (d.slice(0, 7) !== month) return;
       var t = dn[r.trip] || {}, bun = Number(r.bunches) || t.bunches || 0;
       tickets.push({ no: String(r.ticket_no), date: d, time: String(r.time || ''), mill: String(r.mill || ''), dn: String(r.do_no || t.dn || ''), lorry: String(r.lorry || t.lorry || ''),
-        w1: Number(r.first_kg) || 0, w2: Number(r.second_kg) || 0, nett: mt, bunches: bun, abw: bun ? Math.round(mt * 1000 / bun * 100) / 100 : 0,
+        w1: Number(r.first_kg) || 0, w2: Number(r.second_kg) || 0, nett: mt, bunches: bun, abw: bun ? Math.round(mt * 1000 / bun * 100) / 100 : 0, relai: relai || undefined,
         rej: (Number(r.rej_ur) || 0) + (Number(r.rej_emp) || 0) + (Number(r.rej_rott) || 0), imp: !live_(r) });
     });
     tickets.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.time < b.time ? -1 : 1; });
-    var list = Object.keys(months).sort().map(function (k) { var m = months[k]; m.mt = Math.round(m.mt * 100) / 100; m.abw = m.bunches && m.mt ? Math.round(m.mt * 1000 / m.bunches * 100) / 100 : 0; return m; });
+    var list = Object.keys(months).sort().map(function (k) { var m = months[k]; m.mt = Math.round(m.mt * 100) / 100; m.abw = m.bunches && m.mt - m.lf > 0 ? Math.round((m.mt - m.lf) * 1000 / m.bunches * 100) / 100 : 0; delete m.lf; return m; });
     return { harvesters: Object.keys(byW).map(function (k) { return byW[k]; }).sort(function (a, b) { return a.old === b.old ? (a.name < b.name ? -1 : 1) : a.old ? 1 : -1; }),
       blocks: Object.keys(byB).sort().map(function (k) { return byB[k]; }), tickets: tickets, budget: budgetFor_(estate, month, only || null), months: list, imp: imp };
   }

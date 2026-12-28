@@ -180,16 +180,19 @@ window.EA = window.EA || {};
     if (nAsk) box.querySelector('#td-ans').onclick = function () { EA.askLate(u, est); };
     box.querySelectorAll('button.td-it').forEach(function (b) {
       b.onclick = function () {
-        var x = t.items[Number(b.dataset.i)];
-        if (x.go === 'send') { if (EA.send) EA.send(); return; }
-        if (x.go === 'direct') return directSheet(u, est, x);
-        if (x.go === 'mgr') return mgrSheet(u, est, x);     // v1.58: the Pengurus's three buttons
-        if (x.go === 'help') return helpSheet(u, est, x);   // v1.58: HQ arranges what the Pengurus asked for
-        if (x.go === 'jobok') return jobSheet(u, est, x);
-        if (x.go === 'fix') { EA.local.set('fh.fixGo', Object.assign({ estate: est }, x.fix)); location.hash = 'field-harvest'; return; }
-        location.hash = x.go.replace(/^#/, '');
+        EA.todoGo(u, est, t.items[Number(b.dataset.i)]);
       };
     });
+  };
+  // What a tap on a line does: one place, for this box and for the Papan pemuka (core/papan.js).
+  EA.todoGo = function (u, est, x) {
+    if (x.go === 'send') { if (EA.send) EA.send(); return; }
+    if (x.go === 'direct') return directSheet(u, est, x);
+    if (x.go === 'mgr') return mgrSheet(u, est, x);     // v1.58: the Pengurus's three buttons
+    if (x.go === 'help') return helpSheet(u, est, x);   // v1.58: HQ arranges what the Pengurus asked for
+    if (x.go === 'jobok') return jobSheet(u, est, x);
+    if (x.go === 'fix') { EA.local.set('fh.fixGo', Object.assign({ estate: est }, x.fix)); location.hash = 'field-harvest'; return; }
+    location.hash = x.go.replace(/^#/, '');
   };
   // v1.36 D · Kerja lain: the Pengurus answers LULUS, or TOLAK with why. The staff sees the answer for 2 days;
   // a TOLAK also goes to the clerk (pay settled at month end). Nothing is deleted.

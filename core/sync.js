@@ -192,7 +192,11 @@ window.EA = window.EA || {};
     // Brief_DN_Buah_Relai v1.0 (signed by YC Lee 28 Dec 2026): a lorry with loose fruit only
     { key: 'dnrelai', bm: 'DN buah relai', en: 'Loose fruit DN',
     nbm: 'Ramp & lori: pilih Tandan atau Buah relai. Buah relai: kg ikut blok, tiada tandan. Tiket dibahagi ikut kg DN. Tandan dan gaji penuai, ABW dan buah di ramp tidak berubah.',
-    nen: 'Ramp & lorry: choose Bunches or Loose fruit. Loose fruit: kg by block, no bunches. The ticket is shared by the DN\'s kg. Harvesters\' bunches and pay, ABW and fruit at the ramp do not change.' }];
+    nen: 'Ramp & lorry: choose Bunches or Loose fruit. Loose fruit: kg by block, no bunches. The ticket is shared by the DN\'s kg. Harvesters\' bunches and pay, ABW and fruit at the ramp do not change.' },
+    // Brief_Papan_Pemuka v1.0 (signed by YC Lee 24 Dec 2026 7:01 pm), Part A: the first page by position
+    { key: 'papan', bm: 'Papan pemuka', en: 'Dashboard by position',
+    nbm: 'Muka pertama baru untuk Pemilik, Pengurus dan Ibu Pejabat: Buat ini dahulu, Selepas itu, butang + Kunci. Skrin kunci masuk tidak berubah.',
+    nen: 'A new first page for the Owner, Manager and HQ: Do this first, After that, a + Key in button. The key-in screens do not change.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

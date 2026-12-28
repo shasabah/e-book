@@ -1655,3 +1655,66 @@ button.sv-row { cursor: pointer; } .sv-row.red { border-color: var(--bad); } .sv
 .sv .cd { display: grid; place-items: center; align-content: center; min-height: 40px; border-radius: 9px; font-size: .85rem; line-height: 1.1; } .sv .cd b { font-size: .7rem; }
 .sv .vp { background: var(--ok-soft); color: var(--ok); } .sv .vc { background: var(--wait-soft); color: var(--wait-ink, #7a4a00); font-weight: 700; } .sv .vn { background: var(--bad); color: #fff; } .sv .vb { background: var(--bad-soft); color: var(--bad); } .sv .td { outline: 2px solid var(--ink); outline-offset: -2px; }
 .sv-leg { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: .8rem; color: var(--muted); } .sv-leg span { display: flex; gap: 5px; align-items: center; } .sv-leg .cd { min-height: 16px; width: 16px; border-radius: 5px; }
+
+/* Papan pemuka (Brief_Papan_Pemuka v1.0, 24 Dec 2026), the iPhone style YC Lee chose. Home page only, and only where
+   Ciri baru "papan" is on (body.papan-on). The key-in screens keep their own look. */
+body.papan-on { --paper: #f2f2f7; --surface: #ffffff; --ink: #1c1c1e; --muted: #636366; --line: #e5e5ea; background: var(--paper); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.papan-on { --paper: #000; --surface: #1c1c1e; --ink: #f2f2f7; --muted: #aeaeb2; --line: #38383a; } }
+:root[data-theme="dark"] body.papan-on { --paper: #000; --surface: #1c1c1e; --ink: #f2f2f7; --muted: #aeaeb2; --line: #38383a; }
+body.papan-on #home-main > .greet, body.papan-on #home-main > #todo { display: none !important; }
+#home-main[data-pane]:not([data-pane="today"]) > #papan { display: none !important; }
+.papan { margin-bottom: 26px; }
+.pp-h1 { margin: 0; font-size: 2rem; line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
+.pp-sub { margin: 4px 0 16px; color: var(--muted); }
+.pp-card { background: var(--surface); border-radius: 14px; }
+.pp-hero { padding: 16px; } .pp-hero small { display: block; color: var(--muted); font-size: .95rem; margin: 4px 0 14px; } .pp-hero .btn { width: 100%; } .pp-hero .btn small { color: inherit; margin: 0; }
+.pp-eye { margin: 0 0 6px; font-size: .82rem; letter-spacing: .03em; text-transform: uppercase; color: var(--ok); }
+.pp-hero.p0 .pp-eye, .pp-hero.p1 .pp-eye { color: var(--bad); }
+.pp-t { font-size: 1.25rem; line-height: 1.25; }
+.pp-h2 { margin: 26px 0 10px; font-size: 1.3rem; letter-spacing: -.01em; }
+.pp-list { padding: 0 16px; }
+.pp-it { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 0; min-height: 56px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: left; }
+.pp-it:first-child { border-top: 0; } button.pp-it { cursor: pointer; }
+.pp-it > span:not(.pp-ar) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .pp-it b { font-weight: 600; } .pp-it small { display: block; color: var(--muted); font-size: .9rem; }
+.pp-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--hq); } .pp-dot.p0, .pp-dot.p1 { background: var(--bad); } .pp-dot.p2 { background: var(--wait); } .pp-dot.p4 { background: var(--ok); }
+.pp-ar { color: var(--muted); font-size: 1.4rem; }
+.pp-ok { background: var(--ok-soft); color: var(--ok); font-weight: 700; font-size: 1.15rem; padding: 18px 16px; border-radius: 14px; }
+.pp-un { margin: 12px 4px; }
+.pp-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.pp-kk { flex: none; width: 66px; height: 66px; margin: -24px 2px 0; border: 3px solid var(--paper); border-radius: 50%; background: #1f7a45; color: #fff; font: 700 12px/1.1 var(--font); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.pp-kk i { font-style: normal; font-size: 24px; line-height: 1; }
+@media (min-width: 900px) {
+  .pp-kk { order: -1; width: auto; height: 50px; margin: 0 0 12px; border: 0; border-radius: 12px; flex-direction: row; gap: 8px; font-size: 1rem; }
+  .papan { max-width: 760px; }
+}
+/* the top row in the same light look; practice mode keeps its own colour so nobody mistakes it */
+body.papan-on .top:not(.practice) { background: var(--paper); color: var(--ink); box-shadow: none; border: 0; }
+body.papan-on .top:not(.practice) .brand-name { color: var(--ink); } body.papan-on .top:not(.practice) .brand .brand-name { color: #1f7a45; font-size: 1rem; }
+body.papan-on .top:not(.practice) .brand-sub { color: var(--muted); } body.papan-on .top .brand .brand-sub { display: none; }
+body.papan-on .top:not(.practice) .est-btn { background: var(--surface); color: var(--ink); }
+body.papan-on .top:not(.practice) .help-btn { color: var(--ink); border-color: var(--ink); background: none; }
+body.papan-on .top .top-in { flex-wrap: nowrap; } body.papan-on .top .brand-mark { width: 30px; height: 30px; } body.papan-on .top .who { margin-left: auto; min-width: 0; }
+body.papan-on .sync { background: var(--paper); border-bottom: 0; }
+/* Papan pemuka, step 2: numbers, estates, team, calendar */
+body.papan-on #home-main > #late, body.papan-on #work-screens, body.papan-on #rooms-h { display: none !important; }
+.pp-seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--line); border-radius: 10px; padding: 2px; margin-bottom: 16px; }
+.pp-seg button { border: 0; background: none; font: 600 1rem var(--font); color: var(--ink); min-height: 44px; border-radius: 8px; cursor: pointer; } .pp-seg [aria-pressed="true"] { background: var(--surface); }
+.pp-num { padding: 14px 16px; } .pp-num .hint { margin: 4px 0 0; } .pp-big { font-size: 2rem; line-height: 1.1; font-variant-numeric: tabular-nums; } .pp-big small { font-size: 1rem; color: var(--muted); font-weight: 500; }
+.pp-pct { margin: 6px 0 0; font-weight: 700; } .pp-pct.g { color: var(--ok); } .pp-pct.a { color: var(--wait-ink); } .pp-pct.r { color: var(--bad); }
+.pp-bar { position: relative; height: 10px; border-radius: 99px; background: var(--line); margin: 12px 0; } .pp-bar i { display: block; height: 100%; border-radius: 99px; background: var(--ok); } .pp-bar i.a { background: var(--wait); } .pp-bar i.r { background: var(--bad); } .pp-bar em { position: absolute; top: -3px; width: 3px; height: 16px; background: var(--ink); border-radius: 2px; }
+.pp-kv { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; } .pp-num > .pp-bar + .pp-kv, .pp-num > .hint + .pp-kv { margin-top: 8px; }
+.pp-ch { display: flex; gap: 4px; margin: 6px 0; } .pp-ch > span { flex: 1; min-width: 0; text-align: center; font-size: .8rem; padding: 5px 0; border-radius: 8px; background: var(--paper); color: var(--muted); } .pp-ch i { display: block; font-style: normal; font-weight: 800; font-size: 1.05rem; line-height: 1.1; }
+.pp-ch .ok { background: var(--ok-soft); color: var(--ok); } .pp-ch .no { background: var(--bad-soft); color: var(--bad); }
+.pp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pp-es { position: relative; } .pp-r { color: var(--bad); white-space: nowrap; } .pp-g { color: var(--ok); }
+.pp-two { display: grid; gap: 10px; } .pp-list summary { padding: 14px 0; cursor: pointer; color: var(--ok); font-weight: 600; } .pp-list > .pp-it + details { border-top: 1px solid var(--line); }
+.pp-cal { padding: 10px 12px 14px; } .pp-cm { display: flex; justify-content: space-between; align-items: center; } .pp-cm button { border: 0; background: none; font-size: 1.6rem; color: var(--ok); width: 48px; height: 44px; cursor: pointer; }
+.pp-g7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; } .pp-g7 small { color: var(--muted); }
+.pp-g7 button { position: relative; border: 0; background: none; font: inherit; color: inherit; min-height: 44px; border-radius: 10px; cursor: pointer; padding: 0; } .pp-g7 .hol { background: var(--wait-soft); } .pp-g7 .now { background: var(--ok-soft); color: var(--ok); font-weight: 800; } .pp-g7 [aria-pressed="true"] { outline: 2px solid var(--ok); }
+.pp-g7 i { position: absolute; top: 2px; right: 2px; min-width: 17px; border-radius: 99px; background: var(--hq); color: #fff; font: 700 11px/17px var(--font); } .pp-g7 i.late { background: var(--bad); }
+@media (min-width: 1000px) { .papan { max-width: 1100px; } .pp-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; } .pp-cols > div:last-child > .pp-h2:first-child { margin-top: 0; } .pp-seg { max-width: 420px; } .pp-cal { max-width: 560px; } }
+.pp-kk { position: relative; } .pp-kn { position: absolute; top: -6px; right: -4px; min-width: 22px; padding: 0 5px; border-radius: 99px; background: #b3261e; color: #fff; font: 700 12px/22px var(--font); }
+@media (min-width: 900px) { .pp-kn { position: static; } }
+/* dark mode: words on coloured grounds stay readable on the dashboard */
+.papan .btn-main { background: #1f7a45; color: #fff; } .papan .pp-g7 i.late, body.papan-on .tabs.botbar .tab-n { background: #b3261e; } .papan .pp-g7 i { background: #1f5fa8; }
+body.papan-on .tabs.botbar a[aria-current="page"], body.papan-on .top:not(.practice) .brand .brand-name { color: var(--ok); }

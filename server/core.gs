@@ -166,7 +166,10 @@ var ROOM_TABS = {
   // result same / diff / none), checked (the clerk's DISEMAK for the month), approved (the manager's LULUS).
   FH_FORMCHECK: ['month', 'form', 'kind', 'result', 'note'],
   // Errors on phones, so the builder can see what went wrong without asking for screenshots.
-  APP_ERROR: ['where', 'message', 'stack', 'version', 'agent'],
+  // Lapor masalah dengan gambar (Brief_Lapor_Masalah_Dengan_Gambar v1.0): a person's report also carries jenis (which of the four
+  // buttons), facts (what the app added by itself), pics (how many gallery photos follow), promised (when it is answered) and
+  // snap (the app's own picture of the screen, kept as words, about 10 KB). snap is last and is read only when one report is opened.
+  APP_ERROR: ['where', 'message', 'stack', 'version', 'agent', 'jenis', 'facts', 'pics', 'promised', 'snap'],
   // 1.128 (Brief_Senarai_Susun_Semula, signed 13 Dec 2026): what the Owner did with each problem, one line per step,
   // never deleted. ref = the problem's id (APP_ERROR id, or R<row> for a refused save); state seen or fixed; version =
   // the release that fixed it. The newest line for a ref is its state now.
@@ -320,6 +323,7 @@ function doPost_(e) {
   noteSeen_(user, req);
   countUse_(user, req);
   if (req.action === 'switches') return reply({ ok: true, sw: switches_() });
+  if (req.action === 'laporGet') return reply(laporGet_(user, req));   // Lapor masalah: one report opened, with its pictures; it writes nothing
   if (READS_[req.action]) return readCached_(user, req);
   var out = doWrite_(user, req);
   newGen_();          // something may have changed: remembered answers are not used again
@@ -516,6 +520,7 @@ var KERANI_KERJA_LATIHAN = ['MELU'];   // 1.123: Latihan has the clerk's Jadual 
 function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   var r = user.role;
   if (tab === 'APP_ERROR' || tab === 'CHECK') return true;
+  if (tab === 'FL_FOTO' && FOTO_OK_) return true;     // only while fotoSave_ writes the row of a picture it has already checked
   if (/^FL_/.test(tab)) return svcMay_(user, tab);   // 1.144
   if (r === 'Clerk' && KERANI_DN_TABS.indexOf(tab) >= 0 && row && (keraniDn || switches_().keraniDn || []).indexOf(String(row.estate)) >= 0) return true;
   // 1.123: in Latihan (the practice book) at Meliau only, so it can be tried before the switch (YC Lee 9 Dec)
@@ -797,7 +802,7 @@ function readRows_(tabName, estate) {
 function readTab_(tabName) {
   var sh = book_().getSheetByName(tabName);
   if (!sh || sh.getLastRow() < 2) return { rows: [], replaced: {} };
-  var vals = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
+  var vals = tabName === 'APP_ERROR' ? noSnap_(sh) : sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
   var head = vals.shift(), replaced = {};
   // Dates the sheet turned into real dates (older rows) come back as text again. The script
   // gets them in its own time zone, so they are read in that zone (any other shifts the day).
@@ -1976,14 +1981,66 @@ function adminPhoneName_(user, req) {
 }
 
 // ---- Masalah: errors from phones and refused saves ----
+// Lapor masalah: every column of APP_ERROR but the pictures (snap), so the lists stay quick however many reports there are.
+function noSnap_(sh) {
+  var n = sh.getLastRow(), w = sh.getLastColumn(), i = sh.getRange(1, 1, 1, w).getValues()[0].indexOf('snap');
+  if (i < 1) return sh.getRange(1, 1, n, w).getValues();
+  var a = sh.getRange(1, 1, n, i).getValues(), b = i + 1 < w ? sh.getRange(1, i + 2, n, w - i - 1).getValues() : null;
+  return a.map(function (r, k) { return b ? r.concat(b[k]) : r; });
+}
+// The time a report is answered by: the next 9:00, 13:00 or 18:00 that is at least an hour away, Monday to Saturday. The same
+// rule is on the phone (core/lapor.js); a report kept on the phone with no signal is promised from the time it arrived.
+function laporBy_(at) {
+  var m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(String(at || '').replace(/^'/, ''));
+  if (!m) return '';
+  var d = m[1] + '-' + m[2] + '-' + m[3], t = Number(m[4]) * 60 + Number(m[5]) + 60;
+  for (var i = 0; i < 9; i++) {
+    var day = new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)) + i));
+    if (day.getUTCDay() === 0) continue;
+    var s = [540, 780, 1080].filter(function (x) { return i > 0 || x >= t; })[0];
+    if (s) return day.toISOString().slice(0, 10) + ' ' + ('0' + Math.floor(s / 60)).slice(-2) + ':00';
+  }
+  return '';
+}
+function laporExtra_(r, o) {
+  o.jenis = String(r.jenis || ''); o.pics = Number(r.pics) || 0;
+  if (o.jenis) { o.facts = String(r.facts || '').slice(0, 600); o.promised = String(r.promised || '').replace(/^'/, '').slice(0, 16) || laporBy_(r.received_at || r.keyed_at); }
+  return o;
+}
+// One report opened, with its pictures: the Owner and Ibu Pejabat only (brief section 4). Nobody else, not another person of
+// the same estate; the sender keeps the words of his report under Soalan & laporan saya.
+function laporGet_(user, req) {
+  if (user.role !== 'Owner' && user.role !== 'HQ') return { ok: false, error: 'not_allowed' };
+  var ref = String(req.ref || ''), sh = book_().getSheetByName('APP_ERROR');
+  if (!ref || !sh || sh.getLastRow() < 2) return { ok: false, error: 'not_found' };
+  var r = readRows_('APP_ERROR', null).all.filter(function (x) { return String(x.id) === ref && /^lapor/.test(String(x.where)); })[0];
+  if (!r || user.estates.indexOf(String(r.estate)) < 0) return { ok: false, error: 'not_found' };
+  var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], snap = '', is = head.indexOf('snap') + 1;
+  if (is) {
+    var ids = sh.getRange(1, head.indexOf('id') + 1, sh.getLastRow(), 1).getValues(), n = -1;
+    ids.forEach(function (x, i) { if (String(x[0]) === ref) n = i + 1; });
+    if (n > 1) snap = String(sh.getRange(n, is, 1, 1).getValues()[0][0] || '').replace(/^'/, '');
+  }
+  var fotos = [];
+  standingRows_('FL_FOTO', String(r.estate)).filter(function (x) { return x.ref_id === ref && x.kind === 'lapor'; }).sort(function (a, b) { return Number(a.n) - Number(b.n); }).forEach(function (x) {
+    var d = '';
+    try { d = Utilities.base64Encode(DriveApp.getFileById(String(x.file_id)).getBlob().getBytes()); } catch (e) { d = ''; }
+    fotos.push({ n: Number(x.n), data: d });
+  });
+  return { ok: true, id: ref, red: String(r.stack || ''), snap: snap, fotos: fotos, report: laporExtra_(r, { estate: String(r.estate), message: String(r.message || ''), where: String(r.where).replace(/^lapor\s*[:·]?\s*/, '') }) };
+}
+function laporSrc_(est, ref) {
+  var r = readRows_('APP_ERROR', est).all.filter(function (x) { return String(x.id) === ref && /^lapor/.test(String(x.where)); })[0];
+  return r ? { tab: 'APP_ERROR', row: r } : null;
+}
 function adminProblems_() {
   var names = {}; readUsers_().list.forEach(function (u) { names[u.user_code] = String(u.name).replace(/^'/, ''); });
   var seen = getJson_('PROBLEMS_SEEN', []), out = [];
   function t(v) { return v instanceof Date ? Utilities.formatDate(v, 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm') : String(v || '').replace(/^'/, '').slice(0, 16); }
   readRows_('APP_ERROR', null).all.forEach(function (r) {
     if (String(r.where) === 'test') return;
-    out.push({ id: String(r.id), kind: 'error', at: t(r.received_at || r.keyed_at), who: names[r.keyed_by] || String(r.keyed_by || ''), phone: String(r.phone || ''),
-      version: String(r.version || ''), where: String(r.where || ''), message: String(r.message || '').slice(0, 200) });
+    out.push(laporExtra_(r, { id: String(r.id), kind: 'error', at: t(r.received_at || r.keyed_at), who: names[r.keyed_by] || String(r.keyed_by || ''), phone: String(r.phone || ''),
+      version: String(r.version || ''), where: String(r.where || ''), message: String(r.message || '').slice(0, 200) }));
   });
   var sh = book_().getSheetByName(REFUSED_TAB);
   if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, REFUSED_COLS.length).getValues().forEach(function (r, i) {
@@ -2239,8 +2296,8 @@ function myReports_(user, req) {
   readRows_('APP_ERROR', null).all.forEach(function (r) {
     if (String(r.keyed_by) !== String(user.user_code) || !/^(lapor|tanya)/.test(String(r.where))) return;
     var s1 = ps[String(r.id)], tanya = /^tanya/.test(String(r.where));   // 1.135 Bantuan: a typed question and its answer
-    out.push({ id: String(r.id), kind: tanya ? 'tanya' : 'lapor', at: String(r.keyed_at || '').slice(0, 16), where: String(r.where).replace(/^(lapor|tanya)\s*[:·]?\s*/, ''), message: String(r.message || '').slice(0, 300),
-      state: s1 ? s1.state : '', fixedIn: s1 && s1.state === 'fixed' ? s1.version : '', answer: s1 ? s1.answer || '' : '' });
+    out.push(laporExtra_(r, { id: String(r.id), kind: tanya ? 'tanya' : 'lapor', at: String(r.keyed_at || '').slice(0, 16), where: String(r.where).replace(/^(lapor|tanya)\s*[:·]?\s*/, ''), message: String(r.message || '').slice(0, 300),
+      state: s1 ? s1.state : '', fixedIn: s1 && s1.state === 'fixed' ? s1.version : '', answer: s1 ? s1.answer || '' : '' }));
   });
   out.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
   return { ok: true, reports: out.slice(0, 20) };
@@ -3703,10 +3760,10 @@ function servis_(user, estate, all) {
 // same picture sent twice is kept once. Latihan has its own folder, so practice pictures never sit with the real ones.
 var FOTO_OK_ = false;
 var FOTO_MAX_B64 = 400000;   // about 300 KB of picture; the phone aims at 150 KB
-function fotoFolder_() {
-  var p = PropertiesService.getScriptProperties(), key = PRACTICE_ ? 'FOTO_FOLDER_L' : 'FOTO_FOLDER', id = p.getProperty(key), f = null;
+function fotoFolder_(lap) {   // lap: the pictures of a problem report have a folder of their own
+  var p = PropertiesService.getScriptProperties(), key = (PRACTICE_ ? 'FOTO_FOLDER_L' : 'FOTO_FOLDER') + (lap ? '_LAPOR' : ''), id = p.getProperty(key), f = null;
   if (id) { try { f = DriveApp.getFolderById(id); } catch (e) { f = null; } }
-  if (!f) { f = DriveApp.createFolder(PRACTICE_ ? 'E-Book gambar servis (LATIHAN)' : 'E-Book gambar servis'); p.setProperty(key, f.getId()); }
+  if (!f) { f = DriveApp.createFolder((lap ? 'E-Book gambar laporan' : 'E-Book gambar servis') + (PRACTICE_ ? ' (LATIHAN)' : '')); p.setProperty(key, f.getId()); }
   return f;
 }
 function fotoSrc_(est, ref) {
@@ -3718,9 +3775,10 @@ function fotoSrc_(est, ref) {
 function fotoSave_(user, req) {
   var est = String(req.estate || ''), ref = String(req.ref || ''), n = Number(req.n) || 0, data = String(req.data || '');
   if (user.estates.indexOf(est) < 0) return { ok: false, error: 'not_your_estate' };
-  if (!svcMay_(user, 'FL_SVC')) return { ok: false, error: 'not_allowed' };
-  if (!ref || n < 1 || n > 3 || data.length < 200 || data.length > FOTO_MAX_B64 || !/^[A-Za-z0-9+\/]+=*$/.test(data)) return { ok: false, error: 'bad_foto' };
-  var src = fotoSrc_(est, ref);
+  var lap = String(req.kind || '') === 'lapor';                  // a gallery photo of his own problem report: anyone with a login, two at most
+  if (!lap && !svcMay_(user, 'FL_SVC')) return { ok: false, error: 'not_allowed' };
+  if (!ref || n < 1 || n > (lap ? 2 : 3) || data.length < 200 || data.length > FOTO_MAX_B64 || !/^[A-Za-z0-9+\/]+=*$/.test(data)) return { ok: false, error: 'bad_foto' };
+  var src = lap ? laporSrc_(est, ref) : fotoSrc_(est, ref);
   if (!src) return { ok: false, error: 'foto_wait' };            // its record has not arrived yet: the phone tries again
   if (String(src.row.keyed_by) !== String(user.user_code)) return { ok: false, error: 'not_allowed' };
   if (standingRows_('FL_FOTO', est).some(function (x) { return x.ref_id === ref && Number(x.n) === n; })) return { ok: true, dup: true };
@@ -3728,12 +3786,12 @@ function fotoSave_(user, req) {
   try { bytes = Utilities.base64Decode(data); } catch (e) { return { ok: false, error: 'bad_foto' }; }
   if (!(bytes.length > 2 && (bytes[0] & 255) === 255 && (bytes[1] & 255) === 216)) return { ok: false, error: 'bad_foto' };   // a JPEG only
   var file;
-  try { file = fotoFolder_().createFile(Utilities.newBlob(bytes, 'image/jpeg', est + '-' + svcReg_(src.row.reg_no) + '-' + String(src.row.date).slice(0, 10) + '-' + ref + '-' + n + '.jpg')); }
+  try { file = fotoFolder_(lap).createFile(Utilities.newBlob(bytes, 'image/jpeg', est + '-' + (lap ? 'lapor' : svcReg_(src.row.reg_no)) + '-' + String(src.row.date).slice(0, 10) + '-' + ref + '-' + n + '.jpg')); }
   catch (e) { return { ok: false, error: 'foto_drive' }; }      // Drive not allowed yet, or full: the phone keeps the picture
   var now = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
   var row = { id: 'FO-' + ref + '-' + n, date: String(src.row.date).slice(0, 10), company: String(src.row.company || ''), estate: est, keyed_by: user.user_code,
     keyed_at: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(req.at || '')) ? String(req.at) : now, phone: String(req.phone || ''), status: 'active', replaces: '',
-    ref_id: ref, reg_no: String(src.row.reg_no), n: n, kind: String(req.kind || '').slice(0, 20), file_id: file.getId(), bytes: bytes.length };
+    ref_id: ref, reg_no: String(src.row.reg_no || ''), n: n, kind: String(req.kind || '').slice(0, 20), file_id: file.getId(), bytes: bytes.length };
   var r;
   FOTO_OK_ = true;
   try { r = saveRow(user, 'FL_FOTO', row); } finally { FOTO_OK_ = false; }
@@ -3748,7 +3806,7 @@ function fotoGet_(user, req) {
   var un = {};
   try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}
   var out = [];
-  standingRows_('FL_FOTO', est).filter(function (x) { return x.ref_id === ref; }).sort(function (a, b) { return Number(a.n) - Number(b.n); }).forEach(function (x) {
+  standingRows_('FL_FOTO', est).filter(function (x) { return x.ref_id === ref && x.kind !== 'lapor'; }).sort(function (a, b) { return Number(a.n) - Number(b.n); }).forEach(function (x) {
     var d = '';
     try { d = Utilities.base64Encode(DriveApp.getFileById(String(x.file_id)).getBlob().getBytes()); } catch (e) { d = ''; }
     out.push({ n: Number(x.n), kind: String(x.kind || ''), at: String(x.keyed_at).slice(0, 16), by: un[x.keyed_by] || String(x.keyed_by), data: d });

@@ -1655,3 +1655,31 @@ button.sv-row { cursor: pointer; } .sv-row.red { border-color: var(--bad); } .sv
 .sv .cd { display: grid; place-items: center; align-content: center; min-height: 40px; border-radius: 9px; font-size: .85rem; line-height: 1.1; } .sv .cd b { font-size: .7rem; }
 .sv .vp { background: var(--ok-soft); color: var(--ok); } .sv .vc { background: var(--wait-soft); color: var(--wait-ink, #7a4a00); font-weight: 700; } .sv .vn { background: var(--bad); color: #fff; } .sv .vb { background: var(--bad-soft); color: var(--bad); } .sv .td { outline: 2px solid var(--ink); outline-offset: -2px; }
 .sv-leg { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: .8rem; color: var(--muted); } .sv-leg span { display: flex; gap: 5px; align-items: center; } .sv-leg .cd { min-height: 16px; width: 16px; border-radius: 5px; }
+/* Lapor masalah dengan gambar (core/lapor.js): LAPOR on a red message, the report page over the screen, its steps, what waits */
+.toast.has-lp { padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .toast.has-lp[hidden] { display: none; } .toast.has-lp small { flex-basis: 100%; margin: 0; }
+.lp-btn { min-height: 44px; padding: 4px 18px; background: var(--bad); color: var(--surface); border: 2px solid var(--surface); pointer-events: auto; }
+.toast .lp-btn { background: #fff; color: #8f1d17; border-color: #fff; } .msg .lp-btn { display: flex; margin: 10px 0 0; } .msg .lp-btn .l-bm, .msg .lp-btn .l-en { opacity: 1; }
+.lp-back { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 40; display: grid; align-items: end; justify-items: center; }
+@media (min-width: 700px) { .lp-back { align-items: center; } }
+#lp { gap: 12px; } #lp > * { min-width: 0; } #lp h2:focus { outline: none; }
+.lp-red { background: var(--bad-soft); color: var(--bad); border-radius: 12px; padding: 10px 12px; font-weight: 700; overflow-wrap: anywhere; }
+.lp-auto { background: var(--ok-soft); border-radius: 12px; padding: 10px 12px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; }
+.lp-auto dl, .lp-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; margin: 4px 0 0; font-size: .85rem; } .lp-auto dt, .lp-facts dt { color: var(--muted); } .lp-auto dd, .lp-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.lp-shot { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--paper); } .lp-shot.none { display: none; } .lp-shot.big.none { display: block; padding: 12px; border-style: dashed; color: var(--muted); }
+.lp-lab { display: block; font-size: .95rem; }
+.lp-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .lp-pick button { min-height: 56px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); font-weight: 700; color: inherit; cursor: pointer; padding: 6px; }
+.lp-pick button[aria-pressed="true"] { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.lp-pics { display: flex; gap: 12px; flex-wrap: wrap; } .lp-pics:empty { display: none; } .lp-pic { position: relative; } .lp-pic img { width: 84px; height: 112px; object-fit: cover; border-radius: 10px; display: block; } .lp-pic small { display: block; font-size: .75rem; color: var(--muted); }
+.lp-pic button { position: absolute; top: -10px; right: -10px; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--surface); background: var(--ink); color: var(--surface); font-weight: 800; cursor: pointer; }
+.lp-add { position: relative; text-align: center; } .lp-add input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; } .lp-add:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.lp-err { color: var(--bad); font-weight: 700; }
+.lp-note { border-radius: 12px; padding: 12px; background: var(--hq-soft); } .lp-note b { display: block; font-size: 1.05rem; } .lp-note.ok { background: var(--ok-soft); } .lp-note.warn { background: var(--wait-soft); color: var(--wait-ink); }
+.lp-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; } .lp-card small { color: var(--muted); font-size: .82rem; } .lp-card .lp-m { overflow-wrap: anywhere; font-size: .92rem; } .lp-card .btn { justify-self: start; }
+.lp-h { display: flex; justify-content: space-between; align-items: start; gap: 8px; } .lp-h > span:first-child { min-width: 0; } .lp-h b { display: block; overflow-wrap: anywhere; } .pb-st.new { background: var(--hq-soft); color: var(--hq); }
+.lp-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; } .lp-steps span { text-align: center; font-size: .75rem; padding: 3px 2px; border-radius: 6px; background: var(--line); color: var(--muted); } .lp-steps span.d { background: var(--ok-soft); color: var(--ok); font-weight: 700; }
+.lp-ans { background: var(--hq-soft); border-radius: 10px; padding: 8px 10px; overflow-wrap: anywhere; } .lp-day { margin: 6px 0 -4px; font-size: 1rem; }
+.lp-card details summary { cursor: pointer; min-height: 32px; font-size: .88rem; color: var(--hq); font-weight: 600; } .lp-card details ul { margin: 4px 0; padding-left: 20px; font-size: .85rem; }
+.lp-new { display: block; width: 100%; min-height: 48px; margin: 0 0 12px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--hq-soft); color: var(--hq); font: 700 1rem/1.3 var(--font); text-align: left; cursor: pointer; }
+.help-btn { position: relative; } .help-btn.dot::after, .lp-hot::after { content: ""; position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border-radius: 50%; background: #ff5a4d; border: 2px solid #fff; } .lp-hot { position: relative; }
+.pill.lp-tap { cursor: pointer; min-height: 32px; text-decoration: underline; text-underline-offset: 3px; } .pill.lp-tap::after { content: "›"; text-decoration: none; }
+.lp-photo { max-width: 100%; border-radius: 10px; } .lp-no { font-family: var(--mono); font-size: .85em; }

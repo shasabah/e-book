@@ -184,7 +184,11 @@ window.EA = window.EA || {};
     // 1.148 (Brief_Borang_Kadar_Upah v1.0, signed by YC Lee 25 Dec 2026 11:55 am): the piece rate form, Part A
     { key: 'kadar', bm: 'Borang kadar upah', en: 'Piece rate form',
     nbm: 'Rekod › Kadar upah: satu kotak bagi setiap kerja dan blok, satu baris bagi setiap pekerja: kuantiti dan hari dari Kerja, kadar dari senarai kadar yang diluluskan. Tiada kadar, tiada jumlah. Ringgit hanya untuk Kerani, Pengurus, Ibu Pejabat dan Pemilik. Kerani tanda sama atau beza dengan kertas; Pengurus lulus bulan itu. Gaji masih di Ekklesia.',
-    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' }];
+    nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' },
+    // Lapor masalah dengan gambar, Part 1 (Brief_Lapor_Masalah_Dengan_Gambar v1.0, signed by YC Lee 23 Dec 2026 12:59 pm)
+    { key: 'lapor', bm: 'Lapor masalah dengan gambar', en: 'Report a problem, with a picture',
+    nbm: 'Butang LAPOR pada setiap mesej merah; app tambah gambar skrin dan fakta sendiri; empat butang besar, tulis hanya jika mahu; sehingga 2 gambar galeri. Nombor laporan, masa jawapan, dan langkahnya di ? › Soalan & laporan saya. Tanda "menunggu" di atas boleh ditekan. ? Bantuan dibuka bersama. Kerja, chit dan DN tidak berubah.',
+    nen: 'A REPORT button on every red message; the app adds its picture of the screen and the facts; four big buttons, typing only if wanted; up to 2 gallery photos. The report number, the time of the answer, and its steps under ? › My questions & reports. The "waiting" mark at the top can be tapped. The ? help opens with it. Kerja, chit and DN do not change.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {
@@ -295,6 +299,8 @@ window.EA = window.EA || {};
   EA.lastSent = function () { return get(K.lastSent, 0); };
   EA.oldestWaiting = function () { var q = get(K.queue, []); return q.length ? q[0].savedAt : 0; };
 
+  // Lapor masalah: a problem report goes first, so records the office does not take cannot hold back the report about them.
+  function reportsFirst(q) { var a = q.filter(function (it) { return it.tab === 'APP_ERROR' && it.row.jenis; }); return a.length ? a.concat(q.filter(function (it) { return a.indexOf(it) < 0; })) : q; }
   // Send waiting entries (all in one trip). Anything refused stays waiting.
   var sending = false;
   // Each person's entries are sent with that person's own key, so "who keyed it" stays
@@ -314,7 +320,7 @@ window.EA = window.EA || {};
     var user = EA.currentUser();
     if (!user) return { error: 'login' };
     var isMine = mine(user);
-    var q = get(K.queue, []).filter(isMine);
+    var q = reportsFirst(get(K.queue, []).filter(isMine));
     if (!q.length) { set(K.lastSent, Date.now()); changed(); return { sent: 0 }; }
     var link = EA.sendLink();
     if (!link) {
@@ -374,7 +380,7 @@ window.EA = window.EA || {};
         set(K.queue, now); set(K.lastSent, Date.now()); changed();
         if (firstErr) { err = firstErr; break; }
         if (before === now.length) { err = 'refused'; break; }
-        q = now.filter(isMine);
+        q = reportsFirst(now.filter(isMine));
       }
       // Older office script: one entry per trip, as before.
       while (oneByOne && q.length) {
@@ -472,6 +478,7 @@ window.EA = window.EA || {};
   EA.send = async function () {
     if (sending) return { busy: true };
     var r = await sendNow();
+    if (!r.busy) EA.lastSendError = r.error ? { e: String(r.error), at: Date.now() } : null;   // Lapor masalah: why the last sending did not go through
     if (!r.test) planRetry(r.error || (EA.waitingMine() ? 'refused' : ''));
     // 1.134 (Brief_Kenapa_Tak_Boleh_Kunci v1.1, A2): a record the office refused leaves the waiting list, whether HANTAR
     // was pressed or the phone sent by itself. Say so every time (the shell shows it), not only after HANTAR.

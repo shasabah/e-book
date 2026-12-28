@@ -194,11 +194,14 @@ EA.roomViews = EA.roomViews || {};
       // 1.128: a person's own report first; each problem moves Baru → Dilihat → Dibaiki (versi), and the sender sees it.
       var head = x.kind === 'tanya' ? t('Soalan: ', 'Question: ') + esc(x.message) : x.kind === 'report' ? t('Laporan: ', 'Report: ') + esc(x.message) : x.kind === 'refused' ? t('Ditolak pejabat: ', 'Refused by the office: ') + esc(x.message) : t('Ralat di telefon: ', 'Error on a phone: ') + esc(x.where);
       var st = x.state === 'answered' ? '<i class="pb-st ok">' + t('DIJAWAB', 'ANSWERED') + '</i>' : x.state === 'fixed' ? '<i class="pb-st ok">' + t('DIBAIKI', 'FIXED') + (x.fixedIn ? ' ' + esc(x.fixedIn) : '') + '</i>' : x.state === 'seen' || x.seen ? '<i class="pb-st warn">' + t('DILIHAT', 'SEEN') + '</i>' : '<i class="pb-st bad">' + t('BARU', 'NEW') + '</i>';
+      var lap = x.kind === 'report' && x.jenis && EA.lapor && EA.lapor.on();   // Lapor masalah dengan gambar
+      if (lap) head = '<span class="lp-no">' + esc(EA.lapor.no(x.id)) + '</span> ' + esc(EA.lapor.kindName(x.jenis)) + ': ' + esc(x.message);
       h += '<div class="adm-pb' + (x.seen ? ' seen' : '') + (x.kind === 'report' || x.kind === 'tanya' ? ' rep' : '') + '"><b>' + head + ' ' + st + '</b>' + (x.kind === 'refused' || x.kind === 'report' || x.kind === 'tanya' ? esc(x.where) : esc(x.message)) +
         (x.answer ? '<span class="bt-ans">' + t('Jawapan: ', 'Answer: ') + esc(x.answer) + '</span>' : '') +
         '<span>' + esc(x.who) + ' · ' + esc(x.phone) + ' · ' + esc(when(x.at)) + (x.version ? ' · v' + esc(x.version) : '') + '</span>' +
+        (lap ? '<span class="pb-acts"><button type="button" class="btn btn-ghost" data-pbv="' + esc(x.id) + '">SEE THE PICTURE<small>Lihat gambar' + (x.pics ? ' · +' + Number(x.pics) : '') + '</small></button></span>' : '') +
         (x.state !== 'fixed' ? '<span class="pb-acts">' + (!x.seen ? '<button type="button" class="btn btn-ghost" data-pbs="' + esc(x.id) + '">SEEN<small>Dilihat</small></button>' : '') +
-          (x.kind === 'tanya' ? '<button type="button" class="btn btn-main" data-pba="' + esc(x.id) + '">ANSWER<small>Jawab</small></button>' : '') +   // 1.135 Bantuan
+          (x.kind === 'tanya' || lap ? '<button type="button" class="btn btn-main" data-pba="' + esc(x.id) + '">ANSWER<small>Jawab</small></button>' : '') +   // 1.135 Bantuan
           '<button type="button" class="btn btn-ghost" data-pbf="' + esc(x.id) + '">FIXED IN…<small>Dibaiki dalam…</small></button></span>' : '') + '</div>';
     });
     h += '</div>';
@@ -354,6 +357,7 @@ EA.roomViews = EA.roomViews || {};
     el.querySelectorAll('[data-pbs]').forEach(function (b) { b.onclick = function () { load('problems', 'adminProblemState', { state: 'seen', ids: [b.dataset.pbs] }); }; });
     el.querySelectorAll('[data-pbf]').forEach(function (b) { b.onclick = function () { fixedSheet(b.dataset.pbf); }; });
     el.querySelectorAll('[data-pba]').forEach(function (b) { b.onclick = function () { answerSheet(b.dataset.pba); }; });
+    el.querySelectorAll('[data-pbv]').forEach(function (b) { b.onclick = function () { EA.lapor.view(b.dataset.pbv); }; });
     el.querySelectorAll('[data-lw]').forEach(function (b) { b.onclick = function () { logWhat = b.dataset.lw; logPage = 0; load('log', 'adminLog', { what: logWhat, page: 0 }); }; });
     var lm = el.querySelector('#log-more'); if (lm) lm.onclick = function () { logPage++; load('log', 'adminLog', { what: logWhat, page: logPage }); };
     el.querySelectorAll('[data-swc]').forEach(function (b) { b.onclick = function () { cellSwitch(b.dataset.swc, b.dataset.est); }; });

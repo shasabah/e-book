@@ -15,7 +15,7 @@
   function esc(s) { return EA.ui.esc(s); }
   function t(bm, en) { return EA.t(bm, en); }
   var B = EA.bantuan = {};
-  B.on = function (est) { return !!(EA.baru && EA.baru('bantuan', est)); };
+  B.on = function (est) { return !!(EA.baru && (EA.baru('bantuan', est) || (EA.lapor && EA.lapor.on(est) && !window.EA_TEST_NOBARU_bantuan))); };   // Lapor masalah opens the ? with it (its brief, section 5)
 
   // ---------- the position names, as people call them ----------
   var POS = { Staff: ['Staf bertugas', 'Staff in charge'], Clerk: ['Kerani', 'Clerk'], Manager: ['Pengurus', 'Manager'], HQ: ['Pejabat', 'Office'], Owner: ['Pemilik', 'Owner'], self: ['Anda sendiri', 'You'] };
@@ -141,12 +141,13 @@
   };
   B.book = function (u, est, openId) {
     u = u || EA.currentUser(); est = est || (EA.currentEstate && EA.currentEstate()) || '';
-    var list = mineList(u, est);
+    var list = mineList(u, est), lap = !!(EA.lapor && EA.lapor.on(est)), nw = lap ? EA.lapor.news() : 0;
     ui().openSheet('<h2 id="sheet-title">' + t('Bantuan · Soalan & Jawapan', 'Help · Questions & Answers') + '</h2>' +
       '<div class="field"><input id="bt-find" class="text-input" type="search" placeholder="' + t('Cari, cth tandan, chit, HANTAR', 'Search, e.g. bunches, chit, HANTAR') + '" autocomplete="off"></div>' +
       // 1.141: the two buttons and Soalan saya sit under the search box, not below 13 questions (small phones had to scroll)
       '<div class="actions bt-top"><button class="btn btn-main" type="button" id="bt-ask">ASK ANOTHER QUESTION<small>Tanya soalan lain</small></button>' +
-      '<button class="btn btn-ghost" type="button" id="bt-rep">REPORT A PROBLEM<small>Laporkan masalah</small></button></div>' +
+      '<button class="btn btn-ghost" type="button" id="bt-rep">REPORT A PROBLEM<small>Laporkan masalah</small></button>' +
+      (lap ? '<button class="btn btn-ghost' + (nw ? ' lp-hot' : '') + '" type="button" id="bt-my">MY QUESTIONS & REPORTS<small>Soalan & laporan saya</small></button>' : '') + '</div>' +
       '<div id="bt-mine"></div>' +
       '<div id="bt-list" class="bt-list"></div>',
       function (sh) {
@@ -161,7 +162,7 @@
         if (openId) { var o = box.querySelector('[data-btq="' + openId + '"]'); if (o) o.scrollIntoView({ block: 'nearest' }); }
         sh.querySelector('#bt-ask').onclick = function () { B.ask(u, est, find.value); };
         sh.querySelector('#bt-rep').onclick = function () { if (EA.reportProblem) EA.reportProblem(u, est); };
-        B.mine(sh.querySelector('#bt-mine'));
+        if (lap) sh.querySelector('#bt-my').onclick = function () { EA.lapor.mine(); }; else B.mine(sh.querySelector('#bt-mine'));
       });
   };
   // Soalan saya: each typed question and its answer (from the office; with no signal, the ones on this phone)

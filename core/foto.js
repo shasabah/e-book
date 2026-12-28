@@ -65,15 +65,17 @@ window.EA = window.EA || {};
   function b64(c, q) { return c.toDataURL('image/jpeg', q).split(',')[1] || ''; }
 
   EA.foto = {
-    take: async function (file, stamp) {
+    // opt { aim, hard }: other sizes in bytes (a problem report: about 190 KB, never over 250 KB)
+    take: async function (file, stamp, opt) {
+      var AIMS = (opt && opt.aim) || AIM, HARDS = (opt && opt.hard) || HARD;
       var im = await load(file), side = MAX_SIDE, data = '';
       for (var round = 0; round < 5; round++) {
         var c = draw(im, side, stamp);
-        for (var q = 0.72; q >= 0.4; q -= 0.08) { data = b64(c, q); if (data.length * 0.75 <= AIM) break; }
-        if (data.length * 0.75 <= HARD) break;
+        for (var q = 0.72; q >= 0.4; q -= 0.08) { data = b64(c, q); if (data.length * 0.75 <= AIMS) break; }
+        if (data.length * 0.75 <= HARDS) break;
         side = Math.round(side * 0.8);
       }
-      if (!data || data.length * 0.75 > HARD) throw new Error('too_big');
+      if (!data || data.length * 0.75 > HARDS) throw new Error('too_big');
       return { data: data, bytes: Math.round(data.length * 0.75) };
     },
     put: async function (r) {

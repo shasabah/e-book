@@ -27,8 +27,9 @@
     if (stay) { var sm = document.createElement('small'); sm.textContent = EA.t('Tekan untuk tutup', 'Tap to close'); t.appendChild(sm); toastStay = { text: text, kind: kind }; }
     t.hidden = false;
     clearTimeout(toastTimer);
+    var lap = kind === 'bad' && !!EA.lapor && EA.lapor.onToast(t, text);   // Lapor masalah: LAPOR on the red message itself
     t.onclick = stay ? function () { toastStay = null; t.hidden = true; } : null;
-    if (!stay) toastTimer = setTimeout(function () { t.hidden = true; if (toastStay) toast(toastStay.text, toastStay.kind, true); }, 3200);
+    if (!stay) toastTimer = setTimeout(function () { t.hidden = true; if (toastStay) toast(toastStay.text, toastStay.kind, true); }, lap ? 8000 : 3200);
   }
 
   function openSheet(html, onReady) {
@@ -563,6 +564,12 @@
   }
   EA.screenName = screenName;   // 1.135 Bantuan: a typed question carries the screen too
   EA.reportProblem = function (u, estate, prefill) {
+    // Lapor masalah dengan gambar: with the switch the one shared page (core/lapor.js) opens instead. From ? it is about the
+    // screen under the book; from Senarai, about the screen he was on before.
+    if (EA.lapor && EA.lapor.on(estate)) {
+      var book = !!document.querySelector('#sheet #bt-find');
+      return EA.lapor.open({ text: prefill || '', noSheet: book, from: !book && !prefill && !location.hash.slice(1) ? lastScreen : '' });
+    }
     var scr = screenName(lastScreen || location.hash.slice(1));
     var st = function (r) { return r.state === 'fixed' ? '<span class="pb-st ok">' + EA.t('DIBAIKI', 'FIXED') + (r.fixedIn ? ' ' + esc(r.fixedIn) : '') + '</span>' : r.state === 'seen' ? '<span class="pb-st warn">' + EA.t('DILIHAT', 'SEEN') + '</span>' : '<span class="pb-st bad">' + EA.t('BARU', 'NEW') + '</span>'; };
     openSheet('<h2 id="sheet-title">' + EA.t('Laporkan masalah', 'Report a problem') + '</h2>' +
@@ -869,19 +876,25 @@
     if (!u || !EA.bantuan || !box) { if (box) box.hidden = true; return; }
     var est = currentEstate(u);
     EA.bantuan.topButton(u, est);
-    var h = EA.bantuan.globalHtml(u, est);
+    if (EA.lapor) EA.lapor.tick();
+    var lpNew = EA.lapor ? EA.lapor.newsHtml() : '';
+    var h = lpNew + EA.bantuan.globalHtml(u, est);
     if (box.dataset.h === h) return;      // nothing changed: keep what is on screen (and the focus)
     box.dataset.h = h; box.innerHTML = h; box.hidden = !h;
     if (h) EA.bantuan.globalWire(box, u, est, function () { box.dataset.h = ''; renderHelp(); });
+    if (lpNew) $('lp-new').onclick = function () { EA.lapor.mine(); };
   }
   function renderSync() {
     var n = EA.waiting(), oldest = EA.oldestWaiting(), last = EA.lastSent();
+    var lp = EA.lapor && EA.lapor.on(currentEstate(EA.currentUser())) ? EA.lapor.pill() : null;   // Lapor masalah: practice records are named, not counted as late
+    if (lp) { n = lp.n; oldest = lp.oldest; }
     var tooOld = n > 0 && oldest && (Date.now() - oldest) > EA.config.WARN_AFTER_HOURS * 3600000;
     var pill = $('wait-pill');
     if (tooOld) { pill.className = 'pill bad'; pill.textContent = n + EA.t(' menunggu lebih 24 jam', ' waiting over 24 hours'); }
     else if (n > 0) { pill.className = 'pill wait'; pill.textContent = n + EA.t(' menunggu', ' waiting'); }
     else if (EA.testMode() && !EA.sendLink() && testUser()) { pill.className = 'pill wait'; pill.textContent = EA.t('Ujian · tidak dihantar ke pejabat', 'Test · not sent to the office'); }
     else { pill.className = 'pill ok'; pill.textContent = EA.t('Semua dihantar', 'All sent'); }
+    if (lp && lp.other) pill.textContent += ' · ' + lp.other + lp.otherName;
     var others = EA.waitingOthers ? EA.waitingOthers() : [];
     if (others.length) pill.textContent += ' · ' + others.map(function (o) { return o.n + EA.t(' milik ', ' from ') + o.code; }).join(', ') + EA.t(' (dihantar bila dia masuk)', ' (sent when they log in)');
     if (last) {
@@ -1034,6 +1047,8 @@
     var k = String(e).split(':')[0], m = REFUSED[k];
     return m ? EA.t(m[0], m[1]) : EA.t('Pejabat menolak (', 'Office refused (') + e + EA.t('). Hantar tangkapan skrin kepada Yu Chen.', '). Send a screenshot to Yu Chen.');
   }
+
+  EA.refusalText = refusalText;   // Lapor masalah: the list of what waits says the same reason
 
   // ---------- actions ----------
   $('send-btn').onclick = async function () {

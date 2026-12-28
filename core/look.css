@@ -1681,3 +1681,4 @@ button.sv-row { cursor: pointer; } .sv-row.red { border-color: var(--bad); } .sv
 .mt-opt[aria-pressed="true"] { border-color: var(--slate); background: var(--ok-soft, #e3f3e8); } .mt-opt b { display: block; } .mt-opt .mt-sub { display: block; font-size: .82rem; color: var(--muted); }
 .mt-kom { border: 2px solid var(--sun, #f0a81e); }
 .mt-steps button { font-size: .78rem; }
+.pr-doc .mt-pt { width: 100%; border-collapse: collapse; font-size: 9.5pt; } .pr-doc .mt-pt th, .pr-doc .mt-pt td { border: 1px solid #17301f; padding: 3px 5px; text-align: left; vertical-align: top; }

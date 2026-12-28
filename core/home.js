@@ -1013,6 +1013,10 @@
     meet_no_act: ['Tindakan ini tiada dalam minit.', 'This action is not in the minutes.'],
     meet_not_confirmed: ['Minit belum disahkan oleh Pengurus.', 'The manager has not confirmed the minutes yet.'],
     meet_proof: ['Tindakan ditutup hanya dengan bukti: foto, rekod E-Book, atau Pengurus sudah lihat.', 'An action closes only on its proof: a photo, an E-Book record, or seen by the manager.'],
+    meet_gap1: ['Langkah 1 belum siap: jawab setiap janji.', 'Step 1 is not complete: answer every promise.'],
+    meet_gap2: ['Langkah 2 belum siap: setiap baris merah perlu tindakan atau sebab, dan Keselamatan.', 'Step 2 is not complete: every red line needs an action or a reason, and Safety.'],
+    meet_gap3: ['Langkah 3 belum siap: agenda, Arahan Pemilik, dan isu setiap orang.', 'Step 3 is not complete: the agenda, the Owner\'s direction, and each person\'s issue.'],
+    meet_tunda: ['Tarikh baharu mesti selewatnya Isnin minggu depan.', 'The new date must be the Monday after at the latest.'],
     meet_not_yours: ['Hanya orang yang dinamakan boleh tutup tindakan ini.', 'Only the named person may close this action.'],
     // 1.147 Borang penyelenggaraan
     bad_form_order: ['Borang belum disemak oleh kerani. Pengurus lulus selepas itu.', 'The clerk has not checked the form yet. The manager approves after that.'],

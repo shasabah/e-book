@@ -9,7 +9,7 @@ window.EA = window.EA || {};
   var CACHE = 'ea.todo.', ROLES = /^(Staff|Clerk|Manager|Owner|HQ)$/, asking = false;
   function esc(s) { return EA.ui.esc(s); }
   function cached(u, est) { var c = EA.local.get(CACHE + est, null); return c && c.code === u.code ? c : null; }
-  function keep(u, j) { try { EA.local.set(CACHE + j.estate, { at: Date.now(), code: u.code, items: j.items || [] }); } catch (e) {} }
+  function keep(u, j) { try { EA.local.set(CACHE + j.estate, { at: Date.now(), code: u.code, items: j.items || [], rem: j.rem || null }); } catch (e) {} }
   // Lines the phone knows itself.
   function localItems(u, est) {
     var out = [], now = new Date();
@@ -163,6 +163,7 @@ window.EA = window.EA || {};
   };
   // For the Papan pemuka (core/papan.js): the same state under a line, the same questions.
   EA.todoState = stTag;
+  EA.todoRem = function (u, est) { var c = cached(u, est), n = new Date(), d = n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2); return c && c.rem && EA.today() === d && new Date(c.at).toDateString() === n.toDateString() ? c.rem : null; };   // INGATKAN: today's reminder only
   EA.todoAskCount = function (u, est) { return toAsk(u, est).length; };
   EA.renderTodo = function (box, u, est) {
     if (!box) return;

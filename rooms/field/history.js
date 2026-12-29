@@ -194,15 +194,16 @@
   function title() { var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user); if (view === 'borang') return EA.t('Borang', 'Forms'); if (view === 'kadar') return EA.t('Kadar upah', 'Piece rate');   // 1.148: short, so the title stays on one line on a phone
     return (vo ? EA.t('Operasi', 'Operations') : EA.t('Rekod', 'Records')) + ' · ' + (view === 'prog' ? EA.t('Program', 'Plan vs actual') : view === 'org' ? EA.t('Orang', 'People') : view === 'hujan' ? EA.t('Hujan', 'Rain') : view === 'borang' ? EA.t('Borang', 'Forms') : view === 'kadar' ? EA.t('Kadar upah', 'Piece rate') : EA.t('Harian', 'Daily')); }
   function head(h1, sub, backId) {
-    var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user), testing = !EA.roomLive(ctx.room, ctx.estate);
+    var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user), rec = EA.recordOnly && EA.recordOnly(ctx.user, ctx.estate), testing = !rec && !EA.roomLive(ctx.room, ctx.estate);
     return '<div class="room-top"><button type="button" class="back-btn" id="' + backId + '">‹ BACK<small>‹ BALIK</small></button>' +
       '<div class="grow"><h1>' + h1 + '</h1><span class="brand-sub">' + sub + '</span></div>' +
       (vo ? '<span class="view-badge">' + EA.t('LIHAT SAHAJA', 'VIEW ONLY') + '</span>' : '') +
-      (testing ? '<span class="test-badge">' + EA.t('UJIAN', 'TEST') + '</span>' : '') + '</div>' + EA.fh.tabs('history', ctx.user);
+      (testing ? '<span class="test-badge">' + EA.t('UJIAN', 'TEST') + '</span>' : '') + '</div>' + (rec ? '' : EA.fh.tabs('history', ctx.user));
   }
   function render(container, c) {
     el = container; ctx = c;
     if (!month) month = ym(new Date());
+    var recOnly = !!EA.recordOnly && EA.recordOnly(ctx.user, ctx.estate); if (recOnly) { view = ''; openDay = null; }   // 1.156: crop only, no day list
     if (detail) return renderDetail();
     if (openDay) return renderDay();
     var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user);
@@ -229,7 +230,7 @@
        org ? '<div id="or-box">' + EA.fh.people.html(ctx.estate, month, list, cr, ctx.user) + '</div>' :
        rain ? '<div id="rn-box">' + EA.fh.rain.html(ctx.estate, month, rainDays(), ctx.user) + '</div>' :
        kadar ? '<div id="ku-box">' + EA.fh.kadar.html(ctx.estate, month, ctx.user) + '</div>' :
-       forms ? '<div id="fm-box">' + EA.fh.forms.html(ctx.estate, month, ctx.user) + '</div>' : areaBlock(cr, list) + dayRest(list, t, cache));
+       forms ? '<div id="fm-box">' + EA.fh.forms.html(ctx.estate, month, ctx.user) + '</div>' : recOnly ? tiles(t, '') + '<p class="hint" id="hs-rec">' + EA.t('Rekod dari buku Drive ladang, dimuat setiap pagi. Tekan nombor untuk butiran.', 'A record from the estate\'s Drive books, loaded every morning. Tap a number for the details.') + '</p>' : areaBlock(cr, list) + dayRest(list, t, cache));
     wireMain(prog, org, list, cr, rain, forms, kadar);
   }
   // The gauge reading for the last day of a month is on the chit of the 1st, so the rain page reads both months.
@@ -556,7 +557,15 @@
   }
   function bunchGrid(cr, opts) {
     var dm = daysIn(month), last = opts && opts.upTo ? opts.upTo : (elapsed(month) || dm), todayN = month === EA.today().slice(0, 7) ? Number(EA.today().slice(8, 10)) : 0;
-    var rows = opts && opts.block ? cr.blocks.map(function (b) { return { name: b.block === '?' ? EA.t('Blok ?', 'Block ?') : 'Blk ' + b.block, days: b.days }; }) : cr.harvesters;
+    var rows = opts && opts.block ? cr.blocks.map(function (b) { return { name: b.block === '?' ? EA.t('Blok ?', 'Block ?') : 'Blk ' + b.block, days: b.days }; }) 
+      : cr.harvesters;
+    // 1.156: an estate loaded as a record (Kawananan) shows its book's mark on a day with no bunches; a man with marks only is a row too.
+    var MK = {}; if (cr.rec && !(opts && (opts.block || opts.print))) {
+      cr.rec.men.forEach(function (m) { MK[m.id] = m.days; });
+      var inn = {}; rows.forEach(function (r) { inn[r.id] = 1; });
+      rows = rows.concat(cr.rec.men.filter(function (m) { return !inn[m.id]; }).map(function (m) { return { id: m.id, name: m.name, days: {} }; }));
+      rows = rows.slice().sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+    }
     var abw = totals([], cr).abw || (cr.budget && cr.budget.abw) || 0, perDay = 0;
     if (cr.budget && cr.budget.mt && cr.budget.days && (cr.budget.abw || abw)) perDay = Math.round(cr.budget.mt * 1000 / (cr.budget.abw || abw) / cr.budget.days);
     var D = []; for (var i = 1; i <= last; i++) D.push(i);
@@ -574,7 +583,7 @@
     var col = D.map(function () { return 0; });
     rows.forEach(function (r) {
       var s = 0, m = 0;
-      h += '<tr><td class="nm">' + esc(r.name) + (r.old ? ' <i class="rk-old">' + EA.t('lama', 'old') + '</i>' : '') + '</td>' + D.map(function (d, i) { var v = num(r.days[d]); s += v; if (v) m++; col[i] += v; return '<td class="' + (v ? '' : 'z') + (d === todayN ? ' td' : '') + '">' + (v ? n0(v) : '·') + '</td>'; }).join('') +
+      h += '<tr><td class="nm">' + esc(r.name) + (r.old ? ' <i class="rk-old">' + EA.t('lama', 'old') + '</i>' : '') + '</td>' + D.map(function (d, i) { var v = num(r.days[d]), k = !v && MK[r.id] && MK[r.id][d]; s += v; if (v) m++; col[i] += v; return '<td class="' + (v ? '' : k ? 'mk mk-' + esc(String(k).toLowerCase()) : 'z') + (d === todayN ? ' td' : '') + '">' + (v ? n0(v) : k ? (k === 'OT' ? '?' : esc(k)) : '·') + '</td>'; }).join('') +
         '<td class="t">' + n0(s) + '</td><td class="t">' + (abw ? f2(s * abw / 1000) : '—') + '</td><td class="t">' + m + '</td><td class="t">' + (m ? n0(s / m) : '—') + '</td></tr>';
     });
     var all = col.reduce(function (a, b) { return a + b; }, 0), run = 0, vrun = 0;
@@ -591,7 +600,8 @@
     return budgetCard(cr, t) +
       '<div class="seg2" role="group"><button type="button" data-by="w" class="' + (byBlock ? '' : 'on') + '">' + EA.t('Ikut penuai', 'By harvester') + '</button><button type="button" data-by="b" class="' + (byBlock ? 'on' : '') + '">' + EA.t('Ikut blok', 'By block') + '</button></div>' +
       '<div class="rk-grid">' + bunchGrid(cr, { block: byBlock }) + '</div>' +
-      '<p class="hint">' + EA.t('↔ Leret untuk hari lain. Lajur kuning = hari ini. MT = tandan × ABW bulan.', '↔ Swipe for other days. Yellow column = today. MT = bunches × the month\'s ABW.') + (cr.imp ? ' ' + EA.t('Sebahagian dari fail ladang (Data lama).', 'Partly from the estate files (old data).') : '') + '</p>';
+      '<p class="hint">' + EA.t('↔ Leret untuk hari lain. Lajur kuning = hari ini. MT = tandan × ABW bulan.', '↔ Swipe for other days. Yellow column = today. MT = bunches × the month\'s ABW.') + (cr.imp ? ' ' + EA.t('Sebahagian dari fail ladang (Data lama).', 'Partly from the estate files (old data).') : '') + '</p>' +
+      (cr.rec && !byBlock ? '<p class="hint" id="rk-marks">' + EA.t('A tidak hadir · RD rehat · PR pangkas pelepah · LD memuat · L cuti · S sakit · ? lain · titik = tidak ditanda. Dari buku tandan ladang.', 'A absent · RD rest day · PR pruning · LD loading · L leave · S sick · ? other · dot = not marked. From the estate\'s bunches book.') + '</p>' : '');
   }
   function mills(cr) {
     var by = {};

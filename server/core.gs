@@ -102,6 +102,11 @@ var ROOM_TABS = {
   FH_TICKET_BLOCK: ['ticket_no', 'block', 'bunches', 'mt'],
   // source: 'dn' = lots from the delivery note; 'ticket' (or empty, before v19) = lots ticked on the ticket.
   FH_TICKET_HARV: ['ticket_no', 'work_id', 'date_cut', 'block', 'lot', 'worker_id', 'bunches', 'abw_kg', 'mt', 'source'],
+  // 1.156 Kawananan: hari penuai (Brief_Kawananan_Hari_Penuai v1.0, signed 29 Dec 2026): the day marks of the estate's bunches
+  // book, loaded by the office as a record. kind M = one harvester's mark (A absent, RD rest, PR pruning, LD loading, L leave,
+  // S sick, OT other); kind D = the day's counts over every name in the book, and its lines not loaded yet (held), by reason.
+  // Not an FH_ tab: nobody keys it, and it asks no chit, muster, day close or pay.
+  REC_HARVDAY: ['kind', 'worker_id', 'mark', 'phase', 'total', 'ha', 'a', 'rd', 'pr', 'ld', 'l', 's', 'ot', 'nm', 'held', 'held_bunches', 'held_why', 'note'],
   FH_ALERT: ['chit', 'kind', 'block', 'lot', 'detail', 'staff_note', 'direction', 'direction_by', 'ref', 'due'],   // v1.57 due: the promised time of an answer (kind "answer")
   // v1.94 Membaja (Brief_Membaja_Rupa_Baru, signed 24 Nov 2026): fertiliser, one row a lot. kind "bawa" (taken from the store,
   // on the chit), "guna" (used on the lot, with done Y/N and the reason when short, over or not finished), "pulang"
@@ -537,6 +542,7 @@ function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && ((isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
   if (tab === 'FH_FORMCHECK') return formMay_(user, row, keraniKerja);   // 1.147
   if (tab === 'FH_MEET') return meetMay_(user, row);   // 1.152
+  if (tab === 'REC_HARVDAY') return false;   // 1.156: the office's daily load only, never a phone
   // v1.49 SEMAK PETAK: the Staf bertugas ticks which lots have had the round (LIST_LOTSTART), for his own estate.
   // It is a record of field work, not a shared list, so the staff may write it; every tick is a new row.
   if (tab === 'LIST_LOTSTART') return r === 'Staff' || r === 'Owner' || r === 'HQ';
@@ -3544,6 +3550,28 @@ function budgetFor_(estate, month, co) {
   });
   return b ? { mt: Number(b.budget_mt) || 0, abw: Number(b.abw_kg) || 0, days: Number(b.work_days) || 0, note: String(b.note || '') } : null;
 }
+// 1.156: the harvester days of an estate loaded as a record (Kawananan). null where there are none, so every other
+// estate's answer stays exactly as before.
+function recDays_(estate, month, names) {
+  var L = standingRows_('REC_HARVDAY', estate).filter(function (r) { return String(r.date).slice(0, 7) === month; });
+  if (!L.length) return null;
+  var days = [], men = {}, held = { lines: 0, bunches: 0, why: {} };
+  L.forEach(function (r) {
+    var d = Number(String(r.date).slice(8, 10));
+    if (r.kind === 'M') {
+      var w = String(r.worker_id), o = men[w] || (men[w] = { id: w, name: (names[w] || {}).name || w, days: {} });
+      o.days[d] = String(r.mark); return;
+    }
+    if (r.kind !== 'D') return;
+    var x = { date: String(r.date).slice(0, 10) };
+    ['total', 'ha', 'a', 'rd', 'pr', 'ld', 'l', 's', 'ot', 'nm'].forEach(function (k) { x[k] = Number(r[k]) || 0; });
+    days.push(x);
+    held.lines += Number(r.held) || 0; held.bunches += Number(r.held_bunches) || 0;
+    String(r.held_why || '').split(' ').filter(String).forEach(function (s) { var p = s.split(':'), q = held.why[p[0]] || (held.why[p[0]] = [0, 0]); q[0] += Number(p[1]) || 0; q[1] += Number(p[2]) || 0; });
+  });
+  days.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  return { days: days, held: held, men: Object.keys(men).map(function (k) { return men[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }) };
+}
 function crop_(estate, month) {
   var names = {};
   readRows_('LIST_PEOPLE', estate).standing.forEach(function (r) { names[r.worker_id] = { name: String(r.name), old: String(r.active).toUpperCase() === 'N' }; });
@@ -3600,6 +3628,7 @@ function crop_(estate, month) {
   var all = build(null);
   var out = { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
     harvesters: all.harvesters, blocks: all.blocks, tickets: all.tickets, budget: all.budget, months: all.months, imp: all.imp };
+  var rec = recDays_(estate, month, names); if (rec) out.rec = rec;   // 1.156
   // v1.137: an estate with more than one area (the Paitan group: SPLT, PJSB = TKRS, 43AC) also gets each area's own crop,
   // in the same shape. Every other estate's answer is exactly as before.
   standingRows_('LIST_BUDGET', estate).forEach(function (r) { if (String(r.month).slice(0, 4) === year && r.company) cos[String(r.company)] = true; });

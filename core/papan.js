@@ -19,11 +19,10 @@ window.EA = window.EA || {};
   // dashboard", 7:21 am "Add dashboard"): an estate that does not key E-Book but is loaded every day as a record from its
   // Drive books. The Owner sees its tonnes this month under his own box, named as a record and left out of the total
   // and the percentage. It never has a Perlu tindakan line, a day chain or a follow-up line.
-  var RECORD = ['KWNN'];
   function records(u, est) {
     if (!u || u.role !== 'Owner') return [];
     var live = ((EA.switches() || {}).live || {})['field-harvest'] || [];
-    return RECORD.filter(function (e) { return e !== est && u.estates.indexOf(e) >= 0 && live.indexOf(e) < 0; });
+    return EA.RECORD_ESTATES.filter(function (e) { return e !== est && u.estates.indexOf(e) >= 0 && live.indexOf(e) < 0; });
   }
   // Every line of every estate, the most urgent first (EA.todoItems' own order: p). The phone's own lines about the
   // person (records not sent, holidays not loaded) are the same at each estate, so they are shown once.
@@ -222,6 +221,7 @@ window.EA = window.EA || {};
   function rest_(s) { return new Date(s + 'T00:00:00').getDay() === 0 || (EA.lists.holidays || []).indexOf(s) >= 0; }
   function lastWork(s) { var d = addDays(s, -1), i = 0; while (rest_(d) && i++ < 9) d = addDays(d, -1); return d; }
   function dm(s) { return EA.ui.dayBm ? t(EA.ui.dayBm[new Date(s + 'T00:00:00').getDay()], ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(s + 'T00:00:00').getDay()]) + ' ' + Number(s.slice(8)) + '/' + Number(s.slice(5, 7)) : s; }
+  function n0(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); }
   function f1(n) { return (Math.round(n * 10) / 10).toLocaleString('en-US', { minimumFractionDigits: 1 }); }
   function hist(e, d) { var c = EA.local.get('fh.hist.' + e + '.' + d.slice(0, 7), null); return c && c.days ? (c.days.filter(function (x) { return x.date === d; })[0] || {}) : null; }   // null = never loaded; {} = loaded, nothing that day
   function crop(e) { return EA.local.get('fh.crop.' + e + '.' + EA.today().slice(0, 7), null); }
@@ -306,6 +306,26 @@ window.EA = window.EA || {};
     for (d = want; d > last && n < 60; d = lastWork(d)) n++;
     return { cl: n === 0 ? 'g' : n === 1 ? 'a' : 'r', n: n, want: want };
   }
+  // 1.156 (Brief_Kawananan_Hari_Penuai v1.0, signed 29 Dec 2026): how many of the book's harvesters harvested on its newest
+  // day, and the lines still waiting for a fix. Counts only, no names. Red under 75% (30 of 40) on a working day.
+  var REC_NEED = 0.75;
+  var HELD = { NAMA: ['nama tiada dalam senarai pekerja', 'name is not on the worker list'], KOD2: ['kod dikongsi dua orang', 'code shared by two people'], KOD: ['kod pekerja tidak betul', 'worker code is not right'],
+    BLOK: ['tiada blok atau dua blok', 'no block, or two blocks'], NOMBOR: ['tandan bukan nombor bulat', 'bunches not a whole number'] };
+  function recDayHtml(rec) {
+    if (!rec) return '';
+    var today = EA.today(), L = (rec.days || []).filter(function (x) { return x.date < today; }), x = L[L.length - 1], h = '';
+    if (x) {
+      var work = new Date(x.date + 'T00:00:00').getDay() !== 0 && (EA.lists.holidays || []).indexOf(x.date) < 0, low = work && x.ha < x.total * REC_NEED;
+      var y = new Date(today + 'T00:00:00'); y.setDate(y.getDate() - 1);
+      var yest = y.getFullYear() + '-' + ('0' + (y.getMonth() + 1)).slice(-2) + '-' + ('0' + y.getDate()).slice(-2), other = x.pr + x.ld + x.ot;
+      h += '<p class="pp-rh' + (low ? ' r' : '') + '" data-ha="' + (low ? 'r' : '') + '"><b>' + (x.date === yest ? t('Menuai semalam ', 'Harvested yesterday ') : t('Menuai ', 'Harvested ') + dm(x.date) + ' ') + x.ha + ' / ' + x.total + '</b>' +
+        [[x.a, 'tidak hadir', 'absent'], [x.rd, 'rehat', 'rest'], [x.l + x.s, 'cuti / sakit', 'leave / sick'], [other, 'kerja lain', 'other work'], [x.nm, 'tidak ditanda', 'not marked']]
+          .filter(function (q) { return q[0]; }).map(function (q) { return ' · ' + t(q[1], q[2]) + ' ' + q[0]; }).join('') + '</p>';
+    }
+    if (rec.held && rec.held.lines) h += '<details class="pp-held"><summary>' + n0(rec.held.lines) + t(' baris menunggu Wawa · ', ' lines wait for Wawa · ') + n0(rec.held.bunches) + t(' tandan belum dimuat', ' bunches not loaded') + '</summary>' +
+      Object.keys(rec.held.why).map(function (k) { var q = rec.held.why[k], w = HELD[k] || [k, k]; return '<p class="hint">' + esc(t(w[0], w[1])) + ': ' + n0(q[0]) + t(' baris · ', ' lines · ') + n0(q[1]) + t(' tandan', ' bunches') + '</p>'; }).join('') + '</details>';
+    return h;
+  }
   function recordHtml(u, est) {
     return records(u, est).map(function (e) {
       var c = crop(e), nm = esc(EA.lists.estateName(e)), tag = ' <small class="pp-rc">' + t('rekod dari Drive', 'record from Drive') + '</small>';
@@ -321,6 +341,7 @@ window.EA = window.EA || {};
         (f.cl === 'g' ? t('Rekod terkini', 'Record up to date') : !last ? t('Tiada lori bulan ini dalam rekod', 'No lorry this month in the record') :
           f.n === 1 ? t('Tiada lori baharu untuk ', 'No new lorry for ') + dm(f.want) : t('Rekod lewat ', 'Record is ') + f.n + t(' hari kerja', ' working days late')) +
         (last ? ' · ' + t('lori terakhir ', 'last lorry ') + dm(last) : '') + '</p>';
+      h += recDayHtml(c.rec);
       return h + '<p class="hint">' + t('Tidak dikira dalam jumlah di atas.', 'Not counted in the total above.') + '</p>';
     }).join('');
   }

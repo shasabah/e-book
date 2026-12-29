@@ -15,6 +15,14 @@ window.EA = window.EA || {};
     var live = ((EA.switches() || {}).live || {})['field-harvest'] || [];
     return [est].concat(u.estates.filter(function (e) { return e !== est && e !== 'SDK' && live.indexOf(e) >= 0; }));
   }
+  // 1.155 (YC Lee 29 Dec 2026, "Add dashboard"): an estate that does not key E-Book but is loaded every day as a record from
+  // its Drive books (Kawananan). It never has a day chain asked of it by this box. Since Brief_Tan_Ikut_Ladang v1.0 (signed
+  // 29 Dec 2026, 2:21 pm) it always counts in the Owner's tonnes, whichever estate is chosen at the top.
+  function records(u) {
+    if (!u || u.role !== 'Owner') return [];
+    var live = ((EA.switches() || {}).live || {})['field-harvest'] || [];
+    return EA.RECORD_ESTATES.filter(function (e) { return u.estates.indexOf(e) >= 0 && live.indexOf(e) < 0; });
+  }
   // Every line of every estate, the most urgent first (EA.todoItems' own order: p). The phone's own lines about the
   // person (records not sent, holidays not loaded) are the same at each estate, so they are shown once.
   P.items = function (u, est) {
@@ -153,21 +161,34 @@ window.EA = window.EA || {};
   function txt(x) { return esc(t(x.bm, x.en || x.bm)); }
   function sub(it) { return [it.est ? EA.lists.estateName(it.est) : '', it.x.sub || ''].filter(Boolean).map(esc).join(' · ') + (EA.todoState ? EA.todoState(it.x) : ''); }
 
-  var tab = 'today', calDay = '', calMonth = '';
+  var cameFrom = '', tab = 'today', calDay = '', calMonth = '';
+  // Part C (core/papan-minggu.js): Minggu for everyone but the plain page; Bulan for the Owner, the Pengurus (Tuan Ramnah at his estate) and HQ.
+  function tabs(u, est) {
+    var a = [['today', 'Hari ini', 'Today']];
+    if (P.weekPage && !PLAIN.test(u.role)) a.push(['week', 'Minggu', 'Week']);
+    if (P.monthPage && (/^(Owner|HQ|Manager)$/.test(u.role) || (u.role === 'Staff' && managerView(est)))) a.push(['month', 'Bulan', 'Month']);
+    return a.concat([['cal', 'Kalendar', 'Calendar']]);
+  }
   P.render = function (box, u, est) {
     if (!box) return;
     var on = P.on(u, est);
     box.hidden = !on;
+    var tk = on && EA.tan && tanKey(u, est);
+    document.body.classList.toggle('tan-on', !!tk);   // the estate page stands alone: the other cards of the first page are hidden
     if (!on) { box.innerHTML = ''; return; }
+    if (tk) { cameFrom = tk.e; EA.tan.render(box, tk.e, tk.co); return; }
+    if (cameFrom) { cameFrom = ''; setTimeout(function () { var x = document.getElementById('pp-mt'); if (x && !location.hash) x.scrollIntoView({ block: 'start' }); }, 0); }
     var field = u.role === 'Staff' || u.role === 'Clerk', list = P.items(u, est), unread = P.unread(u, est), next = u.role === 'Staff' ? nextStep(u, est) : null;
     // The staff: what is late comes first, then the day's next step. The others: the most urgent line that has a button.
     var first = list.filter(function (it) { return !!it.x.go && (!next || it.x.p <= 1); })[0] || null, rest = list.filter(function (it) { return it !== first; });
     var h = '<h1 class="pp-h1">' + (list.length ? list.length + t(' perkara tunggu anda', list.length > 1 ? ' things wait for you' : ' thing waits for you') : unread.length || field ? t('Hari ini', 'Today') : t('Semua siap hari ini', 'All done today')) + '</h1>' +
       '<p class="pp-sub">' + esc(P.dateText()) + '</p>' +
-      '<div class="pp-seg" role="group">' + [['today', 'Hari ini', 'Today'], ['cal', 'Kalendar', 'Calendar']].map(function (x) { return '<button type="button" data-pt="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + t(x[1], x[2]) + '</button>'; }).join('') + '</div>';
+      '<div class="pp-seg" role="group">' + tabs(u, est).map(function (x) { return '<button type="button" data-pt="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + t(x[1], x[2]) + '</button>'; }).join('') + '</div>';
+    if (!tabs(u, est).some(function (x) { return x[0] === tab; })) tab = 'today';
     var S = P.who(u, est) ? sort_(u, est) : null;
     if (S) h = h.replace(/<h1[\s\S]*?<\/h1>/, '<h1 class="pp-h1">' + (S.mine.length || !unread.length ? S.mine.length + t(' perlu keputusan anda', S.mine.length === 1 ? ' needs your decision' : ' need your decision') : t('Hari ini', 'Today')) + '</h1>');
     if (tab === 'cal') { box.innerHTML = h + calHtml(list); wire(box, u, est, null, rows); return; }
+    if (tab === 'week' || tab === 'month') { box.innerHTML = h + (tab === 'week' ? P.weekPage(u, est) : P.monthPage(u, est)); wire(box, u, est, null, []); P.wireWeek(box, function () { P.render(box, u, est); P.load(u, est); }); return; }
     if (S) {
       var all = [], W = whoHtml(S, unread, all), U = unread.length ? '<p class="hint pp-un">' + t('Belum dapat senarai: ', 'List not received yet: ') + names(unread) + '. ' + t('Perlu isyarat.', 'Needs signal.') + '</p>' : '';
       box.innerHTML = h + '<div class="pp-cols"><div>' + U + W + '</div><div>' + tonnesHtml(u, est) + estatesHtml(u, est) + followHtml(u, true) + '</div></div>';
@@ -206,13 +227,14 @@ window.EA = window.EA || {};
     var redraw = function () { P.render(box, u, est); };
     if (first) box.querySelector('#pp-go').onclick = function () { go(u, est, first); };
     box.querySelectorAll('button.pp-it').forEach(function (b) { b.onclick = function () { go(u, est, list[Number(b.dataset.i)]); }; });
-    box.querySelectorAll('[data-pt]').forEach(function (b) { b.onclick = function () { tab = b.dataset.pt; calDay = ''; calMonth = ''; redraw(); }; });
+    box.querySelectorAll('[data-pt]').forEach(function (b) { b.onclick = function () { tab = b.dataset.pt; calDay = ''; calMonth = ''; redraw(); if (tab === 'week' || tab === 'month') P.load(u, est); }; });
     box.querySelectorAll('[data-cd]').forEach(function (b) { b.onclick = function () { calDay = b.dataset.cd; redraw(); }; });
     box.querySelectorAll('[data-cm]').forEach(function (b) { b.onclick = function () { calMonth = b.dataset.cm; calDay = calMonth === EA.today().slice(0, 7) ? '' : calMonth + '-01'; redraw(); }; });
     box.querySelectorAll('[data-es]').forEach(function (b) { b.onclick = function () {   // the estate's day by day record, as Rekod › Harian opens it
       EA.local.set('ea.estate', b.dataset.es);
       if (EA.fh.recView) EA.fh.recView(''); if (EA.fh.history && EA.fh.history.reset) EA.fh.history.reset();
       location.hash = 'field-harvest/history'; }; });
+    box.querySelectorAll('[data-ton]').forEach(function (b) { b.onclick = function () { location.hash = 'tan/' + b.dataset.ton; }; });
     var o = box.querySelector('#pp-late'), w = box.querySelector('#pp-board');
     if (o) o.onclick = function () { EA.lateOpen(u); };
     if (w) w.onclick = function () { EA.lateShare(u); };
@@ -224,6 +246,7 @@ window.EA = window.EA || {};
   function rest_(s) { return new Date(s + 'T00:00:00').getDay() === 0 || (EA.lists.holidays || []).indexOf(s) >= 0; }
   function lastWork(s) { var d = addDays(s, -1), i = 0; while (rest_(d) && i++ < 9) d = addDays(d, -1); return d; }
   function dm(s) { return EA.ui.dayBm ? t(EA.ui.dayBm[new Date(s + 'T00:00:00').getDay()], ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(s + 'T00:00:00').getDay()]) + ' ' + Number(s.slice(8)) + '/' + Number(s.slice(5, 7)) : s; }
+  function n0(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); }
   function f1(n) { return (Math.round(n * 10) / 10).toLocaleString('en-US', { minimumFractionDigits: 1 }); }
   function hist(e, d) { var c = EA.local.get('fh.hist.' + e + '.' + d.slice(0, 7), null); return c && c.days ? (c.days.filter(function (x) { return x.date === d; })[0] || {}) : null; }   // null = never loaded; {} = loaded, nothing that day
   function crop(e) { return EA.local.get('fh.crop.' + e + '.' + EA.today().slice(0, 7), null); }
@@ -238,17 +261,19 @@ window.EA = window.EA || {};
       if (pm !== m) jobs.push(['history', e, pm, 'fh.hist.' + e + '.' + pm], ['crop', e, pm, 'fh.crop.' + e + '.' + pm]);
       jobs.push(['backlog', e, '', 'fh.backlog.' + e]);
     });
+    records(u).forEach(function (e) { if (e !== est) jobs.push(['crop', e, m, 'fh.crop.' + e + '.' + m]); });   // 1.155: tonnes only
+    if ((tab === 'week' || tab === 'month') && P.weekJobs) jobs = P.weekJobs(u, est, tab).concat(jobs);   // the open page's own numbers first; asked only when it is open
     var j = jobs.filter(function (x) { return !at[x[3]] || Date.now() - at[x[3]] > 30 * 60000 || !EA.local.get(x[3], null); })[0];
     if (!j) return;
     busy = true;
-    EA.ask(j[0], j[2] ? { estate: j[1], month: j[2] } : { estate: j[1] }).then(function (r) {
+    EA.ask(j[0], j[0] === 'meet' ? { estate: j[1], week: j[2] } : j[2] ? { estate: j[1], month: j[2] } : { estate: j[1] }).then(function (r) {
       busy = false;
-      var ok = r && (j[0] === 'crop' ? r.harvesters : j[0] === 'history' ? r.days : Array.isArray(r.field));
+      var ok = r && (j[0] === 'crop' ? r.harvesters : j[0] === 'history' ? r.days : j[0] === 'meet' ? r.lines : j[0] === 'program' ? r.programme : j[0] === 'rounds' ? r.lots : Array.isArray(r.field));
       if (!ok) { failAt = Date.now(); return; }
-      EA.local.set(j[3], j[0] === 'history' ? { at: r.at, days: r.days } : r);
+      EA.local.set(j[3], j[0] === 'history' ? { at: r.at, days: r.days } : j[0] === 'rounds' ? { at: Date.now(), rounds: r.rounds, lots: r.lots } : r);
       at = EA.local.get('ea.papanAt', {}) || {}; Object.keys(at).forEach(function (k) { if (Date.now() - at[k] > 3 * 864e5) delete at[k]; });
       at[j[3]] = Date.now(); EA.local.set('ea.papanAt', at);
-      if (!location.hash && EA.renderHome) EA.renderHome(); else P.load(u, est);
+      if ((!location.hash || /^#tan\//.test(location.hash)) && EA.renderHome) EA.renderHome(); else P.load(u, est);
     }, function () { busy = false; failAt = Date.now(); });
   };
 
@@ -277,22 +302,76 @@ window.EA = window.EA || {};
     var c = crop(e); if (!c) return null;
     function mt(x) { var m = (x.months || []).filter(function (y) { return y.month === c.month; })[0]; return m ? Number(m.mt) || 0 : 0; }
     var A = c.areas ? Object.keys(c.areas) : [], nm = EA.lists.areasOf ? EA.lists.areasOf(e) : [];
-    if (A.length < 2) return [{ name: EA.lists.estateName(e), mt: mt(c), b: (c.budget && c.budget.mt) || 0 }];
-    return A.map(function (co) { var a = nm.filter(function (x) { return x.company === co; })[0], q = c.areas[co]; return { name: a ? a.name : co, mt: mt(q), b: (q.budget && q.budget.mt) || 0 }; });
+    if (A.length < 2) return [{ e: e, name: EA.lists.estateName(e), mt: mt(c), b: (c.budget && c.budget.mt) || 0 }];
+    return A.map(function (co) { var a = nm.filter(function (x) { return x.company === co; })[0], q = c.areas[co]; return { e: e, co: co, name: a ? a.name : co, mt: mt(q), b: (q.budget && q.budget.mt) || 0 }; });
   }
+  // The box's lines: each estate (or area) this person sees, then the record estates. The same lines whichever estate is chosen.
+  function tonEstates(u, est) { var rec = records(u); return estates(u, est).filter(function (e) { return rec.indexOf(e) < 0; }).sort(function (a, b) { return u.estates.indexOf(a) - u.estates.indexOf(b); }).concat(rec); }
+  function colour(pct) { return pct >= 100 ? 'g' : pct >= 85 ? 'a' : 'r'; }
   function tonnesHtml(u, est) {
-    var es = estates(u, est), miss = es.filter(function (e) { return !crop(e); }), R = [].concat.apply([], es.map(function (e) { return tonneRows(e) || []; }));
+    var es = tonEstates(u, est), rec = records(u), miss = es.filter(function (e) { return !crop(e); }), R = [].concat.apply([], es.map(function (e) { return tonneRows(e) || []; }));
     var h = '<h2 class="pp-h2">' + t('Tan bulan ini', 'Tonnes this month') + '</h2><section class="pp-card pp-num" id="pp-mt">';
     if (!R.length) return h + '<p class="hint">' + t('Belum dimuat. Perlu isyarat.', 'Not loaded yet. Needs signal.') + '</p></section>';
     var share = EA.fh.workShare(EA.today().slice(0, 7)), all = 0, mt = 0, b = 0;
     R.forEach(function (r) { all += r.mt; if (r.b) { mt += r.mt; b += r.b; } });
-    var due = b * share.frac, pct = due ? Math.round(mt / due * 100) : 0, cl = pct >= 100 ? 'g' : pct >= 85 ? 'a' : 'r', no = R.filter(function (r) { return !r.b; });
+    var due = b * share.frac, pct = due ? Math.round(mt / due * 100) : 0, cl = colour(pct), no = R.filter(function (r) { return !r.b; });
     h += '<b class="pp-big">' + f1(all) + ' <small>' + t('tan', 'tonnes') + '</small></b>';
     if (due) h += '<p class="pp-pct ' + cl + '">' + pct + '% ' + t('daripada yang patut hingga hari ini', 'of what is due by today') + '</p><p class="hint">' + t('Patut ', 'Due ') + f1(due) + ' · ' + t('bajet bulan ', 'month budget ') + f1(b) + '</p><div class="pp-bar"><i class="' + cl + '" style="width:' + Math.min(100, mt / b * 100) + '%"></i><em style="left:' + Math.min(100, share.frac * 100) + '%"></em></div>';
-    if (R.length > 1) h += R.map(function (r) { return '<div class="pp-kv"><span>' + esc(r.name) + '</span><b>' + f1(r.mt) + (r.b ? ' / ' + f1(r.b) : '') + '</b></div>'; }).join('');
+    h += R.map(function (r) {
+      var d = r.b * share.frac, isR = rec.indexOf(r.e) >= 0;
+      return '<button type="button" class="pp-kv pp-tr' + (isR ? ' pp-rec' : '') + '" data-ton="' + esc(r.e + (r.co ? '/' + r.co : '')) + '"' + (isR ? ' data-rec="' + r.e + '"' : '') + '><span>' + esc(r.name) + (isR ? ' <small class="pp-rc">' + t('rekod dari Drive', 'record from Drive') + '</small>' : '') + '</span>' +
+        (d ? '<i class="pp-td ' + colour(Math.round(r.mt / d * 100)) + '" aria-hidden="true"></i>' : '') + '<b>' + f1(r.mt) + (r.b ? ' / ' + f1(r.b) : '') + '</b><span class="pp-ar" aria-hidden="true">›</span></button>' + (isR ? recExtra(r.e) : '');
+    }).join('');
     if (no.length) h += '<p class="hint">' + t('Bajet belum dimuat: ', 'Budget not loaded: ') + no.map(function (r) { return esc(r.name); }).join(', ') + (due ? t(' (tidak dikira dalam %)', ' (not counted in the %)') : '') + '</p>';
     if (miss.length) h += '<p class="hint">' + t('Belum dimuat: ', 'Not loaded yet: ') + names(miss) + '</p>';
     return h + '</section>';
+  }
+  // 1.155: under a record estate's line, whether the record is up to date.
+  // Up to date (YC Lee, 29 Dec 2026, 7:31 am: "I need the alert to show is the record uptode each day"): the daily load
+  // runs at about 10:30 am and brings the lorries up to yesterday. So after 11:00 am the newest lorry should be of the
+  // last working day; before that, of the working day before it. One working day behind is amber (a day with no lorry
+  // happens); two or more is red.
+  function fresh(last) {
+    var today = EA.today(), now = new Date(), late = now.getHours() >= 11, want = lastWork(today), n = 0, d;
+    if (!late) want = lastWork(want);
+    if (!last) return { cl: 'r', n: 99, want: want };
+    for (d = want; d > last && n < 60; d = lastWork(d)) n++;
+    return { cl: n === 0 ? 'g' : n === 1 ? 'a' : 'r', n: n, want: want };
+  }
+  // 1.156 (Brief_Kawananan_Hari_Penuai v1.0, signed 29 Dec 2026): how many of the book's harvesters harvested on its newest
+  // day, and the lines still waiting for a fix. Counts only, no names. Red under 75% (30 of 40) on a working day.
+  var REC_NEED = 0.75;
+  var HELD = { NAMA: ['nama tiada dalam senarai pekerja', 'name is not on the worker list'], KOD2: ['kod dikongsi dua orang', 'code shared by two people'], KOD: ['kod pekerja tidak betul', 'worker code is not right'],
+    BLOK: ['tiada blok atau dua blok', 'no block, or two blocks'], NOMBOR: ['tandan bukan nombor bulat', 'bunches not a whole number'] };
+  function recDayHtml(rec) {
+    if (!rec) return '';
+    var today = EA.today(), L = (rec.days || []).filter(function (x) { return x.date < today; }), x = L[L.length - 1], h = '';
+    if (x) {
+      var work = new Date(x.date + 'T00:00:00').getDay() !== 0 && (EA.lists.holidays || []).indexOf(x.date) < 0, low = work && x.ha < x.total * REC_NEED;
+      var y = new Date(today + 'T00:00:00'); y.setDate(y.getDate() - 1);
+      var yest = y.getFullYear() + '-' + ('0' + (y.getMonth() + 1)).slice(-2) + '-' + ('0' + y.getDate()).slice(-2), other = x.pr + x.ld + x.ot;
+      h += '<p class="pp-rh' + (low ? ' r' : '') + '" data-ha="' + (low ? 'r' : '') + '"><b>' + (x.date === yest ? t('Menuai semalam ', 'Harvested yesterday ') : t('Menuai ', 'Harvested ') + dm(x.date) + ' ') + x.ha + ' / ' + x.total + '</b>' +
+        [[x.a, 'tidak hadir', 'absent'], [x.rd, 'rehat', 'rest'], [x.l + x.s, 'cuti / sakit', 'leave / sick'], [other, 'kerja lain', 'other work'], [x.nm, 'tidak ditanda', 'not marked']]
+          .filter(function (q) { return q[0]; }).map(function (q) { return ' · ' + t(q[1], q[2]) + ' ' + q[0]; }).join('') + '</p>';
+    }
+    if (rec.held && rec.held.lines) h += '<details class="pp-held"><summary>' + n0(rec.held.lines) + t(' baris menunggu Wawa · ', ' lines wait for Wawa · ') + n0(rec.held.bunches) + t(' tandan belum dimuat', ' bunches not loaded') + '</summary>' +
+      Object.keys(rec.held.why).map(function (k) { var q = rec.held.why[k], w = HELD[k] || [k, k]; return '<p class="hint">' + esc(t(w[0], w[1])) + ': ' + n0(q[0]) + t(' baris · ', ' lines · ') + n0(q[1]) + t(' tandan', ' bunches') + '</p>'; }).join('') + '</details>';
+    return h;
+  }
+  function recExtra(e) {
+    var c = crop(e); if (!c) return '';
+    var last = (c.tickets || []).reduce(function (a, x) { return x.date > a ? x.date : a; }, ''), f = fresh(last);
+    return '<p class="pp-fr ' + f.cl + '" data-fresh="' + f.cl + '"><i aria-hidden="true">' + (f.cl === 'g' ? '✓' : '!') + '</i> ' +
+      (f.cl === 'g' ? t('Rekod terkini', 'Record up to date') : !last ? t('Tiada lori bulan ini dalam rekod', 'No lorry this month in the record') :
+        f.n === 1 ? t('Tiada lori baharu untuk ', 'No new lorry for ') + dm(f.want) : t('Rekod lewat ', 'Record is ') + f.n + t(' hari kerja', ' working days late')) +
+      (last ? ' · ' + t('lori terakhir ', 'last lorry ') + dm(last) : '') + '</p>' + recDayHtml(c.rec);
+  }
+  P.crop = crop; P.f1 = f1; P.colour = colour;
+  P.h = { estates: estates, tonEstates: tonEstates, hist: hist, addDays: addDays, rest: rest_, dm: dm, names: names, iso: iso };   // for core/papan-minggu.js
+  // The page behind one line of the box (Brief_Tan_Ikut_Ladang v1.0; core/tan.js): #tan/ESTATE or #tan/ESTATE/AREA.
+  function tanKey(u, est) {
+    var m = /^#tan\/([A-Z0-9]+)(?:\/([A-Z0-9]+))?$/.exec(location.hash);
+    return m && u.role !== 'HQ' && tonEstates(u, est).indexOf(m[1]) >= 0 ? { e: m[1], co: m[2] || '' } : null;
   }
   // HQ's number: days fully keyed this month (every step done, or nothing to do), out of the working days before today.
   function daysHtml(u, est) {

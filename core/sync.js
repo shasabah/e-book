@@ -209,6 +209,14 @@ window.EA = window.EA || {};
   EA.rupaBaru = function () { try { return EA.rupaEstate() || (EA.rupaBaruAllowed() && localStorage.getItem('ea.rupaBaru') === '1'); } catch (e) { return false; } };
   EA.setRupaBaru = function (on) { try { if (on) localStorage.setItem('ea.rupaBaru', '1'); else localStorage.removeItem('ea.rupaBaru'); } catch (e) {} };
   EA.testMode = function () { return !!EA.config.TEST_MODE && !EA.switches().testModeOff; };
+  // 1.156 (Brief_Kawananan_Hari_Penuai v1.0): estates that do not key E-Book but are loaded every day as a record from their
+  // Drive books. The Owner and HQ may read their crop in Rekod, and nothing else of the room opens there.
+  EA.RECORD_ESTATES = ['KWNN'];
+  EA.recordOnly = function (u, estate) {
+    if (!u || (u.role !== 'Owner' && u.role !== 'HQ') || EA.RECORD_ESTATES.indexOf(estate) < 0 || u.estates.indexOf(estate) < 0) return false;
+    var r = EA.rooms.find(function (x) { return x.id === 'field-harvest'; });
+    return !EA.roomLive(r, estate) && !EA.testMode() && !(EA.practice && EA.practice());
+  };
   EA.roomLive = function (r, estate) { if (!r) return false; if (r.state === 'live') return true; var l = (EA.switches().live || {})[r.id] || []; return l.indexOf(estate) >= 0; };
 
   // ID pattern from the rule book: ROOM-ESTATE-PHONE-000123, plus a short tag made once per

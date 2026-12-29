@@ -42,7 +42,7 @@ const { chromium } = require('playwright');
     check(tag + ': the held lines and bunches show', /100 (baris menunggu Wawa|lines wait for Wawa) · 9,499/.test(t));
     check(tag + ': the reasons open with a tap', !(await s.p.isVisible('#pp-mt .pp-held p')) && (await s.p.click('#pp-mt .pp-held summary'), await s.p.isVisible('#pp-mt .pp-held p')) && /5,414/.test(await s.p.textContent('#pp-mt .pp-held')));
     check(tag + ': no names on the page', !/Contoh/.test((await s.p.textContent('#pp-mt'))));
-    check(tag + ': the Owner\'s own total is as before', /110\.0/.test(t) && /79%/.test(t));
+    check(tag + ': Kawananan is in the Owner\'s total and %', /833\.3/.test(t) && /131%/.test(t));
     check(tag + ': fits at 360, no page errors', await wide(s.p) <= 0 && !s.errs.length, s.errs.join('|'));
     await s.cx.close();
   }

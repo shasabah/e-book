@@ -3625,9 +3625,11 @@ function crop_(estate, month) {
     return { harvesters: Object.keys(byW).map(function (k) { return byW[k]; }).sort(function (a, b) { return a.old === b.old ? (a.name < b.name ? -1 : 1) : a.old ? 1 : -1; }),
       blocks: Object.keys(byB).sort().map(function (k) { return byB[k]; }), tickets: tickets, budget: budgetFor_(estate, month, only || null), months: list, imp: imp };
   }
+  // Brief_Tan_Ikut_Ladang v1.0 (signed 29 Dec 2026): every month's target of the year, by the same rule as the month's budget.
+  function targets(only) { var o = {}; for (var i = 1; i <= 12; i++) { var k = year + '-' + ('0' + i).slice(-2), b = budgetFor_(estate, k, only || null); if (b && b.mt) o[k] = b.mt; } return o; }
   var all = build(null);
   var out = { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
-    harvesters: all.harvesters, blocks: all.blocks, tickets: all.tickets, budget: all.budget, months: all.months, imp: all.imp };
+    harvesters: all.harvesters, blocks: all.blocks, tickets: all.tickets, budget: all.budget, months: all.months, imp: all.imp, targets: targets(null) };
   var rec = recDays_(estate, month, names); if (rec) out.rec = rec;   // 1.156
   // v1.137: an estate with more than one area (the Paitan group: SPLT, PJSB = TKRS, 43AC) also gets each area's own crop,
   // in the same shape. Every other estate's answer is exactly as before.
@@ -3635,7 +3637,7 @@ function crop_(estate, month) {
   var list = Object.keys(cos).filter(String);
   if (list.length > 1) {
     out.areas = {};
-    list.sort(function (a, b) { return a === own ? -1 : b === own ? 1 : a < b ? -1 : 1; }).forEach(function (co) { out.areas[co] = build(co); });
+    list.sort(function (a, b) { return a === own ? -1 : b === own ? 1 : a < b ? -1 : 1; }).forEach(function (co) { out.areas[co] = build(co); out.areas[co].targets = targets(co); });
   }
   return out;
 }

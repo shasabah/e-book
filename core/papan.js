@@ -15,14 +15,13 @@ window.EA = window.EA || {};
     var live = ((EA.switches() || {}).live || {})['field-harvest'] || [];
     return [est].concat(u.estates.filter(function (e) { return e !== est && e !== 'SDK' && live.indexOf(e) >= 0; }));
   }
-  // 1.155 (Brief_Muat_Harian_Kawananan v1.0; YC Lee 29 Dec 2026, 7:19 am "I still can't see the tonnage kawanna at my
-  // dashboard", 7:21 am "Add dashboard"): an estate that does not key E-Book but is loaded every day as a record from its
-  // Drive books. The Owner sees its tonnes this month under his own box, named as a record and left out of the total
-  // and the percentage. It never has a Perlu tindakan line, a day chain or a follow-up line.
-  function records(u, est) {
+  // 1.155 (YC Lee 29 Dec 2026, "Add dashboard"): an estate that does not key E-Book but is loaded every day as a record from
+  // its Drive books (Kawananan). It never has a day chain asked of it by this box. Since Brief_Tan_Ikut_Ladang v1.0 (signed
+  // 29 Dec 2026, 2:21 pm) it always counts in the Owner's tonnes, whichever estate is chosen at the top.
+  function records(u) {
     if (!u || u.role !== 'Owner') return [];
     var live = ((EA.switches() || {}).live || {})['field-harvest'] || [];
-    return EA.RECORD_ESTATES.filter(function (e) { return e !== est && u.estates.indexOf(e) >= 0 && live.indexOf(e) < 0; });
+    return EA.RECORD_ESTATES.filter(function (e) { return u.estates.indexOf(e) >= 0 && live.indexOf(e) < 0; });
   }
   // Every line of every estate, the most urgent first (EA.todoItems' own order: p). The phone's own lines about the
   // person (records not sent, holidays not loaded) are the same at each estate, so they are shown once.
@@ -162,12 +161,15 @@ window.EA = window.EA || {};
   function txt(x) { return esc(t(x.bm, x.en || x.bm)); }
   function sub(it) { return [it.est ? EA.lists.estateName(it.est) : '', it.x.sub || ''].filter(Boolean).map(esc).join(' · '); }
 
-  var tab = 'today', calDay = '', calMonth = '';
+  var cameFrom = '', tab = 'today', calDay = '', calMonth = '';
   P.render = function (box, u, est) {
     if (!box) return;
     var on = P.on(u, est);
     box.hidden = !on;
     if (!on) { box.innerHTML = ''; return; }
+    var tk = EA.tan && tanKey(u, est);
+    if (tk) { cameFrom = tk.e; EA.tan.render(box, tk.e, tk.co); return; }
+    if (cameFrom) { cameFrom = ''; setTimeout(function () { var x = document.getElementById('pp-mt'); if (x && !location.hash) x.scrollIntoView({ block: 'start' }); }, 0); }
     var list = P.items(u, est), unread = P.unread(u, est);
     var first = list.filter(function (it) { return !!it.x.go; })[0] || null, rest = list.filter(function (it) { return it !== first; });
     var h = '<h1 class="pp-h1">' + (list.length ? list.length + t(' perkara tunggu anda', list.length > 1 ? ' things wait for you' : ' thing waits for you') : unread.length ? t('Hari ini', 'Today') : t('Semua siap hari ini', 'All done today')) + '</h1>' +
@@ -210,6 +212,7 @@ window.EA = window.EA || {};
       EA.local.set('ea.estate', b.dataset.es);
       if (EA.fh.recView) EA.fh.recView(''); if (EA.fh.history && EA.fh.history.reset) EA.fh.history.reset();
       location.hash = 'field-harvest/history'; }; });
+    box.querySelectorAll('[data-ton]').forEach(function (b) { b.onclick = function () { location.hash = 'tan/' + b.dataset.ton; }; });
     var o = box.querySelector('#pp-late'), w = box.querySelector('#pp-board');
     if (o) o.onclick = function () { EA.lateOpen(u); };
     if (w) w.onclick = function () { EA.lateShare(u); };
@@ -236,7 +239,7 @@ window.EA = window.EA || {};
       if (pm !== m) jobs.push(['history', e, pm, 'fh.hist.' + e + '.' + pm]);
       jobs.push(['backlog', e, '', 'fh.backlog.' + e]);
     });
-    records(u, est).forEach(function (e) { jobs.push(['crop', e, m, 'fh.crop.' + e + '.' + m]); });   // 1.155: tonnes only
+    records(u).forEach(function (e) { if (e !== est) jobs.push(['crop', e, m, 'fh.crop.' + e + '.' + m]); });   // 1.155: tonnes only
     var j = jobs.filter(function (x) { return !at[x[3]] || Date.now() - at[x[3]] > 30 * 60000 || !EA.local.get(x[3], null); })[0];
     if (!j) return;
     busy = true;
@@ -247,7 +250,7 @@ window.EA = window.EA || {};
       EA.local.set(j[3], j[0] === 'history' ? { at: r.at, days: r.days } : r);
       at = EA.local.get('ea.papanAt', {}) || {}; Object.keys(at).forEach(function (k) { if (Date.now() - at[k] > 3 * 864e5) delete at[k]; });
       at[j[3]] = Date.now(); EA.local.set('ea.papanAt', at);
-      if (!location.hash && EA.renderHome) EA.renderHome(); else P.load(u, est);
+      if ((!location.hash || /^#tan\//.test(location.hash)) && EA.renderHome) EA.renderHome(); else P.load(u, est);
     }, function () { busy = false; failAt = Date.now(); });
   };
 
@@ -276,25 +279,31 @@ window.EA = window.EA || {};
     var c = crop(e); if (!c) return null;
     function mt(x) { var m = (x.months || []).filter(function (y) { return y.month === c.month; })[0]; return m ? Number(m.mt) || 0 : 0; }
     var A = c.areas ? Object.keys(c.areas) : [], nm = EA.lists.areasOf ? EA.lists.areasOf(e) : [];
-    if (A.length < 2) return [{ name: EA.lists.estateName(e), mt: mt(c), b: (c.budget && c.budget.mt) || 0 }];
-    return A.map(function (co) { var a = nm.filter(function (x) { return x.company === co; })[0], q = c.areas[co]; return { name: a ? a.name : co, mt: mt(q), b: (q.budget && q.budget.mt) || 0 }; });
+    if (A.length < 2) return [{ e: e, name: EA.lists.estateName(e), mt: mt(c), b: (c.budget && c.budget.mt) || 0 }];
+    return A.map(function (co) { var a = nm.filter(function (x) { return x.company === co; })[0], q = c.areas[co]; return { e: e, co: co, name: a ? a.name : co, mt: mt(q), b: (q.budget && q.budget.mt) || 0 }; });
   }
+  // The box's lines: each estate (or area) this person sees, then the record estates. The same lines whichever estate is chosen.
+  function tonEstates(u, est) { var rec = records(u); return estates(u, est).filter(function (e) { return rec.indexOf(e) < 0; }).sort(function (a, b) { return u.estates.indexOf(a) - u.estates.indexOf(b); }).concat(rec); }
+  function colour(pct) { return pct >= 100 ? 'g' : pct >= 85 ? 'a' : 'r'; }
   function tonnesHtml(u, est) {
-    var es = estates(u, est), miss = es.filter(function (e) { return !crop(e); }), R = [].concat.apply([], es.map(function (e) { return tonneRows(e) || []; }));
+    var es = tonEstates(u, est), rec = records(u), miss = es.filter(function (e) { return !crop(e); }), R = [].concat.apply([], es.map(function (e) { return tonneRows(e) || []; }));
     var h = '<h2 class="pp-h2">' + t('Tan bulan ini', 'Tonnes this month') + '</h2><section class="pp-card pp-num" id="pp-mt">';
-    if (!R.length) return h + '<p class="hint">' + t('Belum dimuat. Perlu isyarat.', 'Not loaded yet. Needs signal.') + '</p>' + recordHtml(u, est) + '</section>';
+    if (!R.length) return h + '<p class="hint">' + t('Belum dimuat. Perlu isyarat.', 'Not loaded yet. Needs signal.') + '</p></section>';
     var share = EA.fh.workShare(EA.today().slice(0, 7)), all = 0, mt = 0, b = 0;
     R.forEach(function (r) { all += r.mt; if (r.b) { mt += r.mt; b += r.b; } });
-    var due = b * share.frac, pct = due ? Math.round(mt / due * 100) : 0, cl = pct >= 100 ? 'g' : pct >= 85 ? 'a' : 'r', no = R.filter(function (r) { return !r.b; });
+    var due = b * share.frac, pct = due ? Math.round(mt / due * 100) : 0, cl = colour(pct), no = R.filter(function (r) { return !r.b; });
     h += '<b class="pp-big">' + f1(all) + ' <small>' + t('tan', 'tonnes') + '</small></b>';
     if (due) h += '<p class="pp-pct ' + cl + '">' + pct + '% ' + t('daripada yang patut hingga hari ini', 'of what is due by today') + '</p><p class="hint">' + t('Patut ', 'Due ') + f1(due) + ' · ' + t('bajet bulan ', 'month budget ') + f1(b) + '</p><div class="pp-bar"><i class="' + cl + '" style="width:' + Math.min(100, mt / b * 100) + '%"></i><em style="left:' + Math.min(100, share.frac * 100) + '%"></em></div>';
-    if (R.length > 1) h += R.map(function (r) { return '<div class="pp-kv"><span>' + esc(r.name) + '</span><b>' + f1(r.mt) + (r.b ? ' / ' + f1(r.b) : '') + '</b></div>'; }).join('');
+    h += R.map(function (r) {
+      var d = r.b * share.frac, isR = rec.indexOf(r.e) >= 0;
+      return '<button type="button" class="pp-kv pp-tr' + (isR ? ' pp-rec' : '') + '" data-ton="' + esc(r.e + (r.co ? '/' + r.co : '')) + '"' + (isR ? ' data-rec="' + r.e + '"' : '') + '><span>' + esc(r.name) + (isR ? ' <small class="pp-rc">' + t('rekod dari Drive', 'record from Drive') + '</small>' : '') + '</span>' +
+        (d ? '<i class="pp-td ' + colour(Math.round(r.mt / d * 100)) + '" aria-hidden="true"></i>' : '') + '<b>' + f1(r.mt) + (r.b ? ' / ' + f1(r.b) : '') + '</b><span class="pp-ar" aria-hidden="true">›</span></button>' + (isR ? recExtra(r.e) : '');
+    }).join('');
     if (no.length) h += '<p class="hint">' + t('Bajet belum dimuat: ', 'Budget not loaded: ') + no.map(function (r) { return esc(r.name); }).join(', ') + (due ? t(' (tidak dikira dalam %)', ' (not counted in the %)') : '') + '</p>';
     if (miss.length) h += '<p class="hint">' + t('Belum dimuat: ', 'Not loaded yet: ') + names(miss) + '</p>';
-    return h + recordHtml(u, est) + '</section>';
+    return h + '</section>';
   }
-  // 1.155: the record estates, one line each, under the Owner's own tonnes: tonnes against the month's target (the
-  // book's own TARGET figure), the share of what is due by today, and whether the record is up to date.
+  // 1.155: under a record estate's line, whether the record is up to date.
   // Up to date (YC Lee, 29 Dec 2026, 7:31 am: "I need the alert to show is the record uptode each day"): the daily load
   // runs at about 10:30 am and brings the lorries up to yesterday. So after 11:00 am the newest lorry should be of the
   // last working day; before that, of the working day before it. One working day behind is amber (a day with no lorry
@@ -326,24 +335,19 @@ window.EA = window.EA || {};
       Object.keys(rec.held.why).map(function (k) { var q = rec.held.why[k], w = HELD[k] || [k, k]; return '<p class="hint">' + esc(t(w[0], w[1])) + ': ' + n0(q[0]) + t(' baris · ', ' lines · ') + n0(q[1]) + t(' tandan', ' bunches') + '</p>'; }).join('') + '</details>';
     return h;
   }
-  function recordHtml(u, est) {
-    return records(u, est).map(function (e) {
-      var c = crop(e), nm = esc(EA.lists.estateName(e)), tag = ' <small class="pp-rc">' + t('rekod dari Drive', 'record from Drive') + '</small>';
-      if (!c) return '<div class="pp-kv pp-rec" data-rec="' + e + '"><span>' + nm + tag + '</span><b>–</b></div><p class="hint">' + t('Belum dimuat. Perlu isyarat.', 'Not loaded yet. Needs signal.') + '</p>';
-      var m = (c.months || []).filter(function (y) { return y.month === c.month; })[0], mt = m ? Number(m.mt) || 0 : 0, b = (c.budget && c.budget.mt) || 0;
-      var last = (c.tickets || []).reduce(function (a, x) { return x.date > a ? x.date : a; }, ''), f = fresh(last);
-      var h = '<div class="pp-kv pp-rec" data-rec="' + e + '"><span>' + nm + tag + '</span><b>' + f1(mt) + (b ? ' / ' + f1(b) : '') + '</b></div>';
-      if (b) {
-        var due = b * EA.fh.workShare(EA.today().slice(0, 7)).frac, pct = due ? Math.round(mt / due * 100) : 0, cl = pct >= 100 ? 'g' : pct >= 85 ? 'a' : 'r';
-        h += '<p class="pp-pct pp-rp ' + cl + '">' + pct + '% ' + t('daripada yang patut hingga hari ini', 'of what is due by today') + '</p>';
-      } else h += '<p class="hint">' + t('Sasaran bulan ini belum dimuat.', 'This month\'s target is not loaded yet.') + '</p>';
-      h += '<p class="pp-fr ' + f.cl + '" data-fresh="' + f.cl + '"><i aria-hidden="true">' + (f.cl === 'g' ? '✓' : '!') + '</i> ' +
-        (f.cl === 'g' ? t('Rekod terkini', 'Record up to date') : !last ? t('Tiada lori bulan ini dalam rekod', 'No lorry this month in the record') :
-          f.n === 1 ? t('Tiada lori baharu untuk ', 'No new lorry for ') + dm(f.want) : t('Rekod lewat ', 'Record is ') + f.n + t(' hari kerja', ' working days late')) +
-        (last ? ' · ' + t('lori terakhir ', 'last lorry ') + dm(last) : '') + '</p>';
-      h += recDayHtml(c.rec);
-      return h + '<p class="hint">' + t('Tidak dikira dalam jumlah di atas.', 'Not counted in the total above.') + '</p>';
-    }).join('');
+  function recExtra(e) {
+    var c = crop(e); if (!c) return '';
+    var last = (c.tickets || []).reduce(function (a, x) { return x.date > a ? x.date : a; }, ''), f = fresh(last);
+    return '<p class="pp-fr ' + f.cl + '" data-fresh="' + f.cl + '"><i aria-hidden="true">' + (f.cl === 'g' ? '✓' : '!') + '</i> ' +
+      (f.cl === 'g' ? t('Rekod terkini', 'Record up to date') : !last ? t('Tiada lori bulan ini dalam rekod', 'No lorry this month in the record') :
+        f.n === 1 ? t('Tiada lori baharu untuk ', 'No new lorry for ') + dm(f.want) : t('Rekod lewat ', 'Record is ') + f.n + t(' hari kerja', ' working days late')) +
+      (last ? ' · ' + t('lori terakhir ', 'last lorry ') + dm(last) : '') + '</p>' + recDayHtml(c.rec);
+  }
+  P.crop = crop; P.f1 = f1; P.colour = colour;
+  // The page behind one line of the box (Brief_Tan_Ikut_Ladang v1.0; core/tan.js): #tan/ESTATE or #tan/ESTATE/AREA.
+  function tanKey(u, est) {
+    var m = /^#tan\/([A-Z0-9]+)(?:\/([A-Z0-9]+))?$/.exec(location.hash);
+    return m && u.role !== 'HQ' && tonEstates(u, est).indexOf(m[1]) >= 0 ? { e: m[1], co: m[2] || '' } : null;
   }
   // HQ's number: days fully keyed this month (every step done, or nothing to do), out of the working days before today.
   function daysHtml(u, est) {

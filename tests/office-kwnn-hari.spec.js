@@ -78,6 +78,16 @@ u.ctx.KWNN_DAY_ = data({ rows: ['KWNNSC260102|1|1:X'] }); o = u.run('kwnnHariWri
 check('a mark the file may not hold: nothing is written', o.error === 'not_written' && o.badLine === 1 && !u.tabs[T]);
 check('no phone may write this tab, not even the Owner\'s', ['Owner', 'HQ', 'Staff', 'Clerk', 'Manager'].every(role => t.run("canWrite_({ role: '" + role + "', user_code: 'X', estates: ['KWNN'] }, 'REC_HARVDAY', { estate: 'KWNN' })") === false));
 
+// ---- every month's target with the crop answer (Brief_Tan_Ikut_Ladang v1.0) ----
+{ const v = build(), put = (tab, x) => { const sh = v.tabs[tab], h = sh.rows[0]; sh.rows.push(h.map(c => x[c] === undefined ? '' : x[c])); };
+  v.tabs.LIST_BUDGET = new Sheet([std.concat(['month', 'budget_mt', 'abw_kg', 'work_days', 'note', 'received_at'])]);
+  const bg = (id, est, co, m, mt, rp) => put('LIST_BUDGET', { id, date: '2026-12-01', company: co, estate: est, status: 'active', replaces: rp || '', month: m, budget_mt: mt });
+  bg('A1', 'SSGT', 'SPLT', '2026-01', 180); bg('A2', 'SSGT', 'SPLT', '2026-01', 166, 'A1'); bg('A3', 'SSGT', 'SPLT', '2026-12', 180); bg('A4', 'SSGT', 'SPLT', '2027-01', 999);
+  bg('P1', 'PTAN', 'SPLT', '2026-12', 275); bg('P2', 'PTAN', 'PJSB', '2026-12', 52); bg('P3', 'PTAN', '43AC', '2026-12', 44);
+  const c1 = v.run("crop_('SSGT', '2026-12')"), c2 = v.run("crop_('PTAN', '2026-12')");
+  check('targets of the year: a replaced target counts once, another year and a month with none are left out', JSON.stringify(c1.targets) === '{"2026-01":166,"2026-12":180}', JSON.stringify(c1.targets));
+  check('and the month\'s own budget is as before', c1.budget.mt === 180);
+  check('the Paitan group: each area its own targets', c2.targets['2026-12'] === 275 && c2.areas.PJSB.targets['2026-12'] === 52 && c2.areas['43AC'].targets['2026-12'] === 44, JSON.stringify(Object.keys(c2.areas || {}))); }
 // ---- the tool that reads the book (made-up book) ----
 const cp = require('child_process'), os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kwnn-'));
 const py = `

@@ -26,7 +26,7 @@
   function saved() { var from = EA.dayAgo(40); return EA.local.get(K.saved, []).filter(function (s) { return s.date >= from; }); }
   function todays() { return saved().filter(function (s) { return s.estate === ctx.estate && s.date === EA.today(); }); }
   function blank() { return { v: 22, date: EA.today(), estate: ctx.estate, lots: {}, dispatch: blankDis() }; }
-  function blankDis() { return { on: false, lot: {}, extra: {}, lorry: '', mill: EA.lists.millsFor(ctx.estate)[0], dn: '', driver: '', ramp_cleared: '', replacing: '' }; }
+  function blankDis() { return { on: false, lot: {}, extra: {}, lorry: '', mill: EA.lists.millsFor(ctx.estate)[0], dn: '', driver: '', time_out: '', ramp_cleared: '', replacing: '' }; }
   function sumOf(o) { return Object.keys(o || {}).reduce(function (a, b) { return a + num(o[b]); }, 0); }
   function loadDraft() {
     var all = EA.local.get(K.draft, {}), d = all[ctx.estate];
@@ -133,6 +133,7 @@
     var d = draft.dispatch;
     el.innerHTML = head + EA.fh.tabs('collect', ctx.user) +
       EA.fh.backlogCard(ctx.estate) +
+      (lrOn() ? '<div id="cl-lorry">' + EA.lorry.cardHtml(ctx.estate) + '</div>' : '') +   // Brief_Rekod_Lori, Part D
       (fixing() ? '<p class="warn"><span class="bm">Membetulkan nota hantar DN ' + esc(d.dn) + '. Yang lama kekal; yang baru menggantikannya.</span><span class="en">Correcting a delivery note. The old one stays on record; this one replaces it.</span> <button type="button" class="btn btn-ghost" id="cl-fixstop">STOP<small>Batal betulkan</small></button></p>' : '') +
 
       // v1.33.1 (Yu Chen, 23 Oct): step 1 is the tractor and loader bringing the FFB to the ramp, with its own
@@ -158,6 +159,7 @@
         '<div class="field"><label for="cl-dn"><span class="bm">No. nota hantar (DN)</span><span class="en">Delivery note no.</span></label><input id="cl-dn" class="text-input" inputmode="numeric" value="' + esc(d.dn) + '"></div>' +
         lorryField(d) +
         '<div class="field"><label for="cl-dr"><span class="bm">Pemandu</span><span class="en">Driver</span></label><input id="cl-dr" class="text-input" value="' + esc(d.driver) + '"></div>' +
+        (EA.lorry.timesOn(ctx.estate) ? EA.lorry.box('cl-to', 'Masa lori keluar', 'Time the lorry leaves the estate, from the DN', d.time_out) : '') +
         '<div class="field"><label for="cl-ml"><span class="bm">Kilang</span><span class="en">Mill or collecting centre</span></label><select id="cl-ml" class="text-input">' +
           EA.lists.millsFor(ctx.estate).concat(['Lain-lain · Other']).map(function (m) { return '<option' + (m === d.mill ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></div>' +
       '</div>' +
@@ -179,6 +181,7 @@
     if ($('#cl-dn')) {
       $('#cl-dn').oninput = function () { draft.dispatch.dn = this.value.replace(/\s/g, ''); keepDraft(); };
       $('#cl-dr').oninput = function () { draft.dispatch.driver = this.value; keepDraft(); };
+      if ($('#cl-to')) $('#cl-to').onchange = $('#cl-to').oninput = function () { draft.dispatch.time_out = this.value; keepDraft(); };
       if ($('#cl-lr')) $('#cl-lr').oninput = function () { draft.dispatch.lorry = this.value.toUpperCase(); keepDraft(); };
       if ($('#cl-lrs')) $('#cl-lrs').onchange = function () {
         if (this.value === '__other') { draft.dispatch.lorryOther = true; draft.dispatch.lorry = ''; } else { draft.dispatch.lorryOther = false; draft.dispatch.lorry = this.value; }
@@ -188,6 +191,7 @@
       $('#cl-rc').onchange = function () { draft.dispatch.ramp_cleared = this.checked ? 'Y' : ''; keepDraft(); };
     }
     $('#cl-save').onclick = save;
+    drawLorry(true);
 
     drawRows();
     wireToday();
@@ -196,11 +200,17 @@
       if (el && document.body.contains(el) && !el.hidden && $('#cl-rows') && !el.contains(document.activeElement)) {
         // v1.112: the estate's own lorries came with the ramp check: draw the pick list once.
         if (ownRegs().length && $('#cl-lr') && !$('#cl-lrs')) return render(el, ctx);
-        drawRows(); $('#cl-today').outerHTML = todayCard(); wireToday();
+        drawRows(); $('#cl-today').outerHTML = todayCard(); wireToday(); drawLorry();
       }
     });
   }
 
+  function lrOn() { return !fixing() && ctx.user.role === 'Staff' && EA.lorry.on(ctx.estate); }
+  function drawLorry(wireOnly) {
+    var box = el && $('#cl-lorry'); if (!box) return;
+    if (!wireOnly) box.innerHTML = EA.lorry.cardHtml(ctx.estate);
+    EA.lorry.wire(box, ctx.estate, function () { drawLorry(); });
+  }
   function drawRows() {
     var list = rows(), on = lorryOn();
     // v1.33.1: one button for "the tractor took everything to the ramp" (each lot collected and cleared).
@@ -310,7 +320,7 @@
       var parts = EA.fh.harvest.takeParts(list, sel), blocks = {};
       parts.forEach(function (h) { blocks[h.block] = (blocks[h.block] || 0) + h.bunches; });
       Object.keys(extra).forEach(function (b) { if (num(extra[b])) blocks[b] = (blocks[b] || 0) + num(extra[b]); });
-      dcopy = { trip: trip, dn: dis.dn, driver: dis.driver.trim(), lorry: dis.lorry.trim(), mill: dis.mill, ramp_cleared: dis.ramp_cleared,
+      dcopy = { trip: trip, dn: dis.dn, driver: dis.driver.trim(), time_out: dis.time_out || '', lorry: dis.lorry.trim(), mill: dis.mill, ramp_cleared: dis.ramp_cleared,
                 blocks: blocks, parts: parts, sel: sel, extra: JSON.parse(JSON.stringify(extra)), bunches: String(sumOf(blocks)) };
     }
     var rec = { date: old ? old.date : EA.today(), estate: ctx.estate, at: EA.ui.hhmm(now), tractor: '', loader: '', lines: lines, dispatch: dcopy, ids: [], disIds: {}, lotIds: {} };
@@ -368,7 +378,7 @@
         var d = s.dispatch;
         var lot = {};
         Object.keys(d.sel || {}).forEach(function (k) { lot[k] = { on: true, n: String(d.sel[k]) }; });
-        draft.dispatch = { on: true, lot: lot, extra: JSON.parse(JSON.stringify(d.extra || {})), lorry: d.lorry || '', mill: d.mill, dn: d.dn || '', driver: d.driver || '',
+        draft.dispatch = { on: true, lot: lot, extra: JSON.parse(JSON.stringify(d.extra || {})), lorry: d.lorry || '', mill: d.mill, dn: d.dn || '', driver: d.driver || '', time_out: d.time_out || '',
                            ramp_cleared: d.ramp_cleared || '', replacing: d.trip };
         draft.lots = {};
         keepDraft(); render(el, ctx);
@@ -380,7 +390,7 @@
   document.addEventListener('ea:sync', function () {
     if (!el || !document.body.contains(el) || el.hidden) return;
     var card = el.querySelector('#cl-today');
-    if (card) { card.outerHTML = todayCard(); wireToday(); }
+    if (card) { card.outerHTML = todayCard(); wireToday(); drawLorry(); }
   });
 
   // v1.88 (Brief_Tutup_Hari_Baru, signed 23 Nov 2026): TUTUP HARI's SEMUA KE RAMP puts a day's lots to the ramp

@@ -22,7 +22,7 @@ window.EA = window.EA || {};
     estates(u, est).forEach(function (e) {
       var r = EA.todoItems(u, e);
       (r ? r.items : []).forEach(function (x) {
-        var own = x.id === 'Q' || /^HOL:/.test(x.id);
+        var own = x.id === 'Q' || /^(HOL|LQ):/.test(x.id);   // LQ: Sugut's lorry request, the same line at each of the manager's estates
         if (own) { if (once[x.id]) return; once[x.id] = 1; }
         out.push({ est: own ? '' : e, x: x, n: out.length });
       });

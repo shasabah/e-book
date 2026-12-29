@@ -131,7 +131,7 @@
     var bl = Object.keys(d.blocks).sort();
     if (!bl.length) bl = [''];   // ramp emptied with no load
     bl.forEach(function (b) {
-      var id = EA.save('FH_DISPATCH', 'FH', estate, { date: rec.date, block: b, trip: trip, dn_no: d.dn, driver: d.driver, bunches: String(num(d.blocks[b])), lorry: d.lorry, mill: d.mill, ramp_cleared: d.ramp_cleared || '', note: '' }, oldB[b] || '').id;
+      var id = EA.save('FH_DISPATCH', 'FH', estate, Object.assign({ date: rec.date, block: b, trip: trip, dn_no: d.dn, driver: d.driver, bunches: String(num(d.blocks[b])), lorry: d.lorry, mill: d.mill, ramp_cleared: d.ramp_cleared || '', note: '' }, d.time_out ? { time_out: d.time_out } : {}), oldB[b] || '').id;   // time_out: Brief_Rekod_Lori, Part B
       rec.ids.push(id); rec.disIds[b] = id; delete oldB[b];
     });
     d.parts.forEach(function (h) {

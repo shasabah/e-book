@@ -491,7 +491,7 @@
     if (!EA.sendLink()) { document.dispatchEvent(new CustomEvent('fh:backlog')); return localBacklog(estate); }
     var b = await EA.ask('backlog', { estate: estate });
     // v1.26.1: keep only a whole answer (a phone showed "b.field is undefined" and the screen would not open).
-    if (b && Array.isArray(b.field)) { EA.local.set(backlogKey(estate), b); document.dispatchEvent(new CustomEvent('fh:backlog')); }
+    if (b && Array.isArray(b.field)) { EA.local.set(backlogKey(estate), b); if (EA.lorry) EA.lorry.take(estate, b.lorry); document.dispatchEvent(new CustomEvent('fh:backlog')); }
     refreshRounds(estate);   // v1.22: rounds for Tambah kerja, after the backlog (never two at once)
     return b;
   }

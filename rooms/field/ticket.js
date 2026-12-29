@@ -54,7 +54,7 @@
   function gradings() { return EA.local.get(K.grades, []).filter(function (g) { return g.date >= daysAgo(70); }); }
   function keepGrading(g) { var list = EA.local.get(K.grades, []).filter(function (x) { return !(x.estate === g.estate && x.ticket_no === g.ticket_no); }); list.push(g); EA.local.set(K.grades, list); }
   function blank() {
-    return { date: EA.today(), estate: ctx.estate, trip: '', lorryBunches: 0, ticket_no: '', time: '', mill: mills()[0], do_no: '', lorry: '', driver: '',
+    return { date: EA.today(), estate: ctx.estate, trip: '', lorryBunches: 0, ticket_no: '', time: '', time_in: '', mill: mills()[0], do_no: '', lorry: '', driver: '',
              w1: '', w2: '', ded: '', nett: '', blocks: {}, note: '', replacing: '', dnLots: [], tripDn: '' };
   }
   function loadDraft() {
@@ -193,7 +193,9 @@
         field('tk-do', 'No. DO / DN', 'DO no. = our delivery note no.; finds the lorry and its lots', draft.do_no, 'numeric', '') +
       '</div><div id="tk-tripbox"></div><div class="fields">' +
         '<div class="field"><label for="tk-date"><span class="bm">Tarikh</span><span class="en">Date on the ticket</span></label><input id="tk-date" type="date" class="text-input" value="' + esc(draft.date) + '" max="' + EA.today() + '"></div>' +
-        field('tk-time', 'Masa', 'Time, e.g. 15.34', draft.time, 'decimal', '') +
+        (EA.lorry.timesOn(ctx.estate) ? EA.lorry.box('tk-tin', 'Masa masuk', 'Time in, at the mill or centre', draft.time_in) +
+          EA.lorry.box('tk-time', 'Masa keluar', 'Time out', draft.time, draft.time && !EA.lorry.clock(draft.time) ? EA.t('Dulu ditulis ', 'Written before as ') + '<b>' + esc(draft.time) + '</b>. ' + EA.t('Pilih semula jika tahu pagi atau petang.', 'Pick it again if you know morning or evening.') : '') + '<p class="hint" id="tk-tw" role="status"></p>' :
+          field('tk-time', 'Masa', 'Time, e.g. 15.34', draft.time, 'decimal', '')) +
         '<div class="field"><label for="tk-mill"><span class="bm">Kilang</span><span class="en">Mill or collecting centre</span></label><select id="tk-mill" class="text-input">' +
           mOpts.map(function (m) { return '<option' + (m === draft.mill ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></div>' +
         field('tk-lorry', 'No. lori', 'Lorry no.', draft.lorry, 'text', '') +
@@ -232,6 +234,13 @@
         if (id === 'tk-do' && draft.trip && draft.tripDn && draft.do_no !== draft.tripDn) { draft.trip = ''; draft.lorryBunches = 0; draft.dnLots = []; draft.blocks = {}; keepDraft(); matchDn() || render(el, ctx); var i2 = $('#tk-do'); if (i2) { i2.focus(); i2.setSelectionRange(i2.value.length, i2.value.length); } }
       };
     });
+    // Brief_Rekod_Lori, Part B: the phone's clock for time in and time out. Neither ever stops a save.
+    if ($('#tk-tin')) {
+      var tw = function () { var a = $('#tk-tin').value, b = $('#tk-time').value; $('#tk-tw').textContent = a && b && b < a ? EA.t('Masa keluar lebih awal daripada masa masuk. Semak tiket.', 'Time out is before time in. Check the ticket.') : ''; };
+      $('#tk-tin').oninput = $('#tk-tin').onchange = function () { draft.time_in = this.value; keepDraft(); tw(); };
+      $('#tk-time').onchange = $('#tk-time').oninput = function () { draft.time = this.value; keepDraft(); tw(); };
+      tw();
+    }
     $('#tk-date').onchange = function () { draft.date = this.value || EA.today(); keepDraft(); };
     $('#tk-mill').onchange = function () { draft.mill = this.value; keepDraft(); };
     $('#tk-save').onclick = save;
@@ -348,16 +357,16 @@
     if (p.length) return problemSheet(p, 'tp-ok');
     var old = draft.replacing ? saved().find(function (t) { return t.key === draft.replacing; }) : null;
     var t = { key: old ? old.key : ctx.estate + '-' + draft.ticket_no + '-' + Date.now().toString(36), date: draft.date, estate: ctx.estate,
-              ticket_no: draft.ticket_no, trip: draft.trip, lorryBunches: draft.lorryBunches, time: draft.time, mill: draft.mill, do_no: draft.do_no,
+              ticket_no: draft.ticket_no, trip: draft.trip, lorryBunches: draft.lorryBunches, time: draft.time, time_in: draft.time_in || '', mill: draft.mill, do_no: draft.do_no,
               lorry: draft.lorry.trim(), driver: draft.driver.trim(), w1: draft.w1, w2: draft.w2, ded: draft.ded, nettKg: c.nettKg, nett: c.nett,
               bunches: c.bunches, abw: c.abw, split: c.split, harv: c.harv, balance: c.balance, note: draft.note.trim(),
               source: c.source, dnLots: JSON.parse(JSON.stringify(draft.dnLots || [])), blocks: JSON.parse(JSON.stringify(draft.blocks || {})), tripDn: draft.tripDn || '',
               keyedName: ctx.user.name, rev: old ? (old.rev || 1) + 1 : 1, ids: { blocks: {}, harv: {} } };
     try {
       EA.batchStart();
-      t.ids.ticket = EA.save(TAB, ROOM, ctx.estate, { date: t.date, ticket_no: t.ticket_no, trip: t.trip, mill: t.mill, do_no: t.do_no, lorry: t.lorry, driver: t.driver, time: t.time,
+      t.ids.ticket = EA.save(TAB, ROOM, ctx.estate, Object.assign({ date: t.date, ticket_no: t.ticket_no, trip: t.trip, mill: t.mill, do_no: t.do_no, lorry: t.lorry, driver: t.driver, time: t.time,
         first_kg: String(kg(t.w1) || ''), second_kg: String(kg(t.w2) || ''), deduct_kg: String(num(t.ded)), nett_kg: String(t.nettKg), nett_mt: String(t.nett),
-        bunches: String(t.bunches), lorry_bunches: String(t.lorryBunches || ''), abw_kg: String(t.abw), note: t.note }, old ? old.ids.ticket : '').id;
+        bunches: String(t.bunches), lorry_bunches: String(t.lorryBunches || ''), abw_kg: String(t.abw), note: t.note }, t.time_in ? { time_in: t.time_in } : {}), old ? old.ids.ticket : '').id;
       var oldB = old ? Object.assign({}, old.ids.blocks) : {};
       c.blocks.forEach(function (b) {
         t.ids.blocks[b] = EA.save(TAB_BLK, ROOM, ctx.estate, { date: t.date, ticket_no: t.ticket_no, block: b, bunches: String(c.split[b].bunches), mt: String(c.split[b].mt) },
@@ -518,7 +527,7 @@
         var t = saved().find(function (x) { return x.key === b.dataset.tfix; });
         if (!t) return;
         var d = blank();
-        Object.assign(d, { date: t.date, trip: t.trip, lorryBunches: t.lorryBunches || 0, ticket_no: t.ticket_no, time: t.time, mill: t.mill, do_no: t.do_no, lorry: t.lorry, driver: t.driver,
+        Object.assign(d, { date: t.date, trip: t.trip, lorryBunches: t.lorryBunches || 0, ticket_no: t.ticket_no, time: t.time, time_in: t.time_in || '', mill: t.mill, do_no: t.do_no, lorry: t.lorry, driver: t.driver,
                   w1: t.w1, w2: t.w2, ded: t.ded || '', nett: String(t.nettKg || Math.round(t.nett * 1000)), note: t.note || '', replacing: t.key,
                   dnLots: JSON.parse(JSON.stringify(t.dnLots || [])), tripDn: t.tripDn || '' });
         if (t.source === 'dn') d.blocks = JSON.parse(JSON.stringify(t.blocks || {}));

@@ -1004,6 +1004,10 @@
     // 1.144 Servis kenderaan
     bad_machine: ['Kenderaan ini tiada dalam senarai servis estet.', 'This vehicle is not on the estate\'s service list.'],
     svc_waiting: ['Servis kenderaan ini sudah dikunci dan menunggu Liew.', 'This vehicle\'s service is already keyed and waits for Liew.'],
+    lr_open: ['Sudah ada satu permintaan lori yang belum selesai.', 'A lorry request is already open.'],
+    lr_gone: ['Permintaan lori ini sudah ditutup.', 'This lorry request is already closed.'],
+    lr_estate: ['Ladang ini ada lori sendiri. Tiada permintaan lori.', 'This estate has its own lorry. No request is needed.'],
+    lr_day: ['Pilih hari ini atau esok.', 'Pick today or tomorrow.'], lr_time: ['Isi masa lori sampai.', 'Key the time the lorry arrives.'], lr_why: ['Pilih sebab.', 'Pick why.'],
     bad_meter: ['Bacaan meter tidak boleh lebih rendah daripada bacaan lepas.', 'The meter reading cannot be lower than the last one.'],
     bad_items: ['Tanda sekurang-kurangnya satu bahan yang ditukar.', 'Tick at least one material that was changed.'],
     bad_photos: ['Gambar tidak cukup: meter dan penapis lama, dan bil jika bengkel luar.', 'Not enough photos: the meter and the old filters, and the bill for an outside workshop.'],

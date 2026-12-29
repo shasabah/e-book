@@ -200,7 +200,15 @@ window.EA = window.EA || {};
     // Brief_Rekod_Lori v1.0 (signed by YC Lee 29 Dec 2026 11:27 am), Part A: which lorry, and a print button on the four pages
     { key: 'lorimt', bm: 'Lori di muka MT · cetak setiap muka', en: 'Lorry on the MT page · print each page',
     nbm: 'Rekod › MT: lajur Lori dengan tanda Sendiri, dari ladang lain atau Kontraktor, dan kotak Ikut lori. Butang CETAK MUKA INI di muka tandan, MT, ABW dan hari tuai. Tiada isian baru.',
-    nen: 'Records › MT: a Lorry column marked Own, from another estate or Contractor, and a By lorry box. A PRINT THIS PAGE button on the bunches, MT, ABW and harvest days pages. Nothing new to key.' }];
+    nen: 'Records › MT: a Lorry column marked Own, from another estate or Contractor, and a By lorry box. A PRINT THIS PAGE button on the bunches, MT, ABW and harvest days pages. Nothing new to key.' },
+    // Brief_Rekod_Lori v1.2, Part B: the time the lorry leaves, and time in at the mill
+    { key: 'lorimasa', bm: 'Masa lori', en: 'Lorry times',
+    nbm: 'DN: Masa lori keluar. Tiket kilang: Masa masuk dan Masa keluar, dengan jam telefon. Masa yang kosong tidak menghalang simpan.',
+    nen: 'DN: the time the lorry leaves. Mill ticket: time in and time out, with the phone\'s clock. An empty time never stops a save.' },
+    // Brief_Rekod_Lori v1.2, Part D: Sugut asks for a lorry, the Pengurus answers
+    { key: 'mintalori', bm: 'Minta lori (Sugut)', en: 'Request a lorry (Sugut)',
+    nbm: 'Hari ini dan Ke ramp & lori: MINTA LORI, hari ini atau esok. Pengurus jawab LORI DATANG dengan masa, atau TIDAK BOLEH dengan sebab. DN pertama selepas itu menutup permintaan. Hanya Sugut.',
+    nen: 'Hari ini and To the ramp & lorry: REQUEST LORRY, today or tomorrow. The manager answers LORRY COMING with the time, or CANNOT with why. The first DN after it closes the request. Sugut only.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

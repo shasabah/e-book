@@ -9,7 +9,7 @@ window.EA = window.EA || {};
   var CACHE = 'ea.todo.', ROLES = /^(Staff|Clerk|Manager|Owner|HQ)$/, asking = false;
   function esc(s) { return EA.ui.esc(s); }
   function cached(u, est) { var c = EA.local.get(CACHE + est, null); return c && c.code === u.code ? c : null; }
-  function keep(u, j) { try { EA.local.set(CACHE + j.estate, { at: Date.now(), code: u.code, items: j.items || [] }); } catch (e) {} }
+  function keep(u, j) { if (EA.lorry && j.lorry) EA.lorry.take(j.estate, j.lorry); try { EA.local.set(CACHE + j.estate, { at: Date.now(), code: u.code, items: j.items || [] }); } catch (e) {} }
   // Lines the phone knows itself.
   function localItems(u, est) {
     var out = [], now = new Date();
@@ -64,9 +64,11 @@ window.EA = window.EA || {};
     // v1.43: the phone and the office may both know a line. v1.57: the office's copy carries the answer state
     // (ask, st, ans), so it is laid over the phone's own copy of the same line.
     items = items.filter(function (x) { var f = seen[x.id]; if (f) { if (x.ask) { f.ask = x.ask; f.st = x.st; f.ans = x.ans; } return false; } seen[x.id] = Object.assign({}, x); return true; }).map(function (x) { return seen[x.id]; });
+    if (EA.lorry) items = EA.lorry.fold(items);
     items.sort(function (a, b) { return a.p - b.p; });
     return { items: items, at: c ? c.at : 0 };
   };
+  EA.todoKeep = function (u, est, j) { j.estate = j.estate || est; keep(u, j); if (!location.hash && EA.renderHome) EA.renderHome(); };
   var peekFail = 0;   // v1.65: an office that answers "busy" is not asked again for 30 seconds
   EA.todoPeek = function (u, est) {
     if (Date.now() - peekFail < 30000) return;
@@ -166,7 +168,10 @@ window.EA = window.EA || {};
     var t = EA.todoItems(u, est);
     if (!t) { box.innerHTML = ''; box.hidden = true; return; }
     box.hidden = false;
-    if (!t.items.length) {
+    // Brief_Rekod_Lori, Part D: MINTA LORI stands under the "panggil lori" line; an open request also shows with no such line.
+    var lrS = u.role === 'Staff' && EA.lorry && EA.lorry.on(est) ? { s: EA.lorry.state(est) } : null, lrAt = lrS ? t.items.findIndex(function (x) { return /^RP:/.test(x.id); }) : -1;
+    var lr = !!lrS && (lrAt >= 0 || !!(lrS.s && (lrS.s.st === 'ask' || lrS.s.st === 'yes' || (lrS.s.st === 'no' && String(lrS.s.ansAt).slice(0, 10) === EA.today()))));
+    if (!t.items.length && !lr) {
       box.innerHTML = t.at ? '<div class="td-done">✓ ' + EA.t('Tiada tindakan sekarang', 'Nothing to do now') + '</div>' : '';
       return;
     }
@@ -175,8 +180,9 @@ window.EA = window.EA || {};
       t.items.map(function (x, i) {
         var tap = !!x.go;
         return '<' + (tap ? 'button type="button"' : 'div') + ' class="td-it" data-i="' + i + '"><span class="td-ic ' + (COLOR[x.p] || 'b') + '">' + esc(x.ic || '!') + '</span>' +
-          '<span class="td-t">' + esc(EA.t(x.bm, x.en || x.bm)) + (x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + stTag(x) + '</span>' + (tap ? '<span class="td-go">›</span>' : '') + '</' + (tap ? 'button' : 'div') + '>';
-      }).join('') + (nAsk ? '<div class="actions"><button class="btn btn-main" type="button" id="td-ans">ANSWER · ' + nAsk + '<small>JAWAB · ' + nAsk + '</small></button></div>' : '') + '</section>';
+          '<span class="td-t">' + esc(EA.t(x.bm, x.en || x.bm)) + (x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + stTag(x) + '</span>' + (tap ? '<span class="td-go">›</span>' : '') + '</' + (tap ? 'button' : 'div') + '>' + (i === lrAt ? '<div id="td-lorry">' + EA.lorry.cardHtml(est) + '</div>' : '');
+      }).join('') + (lr && lrAt < 0 ? '<div id="td-lorry">' + EA.lorry.cardHtml(est) + '</div>' : '') + (nAsk ? '<div class="actions"><button class="btn btn-main" type="button" id="td-ans">ANSWER · ' + nAsk + '<small>JAWAB · ' + nAsk + '</small></button></div>' : '') + '</section>';
+    if (lr) EA.lorry.wire(box, est, function () { if (box.isConnected && !location.hash) EA.renderTodo(box, u, est); });
     if (nAsk) box.querySelector('#td-ans').onclick = function () { EA.askLate(u, est); };
     box.querySelectorAll('button.td-it').forEach(function (b) {
       b.onclick = function () {
@@ -191,6 +197,7 @@ window.EA = window.EA || {};
     if (x.go === 'mgr') return mgrSheet(u, est, x);     // v1.58: the Pengurus's three buttons
     if (x.go === 'help') return helpSheet(u, est, x);   // v1.58: HQ arranges what the Pengurus asked for
     if (x.go === 'jobok') return jobSheet(u, est, x);
+    if (x.go === 'lorry') return EA.lorry.answerSheet(u, est, x);   // Brief_Rekod_Lori, Part D
     if (x.go === 'fix') { EA.local.set('fh.fixGo', Object.assign({ estate: est }, x.fix)); location.hash = 'field-harvest'; return; }
     location.hash = x.go.replace(/^#/, '');
   };

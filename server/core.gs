@@ -91,11 +91,14 @@ var ROOM_TABS = {
   // of work; loader Y/N for a tractor carrying fruit. A correction is a new row replacing the old one (Rule 4).
   FH_MACHDAY: ['chit', 'reg_no', 'kind', 'state', 'worker_id', 'work', 'task_code', 'block', 'loader', 'why', 'driver_do', 'note'],
   FH_COLLECT: ['block', 'lot', 'bunches', 'cleared', 'tractor', 'loader', 'note'],
-  FH_DISPATCH: ['bunches', 'lorry', 'mill', 'ramp_cleared', 'note', 'block', 'trip', 'dn_no', 'driver'],
+  FH_DISPATCH: ['bunches', 'lorry', 'mill', 'ramp_cleared', 'note', 'block', 'trip', 'dn_no', 'driver', 'time_out'],   // time_out: the time the lorry leaves the estate, from the DN (Brief_Rekod_Lori, Part B)
   // The lots ticked on a delivery note: one row per harvester line on the lorry (v19).
   FH_DISPATCH_LOT: ['trip', 'dn_no', 'block', 'lot', 'work_id', 'date_cut', 'worker_id', 'bunches'],
   FH_TICKET: ['ticket_no', 'trip', 'mill', 'do_no', 'lorry', 'driver', 'time', 'first_kg', 'second_kg', 'deduct_kg', 'nett_kg', 'nett_mt',
-              'bunches', 'abw_kg', 'note', 'lorry_bunches', 'mill_bunches', 'rej_ur', 'rej_emp', 'rej_rott', 'rej_mt'],
+              'bunches', 'abw_kg', 'note', 'lorry_bunches', 'mill_bunches', 'rej_ur', 'rej_emp', 'rej_rott', 'rej_mt', 'time_in'],   // time_in: in at the mill; time stays the time out (Brief_Rekod_Lori, Part B)
+  // Brief_Rekod_Lori v1.2, Part D: a lorry request (kind ask) and the manager's answer (yes with the time it comes, no with why; ref = the
+  // ask; the newest answer stands). Nothing closes it by hand: the first DN keyed after it does (lrState_).
+  FH_LORRYREQ: ['kind', 'ref', 'bunches', 'mt', 'day', 'arrive', 'reason'],
   // The mill's grading sheet, one row per ticket, keyed by the estate clerk (v16).
   FH_GRADING: ['ticket_no', 'sample', 'mill_bunches', 'g_ur', 'g_udr', 'g_or', 'g_r', 'g_eb', 'g_rt', 'g_ls', 'g_pd', 'g_pf', 'g_ds', 'g_dt', 'g_dr',
                'rej_ur', 'rej_eb', 'rej_rt', 'loose_kg', 'penalty_pct', 'grade_flag'],
@@ -537,6 +540,7 @@ function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && ((isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
   if (tab === 'FH_FORMCHECK') return formMay_(user, row, keraniKerja);   // 1.147
   if (tab === 'FH_MEET') return meetMay_(user, row);   // 1.152
+  if (tab === 'FH_LORRYREQ') return lrMay_(user, row);
   // v1.49 SEMAK PETAK: the Staf bertugas ticks which lots have had the round (LIST_LOTSTART), for his own estate.
   // It is a record of field work, not a shared list, so the staff may write it; every tick is a new row.
   if (tab === 'LIST_LOTSTART') return r === 'Staff' || r === 'Owner' || r === 'HQ';
@@ -562,7 +566,7 @@ function saveRow(user, tab, row) {
   if (beforeLive_(user, row, tab)) return { ok: true, skipped: 'before_live' };
   CLOSED_MEMO_ = null;
   if (dayLocked_(user, tab, row)) return { ok: false, error: 'day_closed' };
-  var dc = dayCloseCheck_(user, tab, row) || formCheckErr_(user, tab, row) || svcErr_(user, tab, row) || meetErr_(user, tab, row); if (dc) return { ok: false, error: dc };
+  var dc = dayCloseCheck_(user, tab, row) || formCheckErr_(user, tab, row) || svcErr_(user, tab, row) || meetErr_(user, tab, row) || lrErr_(user, tab, row); if (dc) return { ok: false, error: dc };
   if (tab === 'FH_MUSTER') { CLASH_ = null; var cl = chitClash_(row); if (cl) return { ok: false, error: cl }; }   // 1.130
   row.keyed_by = user.user_code;                 // always the person whose key it is
   row.received_at = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
@@ -615,6 +619,67 @@ function ticketed_(estate) {
   if (TICKETED_[estate]) return TICKETED_[estate];
   var m = {}; standingRows_('FH_TICKET', estate).forEach(function (r) { if (r.trip) m[r.trip] = true; });
   return (TICKETED_[estate] = m);
+}
+// ---------- Minta lori (Brief_Rekod_Lori v1.2, Part D; signed by YC Lee 29 Dec 2026 11:27 am, sample agreed 11:42 am) ----------
+// Sugut has no lorry of its own. The staff taps MINTA LORI: the time, the tonnes on the ramp and today or tomorrow are kept.
+// The Pengurus answers LORI DATANG with the time, or TIDAK BOLEH with why. The first DN keyed after it closes it. One open
+// request at a time; a DN needs no request. A request nobody used ends two days after the day it was wanted for.
+var LR_EST = ['SSGT'];
+var LR_WHY = ['Lori di ladang lain', 'Lori rosak', 'Jalan rosak', 'Kilang tutup'];
+function lrMay_(user, row) {
+  var k = String((row || {}).kind);
+  if (isPractice_(user)) return true;   // Latihan: any position tries both hands
+  return k === 'ask' ? user.role === 'Staff' : (k === 'yes' || k === 'no') && user.role === 'Manager';
+}
+// Was row b keyed after row a? In the same minute, the phone's own number decides; from two phones, it counts as after.
+function lrAfter_(a, b) {
+  var x = String(a.keyed_at).slice(0, 16), y = String(b.keyed_at).slice(0, 16); if (x !== y) return y > x;
+  var n = function (r) { var m = /-(\d{6})-/.exec(String(r.id)); return m ? Number(m[1]) : 0; };
+  return String(a.phone) !== String(b.phone) || n(b) > n(a);
+}
+function lrState_(est) {
+  var rows = standingRows_('FH_LORRYREQ', est), ask = null, ans = null, dn = null;
+  rows.forEach(function (r) { if (r.kind === 'ask' && (!ask || String(r.keyed_at) >= String(ask.keyed_at))) ask = r; });
+  if (!ask) return null;
+  rows.forEach(function (r) { if (String(r.ref) === ask.id && (!ans || String(r.keyed_at) >= String(ans.keyed_at))) ans = r; });
+  readRows_('FH_DISPATCH', est).all.forEach(function (r) {   // a corrected DN keeps the time of the first one
+    if (r.status !== 'active' || String(r.replaces) || !(Number(r.bunches) > 0) || !live_(r) || !lrAfter_(ask, r)) return;
+    if (!dn || String(r.keyed_at) < String(dn.keyed_at)) dn = r;
+  });
+  var un = {}, day = String(ask.day).slice(0, 10);
+  try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}
+  var o = { ref: ask.id, at: String(ask.keyed_at).slice(0, 16), by: un[ask.keyed_by] || String(ask.keyed_by), n: Number(ask.bunches) || 0, mt: Number(ask.mt) || 0, day: day,
+    st: dn ? 'done' : ans && ans.kind === 'no' ? 'no' : todayKL_() > dayAdd_(day, 2) ? 'old' : ans ? 'yes' : 'ask' };
+  if (ans) { o.ansAt = String(ans.keyed_at).slice(0, 16); o.ansBy = un[ans.keyed_by] || String(ans.keyed_by); o.arrive = String(ans.arrive || ''); o.reason = String(ans.reason || ''); }
+  if (dn) { o.trip = String(dn.trip); o.dn = String(dn.dn_no); o.out = String(dn.time_out || ''); o.doneAt = String(dn.keyed_at).slice(0, 16); }
+  return o;
+}
+// What the staff's phone needs: whether this estate asks for a lorry at all, and the last request.
+function lrFor_(est) { return LR_EST.indexOf(est) >= 0 && !ownLorries_(est).length ? { est: est, req: lrState_(est) } : null; }
+function lrErr_(user, tab, row, adding) {
+  if (String(tab) !== 'FH_LORRYREQ') return '';
+  var est = String(row.estate), k = String(row.kind), d = String(row.date), day = String(row.day);
+  if (standingRows_('FH_LORRYREQ', est).some(function (r) { return r.id === row.id; })) return '';   // sent again: answered as before
+  if (!lrFor_(est)) return 'lr_estate';
+  var s = lrState_(est), open = s && (s.st === 'ask' || s.st === 'yes');
+  if (k === 'ask') {
+    if (day !== d && day !== dayAdd_(d, 1)) return 'lr_day';
+    return open || (adding || []).some(function (r) { return r.kind === 'ask' && r.estate === est; }) ? 'lr_open' : '';
+  }
+  if (!s || String(row.ref) !== s.ref || (!open && s.st !== 'no')) return 'lr_gone';   // closed by a DN, or a newer request stands
+  if (k === 'yes') return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(row.arrive)) ? '' : 'lr_time';
+  return LR_WHY.indexOf(String(row.reason)) >= 0 ? '' : 'lr_why';
+}
+// The Pengurus who covers the estate, whichever of his estates he is looking at. No staff of another estate ever sees it.
+function lrTodo_(user, add, un) {
+  LR_EST.forEach(function (est) {
+    if (user.estates.indexOf(est) < 0 || !lrFor_(est)) return;
+    var s = lrState_(est); if (!s || (s.st !== 'ask' && s.st !== 'yes')) return;
+    var nm = { SSGT: 'Sugut' }[est] || est, q = Object.assign({ est: est }, s), t = s.at.slice(11), mt = s.mt ? ' · ~' + s.mt.toFixed(1) + ' tan' : '';
+    var when = s.day === todayKL_() ? ['untuk hari ini', 'for today'] : ['untuk ' + shortD_(s.day), 'for ' + shortD_(s.day)];
+    if (s.st === 'ask') add({ id: 'LQ:' + s.ref, p: 1, ic: 'LR', bm: nm + ' minta lori' + mt, en: nm + ' asks for a lorry' + mt, sub: s.by + ' · diminta ' + shortD_(s.at) + ' ' + t + ' · ' + when[0], go: 'lorry', lorry: q });
+    else add({ id: 'LQ:' + s.ref, p: 4, ic: 'LR', bm: nm + ' · lori datang ' + s.arrive, en: nm + ' · lorry coming ' + s.arrive, sub: 'Dijawab ' + s.ansAt.slice(11) + ' · tekan untuk tukar jawapan', go: 'lorry', lorry: q });
+  });
 }
 // ---------- 1.140 Tiket dulu, DN kemudian (Brief_Tiket_Dulu_DN_Kemudian v1.0, YC Lee 23 Dec 2026 11:14 am "Sign") ----------
 // The clerk may save a mill ticket before the staff keys its DN ("menunggu DN": a ticket with a DO no. and no trip).
@@ -759,7 +824,7 @@ function saveBatch(user, items) {
       if (beforeLive_(user, row, tab)) { results.push({ id: id, ok: true, skipped: 'before_live' }); return; }
       // v1.43: a closed day takes no new rows (C / C2 corrections excepted); a day close must be for a day with a chit.
       if (dayLocked_(user, tab, row)) return fail('day_closed');
-      var dcErr = dayCloseCheck_(user, tab, row) || formCheckErr_(user, tab, row) || svcErr_(user, tab, row, t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; })) || meetErr_(user, tab, row, tab === 'FH_MEET' ? t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; }) : null); if (dcErr) return fail(dcErr);
+      var dcErr = dayCloseCheck_(user, tab, row) || formCheckErr_(user, tab, row) || svcErr_(user, tab, row, t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; })) || meetErr_(user, tab, row, tab === 'FH_MEET' ? t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; }) : null) || lrErr_(user, tab, row, tab === 'FH_LORRYREQ' ? t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; }) : null); if (dcErr) return fail(dcErr);
       if (tab === 'FH_MUSTER') { var clErr = chitClash_(row, t.add.map(function (v) { var o = {}; t.head.forEach(function (c, i) { o[c] = v[i]; }); return o; })); if (clErr) return fail(clErr); }   // 1.130
       row.keyed_by = user.user_code;
       row.received_at = now;
@@ -1029,7 +1094,7 @@ function backlog(estate) {
   var b = calcBacklog(cut, col, dis, Utilities.formatDate(now, 'Asia/Kuala_Lumpur', 'yyyy-MM-dd'));
   return { ok: true, estate: estate, at: Utilities.formatDate(now, 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
            field: b.field, fieldTotal: b.fieldTotal, ramp: b.ramp, checks: b.checks, grading: gradingAlerts_(estate, now), tonnage: tonnageMtd_(estate, now),
-           rain: dmsRain_(estate, now), machines: machines_(estate, now), ownLorries: ownLorries_(estate), fleet: fleet_(estate, now) };
+           rain: dmsRain_(estate, now), machines: machines_(estate, now), ownLorries: ownLorries_(estate), fleet: fleet_(estate, now), lorry: lrFor_(estate) };
 }
 
 // v1.48 (Yu Chen, 29 Oct 2026: "staff key rainfall in the DMS daily, but the chit can't link"): the morning chit
@@ -1356,6 +1421,8 @@ function plain(v) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return "'" + s;
   // Date and time typed by the phone, kept exactly as sent (used to spot a true resend).
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)) return "'" + s;
+  // A time from the phone's clock (17:10) stays text, or the sheet turns it into a part of a day.
+  if (/^\d{1,2}:\d{2}$/.test(s)) return "'" + s;
   // Codes with a leading zero, like block 01, would lose the zero; keep them as text.
   if (/^0\d+$/.test(s)) return "'" + s;
   return s;
@@ -2920,14 +2987,14 @@ function todo_(user, req) {
     // v1.111: an estate with its own lorry: the same rule, no "call the lorry"; the half load is under its own lorry's load.
     if (own.length && rp.bunches && (full || old)) {
       var lr = own.map(function (x) { return x.reg + ' ' + x.mt + ' t'; }).join(' · ');
-      if (r === 'Staff' || (r === 'Clerk' && kd)) add({ id: 'RP:' + rp.since, p: 1, ls: old ? dayAdd_(rp.since, 1) : today, ic: 'LR', bm: old ? 'Buah masih di ramp sejak ' + shortD_(rp.since) : 'Buah di ramp' + mtTxt + ' · cukup satu lori',
+      if (r === 'Staff' || (r === 'Clerk' && kd)) add({ id: 'RP:' + rp.since, rb: rp.bunches, rt: mt, p: 1, ls: old ? dayAdd_(rp.since, 1) : today, ic: 'LR', bm: old ? 'Buah masih di ramp sejak ' + shortD_(rp.since) : 'Buah di ramp' + mtTxt + ' · cukup satu lori',
         en: old ? 'Fruit still on the ramp since ' + shortD_(rp.since) : 'Fruit on the ramp · a lorry load',
         sub: rp.bunches + ' tandan' + mtTxt + (blk ? ' (' + blk + ')' : '') + ' · lori sendiri: ' + lr, go: '#field-harvest/collect' });
       if (r === 'Manager' && old && !full) add({ id: 'RP:' + rp.since, p: 1, ic: 'LR', bm: 'Putuskan: hantar lori separuh penuh?', en: 'Decide: send a half-full lorry?',
         sub: rp.bunches + ' tandan' + mtTxt + ' di ramp sejak ' + shortD_(rp.since) + ' · kurang ' + fullMt + ' tan · beritahu Staf', go: '' });
       if (r === 'Clerk' && !kd) add({ id: 'RP:' + rp.since, p: 4, ic: 'LR', bm: 'Lori dijangka keluar' + mtTxt, en: 'A lorry is expected', sub: rp.bunches + ' tandan di ramp · jangka tiket kilang', go: '' });
     } else if (rp.bunches && (full || old)) {
-      if (r === 'Staff' || (r === 'Clerk' && kd)) add({ id: 'RP:' + rp.since, p: 1, ls: old ? dayAdd_(rp.since, 1) : today, ic: 'LR', bm: full ? 'Ramp penuh' + mtTxt + ' · panggil lori' : 'Buah di ramp sejak ' + shortD_(rp.since) + ' · panggil lori sekarang',
+      if (r === 'Staff' || (r === 'Clerk' && kd)) add({ id: 'RP:' + rp.since, rb: rp.bunches, rt: mt, p: 1, ls: old ? dayAdd_(rp.since, 1) : today, ic: 'LR', bm: full ? 'Ramp penuh' + mtTxt + ' · panggil lori' : 'Buah di ramp sejak ' + shortD_(rp.since) + ' · panggil lori sekarang',
         en: full ? 'Ramp full · call the lorry' : 'Fruit on the ramp since ' + shortD_(rp.since) + ' · call the lorry now',
         sub: rp.bunches + ' tandan' + mtTxt + (blk ? ' (' + blk + ')' : '') + (full ? '' : ' · kurang ' + LORRY_MT + ' tan: tanya ' + EP_.mgr), go: '#field-harvest/collect' });
       if (r === 'Manager') add({ id: 'RP:' + rp.since, p: full ? 2 : 1, ic: 'LR', bm: full ? 'Ramp penuh' + mtTxt + ' · Staf panggil lori' : 'Putuskan: hantar lori separuh penuh?',
@@ -3228,7 +3295,10 @@ function todo_(user, req) {
     }
   } catch (e) {}
   items.sort(function (a, b) { return a.p - b.p; });
-  return { ok: true, estate: est, at: nowTxt, items: items };
+  var lrNow = null;
+  try { lrNow = r === 'Staff' ? lrFor_(est) : null; } catch (e) {}
+  if (r === 'Manager') { try { lrTodo_(user, add, un); } catch (e) {} }
+  return { ok: true, estate: est, at: nowTxt, items: items, lorry: lrNow };
 }
 // v1.57 The reasons a late line can be answered with, per kind of line (kept here, in the office, so a reason is
 // added without a new app). Each is [Bahasa Malaysia, English]; the last one, Lain-lain, asks for a few words.

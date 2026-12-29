@@ -1755,3 +1755,7 @@ body.papan-on .tabs.botbar a[aria-current="page"], body.papan-on .top:not(.pract
 .lm-s { background: #dff1e4; color: #17653a; } .lm-p { background: #dfeafb; color: #1f55a8; } .lm-k { background: #fdeac8; color: #7d4e00; }
 .rk-x th.lr, .rk-x td.lr { text-align: left; white-space: nowrap; } .pr-doc .lm { font-size: 8px; padding: 0 5px; } .pr-doc .lr { text-align: left; }
 .pr-dt tr { break-inside: avoid; }
+
+/* Minta lori */
+.lr { display: grid; gap: 8px; } .lr-l { padding: 9px 12px; border-radius: 12px; background: var(--wait-soft); } .lr-l small { display: block; color: var(--muted); } .lr-l.ok { background: var(--ok-soft); } .lr-l.bad { background: var(--bad-soft); }
+.lr-q { font-weight: 700; } #td-lorry .lr { margin: 6px 0 10px; }

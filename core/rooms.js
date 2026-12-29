@@ -52,6 +52,11 @@ EA.rooms = [
     state: 'live', when: 'Kerani · Pengurus · HQ · Kewangan',
     note: { bm: 'Senarai kilang dan minta kilang baru.', en: 'The mill list, and asking for a new one.' },
     roles: ['Owner', 'HQ', 'Clerk', 'Manager'] },
+  // Foundation, not a room: the machine list (Brief_Senarai_Jentera v1.0). HQ or Liew asks, the Owner approves, the auditor looks.
+  { id: 'machines', mark: 'JT', bm: 'Senarai jentera', en: 'Machine list',
+    state: 'live', when: 'Liew · HQ · Pemilik',
+    note: { bm: 'Kenderaan baharu, pindah dan lupus.', en: 'New vehicle, move and write-off.' },
+    roles: ['Owner', 'HQ', 'Clerk', 'Staff', 'Manager'] },
   // Part of the Foundation (v1.9), not a room: who may log in, and their PINs. Owner only.
   { id: 'users', mark: 'PIN', bm: 'Pengguna & PIN', en: 'Users & PIN',
     state: 'live', when: 'Pemilik sahaja · Owner only',
@@ -92,6 +97,7 @@ EA.roomsFor = function (user, estate) {
     if (r.roles.indexOf(user.role) < 0) return false;
     if (r.id === 'users' && user.role === 'HQ' && !(EA.userKeeper && EA.userKeeper(user))) return false;
     if (r.id === 'fleet' && !(EA.svcSees && EA.svcSees(user, estate))) return false;   // 1.144
+    if (r.id === 'machines' && !(EA.machSees && EA.machSees(user, estate))) return false;
     if (r.estates && user.role !== 'Owner' && user.role !== 'HQ' && r.estates.indexOf(estate) < 0) return false;
     return true;
   });

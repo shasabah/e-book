@@ -347,7 +347,7 @@
 
   // v1.61 the new layout: work rooms open from Hari ini, the lists (workers, mills, users, admin) live under Senarai,
   // and rooms not open yet show nowhere (they appear when they open).
-  var LIST_ROOMS = ['workers', 'mills', 'users', 'admin'];
+  var LIST_ROOMS = ['workers', 'mills', 'machines', 'users', 'admin'];
   function renderTiles(u, estate) {
     var all = EA.roomsFor(u, estate).filter(function (r) { return EA.roomLive(r, estate) || enterable(r, estate); });
     // v1.63: Field & Harvest is opened by its screens on Hari ini (Chit pagi, Kerja, Ramp, Tiket), not by a second tile
@@ -557,7 +557,7 @@
   var lastScreen = '';
   window.addEventListener('hashchange', function (e) { try { var o = String(e.oldURL || '').split('#')[1] || ''; if (o) lastScreen = o; } catch (x) {} });
   function screenName(h) {
-    var p = String(h || '').split('/'), n = { 'field-harvest': 'Kerja Ladang', workers: 'Pekerja', mills: 'Kilang', users: 'Pengguna & PIN', admin: 'Pentadbir' }[p[0]] || p[0] || 'Senarai';
+    var p = String(h || '').split('/'), n = { 'field-harvest': 'Kerja Ladang', workers: 'Pekerja', mills: 'Kilang', machines: 'Senarai jentera', users: 'Pengguna & PIN', admin: 'Pentadbir' }[p[0]] || p[0] || 'Senarai';
     var sub = { '': p[0] === 'field-harvest' ? 'Chit pagi' : '', work: 'Kerja', collect: 'Ramp & lori', ticket: 'Tiket', close: 'Tutup hari', history: 'Rekod', program: 'Program' }[p[1] || ''];
     return n + (sub ? ' › ' + sub : (p[1] ? ' › ' + p[1] : ''));
   }
@@ -627,6 +627,8 @@
       it(rt);
     }
     var units = EA.jt && EA.jt.units ? EA.jt.units(estate) : [], nd = m && m.machines ? m.machines.noDriver : [];
+    var ml1 = !!(EA.machSees && EA.machSees(u, estate)), mw1 = ml1 && EA.machWaiting ? EA.machWaiting(u) : 0;
+    if (ml1) it(Object.assign({ k: 'machlist', ic: 'SJ', bm: 'Senarai jentera', en: 'Machine list', count: EA.t('Semua estet', 'Every estate'), go: function () { location.hash = 'machines'; } }, mw1 ? { c: 'warn', prob: [mw1 + EA.t(' perubahan menunggu lulus', mw1 === 1 ? ' change waiting for approval' : ' changes waiting for approval')], age: '', who: 'Owner', btn: EA.t('Buka', 'Open') } : {}));
     if (units.length || nd.length) {
       var mc = { k: 'machines', ic: 'JT', bm: 'Jentera', en: 'Machines', count: units.length ? units.length + EA.t(' jentera', ' machines') : '', go: function () { machinesSheet(u, estate, units, nd); } };
       if (nd.length) { mc.c = 'bad'; mc.prob = [nd.length === 1 ? EA.t(nd[0].kind + ' ' + nd[0].reg + ' tiada pemandu', nd[0].kind + ' ' + nd[0].reg + ' has no driver') : nd.length + EA.t(' jentera tiada pemandu', ' machines have no driver')]; mc.age = dAge(nd.reduce(function (a, x) { return Math.max(a, x.days); }, 0)); mc.who = 'Manager'; mc.btn = EA.t('Lihat', 'Look'); }

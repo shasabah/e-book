@@ -21,6 +21,7 @@ EA.roomViews = EA.roomViews || {};
     not_in_practice: ['Tidak boleh dalam Latihan. Tekan KELUAR LATIHAN dahulu.', 'Not in practice. Press LEAVE PRACTICE first.'],
     test_user: ['PIN ujian tidak boleh buka Pentadbir. Masuk dengan PIN anda sendiri.', 'A test PIN cannot open Admin. Log in with your own PIN.'],
     not_ready: ['Belum boleh: semua orang sebenar mesti masuk sekali dahulu.', 'Not yet: every real person must log in once first.'],
+    svc_not_ready: ['Servis kenderaan: estet ini belum cukup lima tanda. Lihat Kenderaan & Jentera → Pemilik.', 'Vehicle service: this estate does not have all five ticks yet. See Fleet → Owner.'],
     order: ['Ikut turutan: 1 → 2 → 3.', 'Follow the order: 1 → 2 → 3.'],
     removed: ['Ini sudah dibuang demi keselamatan.', 'This was removed for safety.'],
     unknown_action: ['Skrip pejabat belum dikemas kini.', 'The office script is not updated yet.'],

@@ -1749,3 +1749,11 @@ body.papan-on .tabs.botbar a[aria-current="page"], body.papan-on .top:not(.pract
 .pp-who summary > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .pp-who summary b { font-weight: 600; } .pp-who summary small { display: block; color: var(--muted); font-size: .9rem; }
 .pp-who[open] summary .pp-ar { transform: rotate(90deg); } .pp-who > .pp-it:first-of-type { border-top: 1px solid var(--line); } .pp-who > .hint { margin: 0 0 14px; }
 .pp-wn { flex: none; min-width: 34px; text-align: center; padding: 3px 9px; border-radius: 99px; } .pp-wn.r { background: var(--bad-soft); color: var(--bad); } .pp-wn.g { background: var(--ok-soft); color: var(--ok); } .pp-wn.q { background: var(--paper); color: var(--muted); }
+
+/* Senarai jentera, and the second half of Servis kenderaan */
+.sv-list { display: grid; gap: 8px; } .sv-tick { margin-top: 8px; width: auto; }
+.sv-mon { border-color: var(--sun); background: var(--wait-soft); }
+.sv-box textarea { background: var(--surface); }
+.mc-est { border: 1px solid rgba(0,0,0,.16); border-radius: 14px; padding: 0 10px; background: var(--surface); }
+.mc-est > summary { display: flex; align-items: center; justify-content: space-between; min-height: 52px; cursor: pointer; } .mc-est > summary small { color: var(--muted); } .mc-est > .sv-list { padding-bottom: 10px; }
+.mc-pick.on { border: 2px solid var(--ok); background: var(--ok-soft); }

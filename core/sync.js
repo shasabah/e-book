@@ -68,7 +68,7 @@ window.EA = window.EA || {};
   EA.switches = function () { return get('ea.switches', { testModeOff: false, live: {} }) || { testModeOff: false, live: {} }; };
   EA.setSwitches = function (sw) {
     if (!sw || typeof sw !== 'object') return;
-    set('ea.switches', { testModeOff: !!sw.testModeOff, live: sw.live || {}, rupaBaru: Array.isArray(sw.rupaBaru) ? sw.rupaBaru : [], rupaEstates: Array.isArray(sw.rupaEstates) ? sw.rupaEstates : [], keraniDn: Array.isArray(sw.keraniDn) ? sw.keraniDn : [], keraniKerja: Array.isArray(sw.keraniKerja) ? sw.keraniKerja : [], jentera: Array.isArray(sw.jentera) ? sw.jentera : [], at: Date.now() , userKeeper: Array.isArray(sw.userKeeper) ? sw.userKeeper : [], svcKeeper: Array.isArray(sw.svcKeeper) ? sw.svcKeeper : [], svcLiew: Array.isArray(sw.svcLiew) ? sw.svcLiew : [] });
+    set('ea.switches', { testModeOff: !!sw.testModeOff, live: sw.live || {}, rupaBaru: Array.isArray(sw.rupaBaru) ? sw.rupaBaru : [], rupaEstates: Array.isArray(sw.rupaEstates) ? sw.rupaEstates : [], keraniDn: Array.isArray(sw.keraniDn) ? sw.keraniDn : [], keraniKerja: Array.isArray(sw.keraniKerja) ? sw.keraniKerja : [], jentera: Array.isArray(sw.jentera) ? sw.jentera : [], at: Date.now() , userKeeper: Array.isArray(sw.userKeeper) ? sw.userKeeper : [], svcKeeper: Array.isArray(sw.svcKeeper) ? sw.svcKeeper : [], svcLiew: Array.isArray(sw.svcLiew) ? sw.svcLiew : [], svcAudit: Array.isArray(sw.svcAudit) ? sw.svcAudit : [] });
     if (sw.cleanFrom && !practiceNow() && get('ea.cleanDone', '') !== sw.cleanFrom) EA.cleanBefore(sw.cleanFrom);
   };
 
@@ -177,6 +177,10 @@ window.EA = window.EA || {};
     { key: 'servis', bm: 'Servis kenderaan', en: 'Vehicle service',
     nbm: 'Jubin Kenderaan & Jentera di Hari ini. Penjaga kenderaan kunci servis (tarikh, meter, bahan, gambar), meter seminggu sekali dan status bila berubah. Liew sahkan atau pulangkan. Sampai masa ikut jam atau bulan, mana dahulu. Namakan Penjaga dan Pengesah di Pengguna & PIN.',
     nen: 'The Fleet tile on Hari ini. The vehicle keeper keys a service (date, meter, materials, photos), the meter once a week and the status when it changes. Liew confirms or sends back. Due by hours or months, whichever comes first. Name the keeper and the confirmer in Users & PIN.' },
+    // Brief_Senarai_Jentera v1.0 (signed by YC Lee 25 Dec 2026 9:20 pm): new vehicle, move, write off
+    { key: 'jenteralist', bm: 'Senarai jentera', en: 'Machine list',
+    nbm: 'Senarai › Jentera: setiap jentera ikut estet. Liew atau Ibu Pejabat minta kenderaan baharu, pindah atau lupus; senarai berubah hanya selepas Pemilik tekan LULUS. Rekod servis ikut jentera. Setiap perubahan direkod: siapa minta, siapa lulus, bila.',
+    nen: 'Lists › Machines: every machine by estate. Liew or HQ asks for a new vehicle, a move or a write-off; the list changes only after the Owner taps APPROVE. The service history goes with the machine. Every change is kept: who asked, who approved, when.' },
     // 1.147 (Brief_Borang_Penyelenggaraan v1.0, signed by YC Lee 25 Dec 2026): the group's paper forms, filled from Kerja
     { key: 'borang', bm: 'Borang penyelenggaraan', en: 'Maintenance forms',
     nbm: 'Rekod › Borang: baja, racun, tebas, buah gugur dan kerja lain dalam susunan borang kertas, diisi dari Kerja. Kerani tanda setiap hari sama atau beza dengan kertas, kemudian DISEMAK; Pengurus lulus bulan itu. Kerja dan gaji tidak berubah.',

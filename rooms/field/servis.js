@@ -8,7 +8,9 @@
 // - Behind Ciri baru "Servis kenderaan" (servis), per estate. In Latihan anyone may try both hands, with made-up machines.
 // - Photos: taken with the camera and counted on the record. The picture itself is not sent to the office yet (the photo
 //   part of "Lapor masalah" is not in this version); it comes with that part.
-// Not here (4 Jan): audit's random check, the Owner's Perlu tindakan lines, the Monday reminder, the readiness ticks, Part B.
+// - Second half of Part A: the auditor (Juruaudit servis) picks 5 services at random and marks each right or an issue, on her
+//   own record; the Owner sees only late services and breakdowns over 3 days, and the five ticks before an estate's switch
+//   goes on; Monday's reminder stands until every meter of the week is in. Not here: Part B (calendar, report).
 (function () {
   window.EA = window.EA || {};
   EA.roomViews = EA.roomViews || {};
@@ -44,12 +46,15 @@
   EA.svcSees = function (u, est) {
     u = u || EA.currentUser();
     if (!u || !EA.baru || !EA.baru('servis', est)) return false;
-    return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcKeeper(u) || EA.svcLiew(u);
+    return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcKeeper(u) || EA.svcLiew(u) || EA.svcAudit(u);
   };
+  EA.svcAudit = function (u) { u = u || EA.currentUser(); return !!u && ((EA.switches().svcAudit) || []).indexOf(u.code) >= 0; };
   function both(u) { return u.role === 'Owner' || !!(EA.practice && EA.practice()) || (EA.svcKeeper(u) && EA.svcLiew(u)); }
   function canKey(u) { return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcKeeper(u); }
   function canConf(u) { return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcLiew(u); }
-  function view() { var u = ctx.user; if (both(u)) return who || 'P'; return canKey(u) ? 'P' : 'L'; }
+  function canAud(u) { return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcAudit(u); }
+  function view() { var u = ctx.user; if (both(u)) return who || 'P'; return canKey(u) ? 'P' : EA.svcAudit(u) ? 'A' : 'L'; }
+  function wide() { return view() !== 'P'; }   // Liew, the auditor and the Owner see every estate
 
   function key(e, all) { return 'fl.servis.' + e + (all ? '.all' : ''); }
   // What is left before the next service, and the stage, from the same rule as the office.
@@ -72,6 +77,8 @@
         var s = u.svc.find(function (x) { return x.id === r.svc_id; }); if (!s || s.chk) return;
         s.chk = { r: r.result, note: r.note, by: me.name, at: r.keyed_at }; u.open = '';
         if (r.result === 'back') u.back = { note: r.note, by: me.name, at: r.keyed_at };
+      } else if (it.tab === 'FL_AUDIT') {
+        var sa = u.svc.find(function (x) { return x.id === r.svc_id; }); if (sa) sa.aud = { r: r.result, note: r.note, by: me.name, at: r.keyed_at };
       } else if (it.tab === 'FL_METER') { u.cur = Math.max(u.cur, Number(r.meter) || 0); u.week = true; }
       else if (it.tab === 'FL_STATUS') {
         if (u.st.st === 'B' && r.state !== 'B' && u.bd[0] && !u.bd[0].to) { u.bd[0].to = r.date; u.bd[0].days = Math.max(1, dDiff(u.bd[0].from, r.date)); }
@@ -81,7 +88,7 @@
   }
   // The office's answer, with this phone's own records that are still waiting to be sent laid on top.
   function data() {
-    var all = view() === 'L', a = EA.local.get(key(ctx.estate, all), null); if (!a || !a.units) return null;
+    var all = wide(), a = EA.local.get(key(ctx.estate, all), null); if (!a || !a.units) return null;
     a = JSON.parse(JSON.stringify(a)); a.today = today();
     var me = EA.currentUser() || {};
     (EA.local.get('ea.queue', []) || []).forEach(function (it) {
@@ -164,7 +171,7 @@
     for (var i = 0; i < first; i++) cells += '<span></span>';
     for (var d = 1; d <= nd; d++) { var k = y + '-' + p2(mo + 1) + '-' + p2(d), e = ev[k]; cells += '<span class="cd' + (e ? ' v' + e.c : '') + (k === t ? ' td' : '') + '">' + d + (e && e.c !== 'b' ? '<b>' + (e.type === 'major' ? 'B' : 'K') + '</b>' : '') + '</span>'; }
     var hist = u.svc.map(function (s) { return { d: s.date + ' ' + s.at, h: '<div class="sv-row"><span><b>' + dmy(s.date) + ' · ' + typeName(s.type, true) + '</b><small>Meter ' + (s.bad ? T('rosak', 'broken') : num(s.meter) + ' ' + unitName(u)) + ' · ' + esc(s.by || '') + '</small></span><span class="sv-p ' + (s.chk ? (s.chk.r === 'ok' ? 'ok' : 'bad') : '') + '">' + (s.chk ? (s.chk.r === 'ok' ? T('Disahkan', 'Confirmed') : T('Dipulangkan', 'Sent back')) : T('Tunggu Liew', 'Waiting for Liew')) + '</span></div>' }; })
-      .concat(u.bd.map(function (b) { return { d: b.from + ' 00:00', h: '<div class="sv-row"><span><b>' + dmy(b.from) + ' · ' + esc(b.why || T('rosak', 'breakdown')) + '</b><small>' + (b.to ? '' : T('masih rosak · ', 'still down · ')) + b.days + T(' hari', ' days') + '</small></span><span class="sv-p bad">' + T('Rosak', 'Breakdown') + '</span></div>' + picBox(u.est, b.id, 1) }; }))
+      .concat(u.bd.map(function (b) { return { d: b.from + ' 00:00', h: '<div class="sv-row"><span><b>' + dmy(b.from) + ' · ' + esc(b.why || T('rosak', 'breakdown')) + '</b><small>' + (b.to ? '' : T('masih rosak · ', 'still down · ')) + b.days + T(' hari', ' days') + '</small></span><span class="sv-p bad">' + T('Rosak', 'Breakdown') + '</span></div>' + picBox(b.est || u.est, b.id, 1) }; }))
       .sort(function (x, z) { return x.d < z.d ? 1 : -1; }).map(function (x) { return x.h; }).join('');
     var items = u.items[nx.type] && u.items[nx.type].length ? u.items[nx.type] : u.items.minor;
     return '<div class="sv-box' + (nx.now ? ' red' : '') + '"><small>' + T('Servis seterusnya', 'Next service') + '</small><b class="sv-big' + (nx.now ? ' sv-red' : '') + '">' + (nx.now ? T('Sekarang · sampai masa', 'Now · due') : dmy(nx.d) || '—') + ' · ' + typeName(nx.type) + '</b><span>' +
@@ -187,7 +194,7 @@
   function putPics(r, est, reg, kinds) {
     if (!EA.foto || !r || !r.id) return;
     var jobs = []; kinds.forEach(function (k, i) { var d = form['d' + (i + 1)]; if (d && form['f' + (i + 1)] === 1) jobs.push(EA.foto.put({ ref: r.id, n: i + 1, kind: k, est: est, reg: reg, data: d, at: r.keyed_at || '' })); });
-    Promise.all(jobs).then(function () { return EA.send ? EA.send() : 0; }).catch(function () {}).then(function () { return EA.foto.sendAll(); }).catch(function () {}).then(function () { if (el && document.body.contains(el) && !el.querySelector('#sv-m, #sv-n, #sv-bn, [data-mt]')) draw(); });
+    Promise.all(jobs).then(function () { return EA.send ? EA.send() : 0; }).catch(function () {}).then(function () { return EA.foto.sendAll(); }).catch(function () {}).then(function () { if (el && document.body.contains(el) && !el.querySelector('#sv-m, #sv-n, #sv-bn, #sv-an, [data-mt]')) draw(); });
   }
   function foto(n, bm, en, sbm, sen) { return '<label class="sv-foto' + (form['f' + n] ? ' on' : '') + '"><input type="file" accept="image/*" capture="environment" data-f="' + n + '" hidden>' + (form['f' + n] === 2 ? '⏳ ' : form['f' + n] ? '✅ ' : '📷 ') + T(bm, en) + '<small>' + T(sbm, sen) + '</small></label>'; }
   function keyIn(u, a) {
@@ -222,32 +229,83 @@
     var items = u.items[s.type] && u.items[s.type].length ? u.items[s.type] : s.items, prev = u.svc.filter(function (x) { return x !== s && x.date <= s.date && !x.bad && (!x.chk || x.chk.r !== 'back'); })[0];
     return '<dl class="sv-kv"><dt>' + T('Tarikh servis', 'Service date') + '</dt><dd>' + dmy(s.date) + ' · ' + typeName(s.type) + '</dd><dt>Meter</dt><dd>' + (s.bad ? '<span class="sv-red">' + T('Meter rosak', 'Meter broken') + '</span>' : num(s.meter) + ' ' + unitName(u)) + '</dd><dt>' + T('Dikunci oleh', 'Keyed by') + '</dt><dd>' + esc(s.by || '') + ' · ' + (s.done === 'bengkel' ? T('Bengkel luar', 'Outside workshop') : T('Sendiri', 'At the estate')) + '</dd></dl>' +
       '<div><small class="sv-mut">' + T('Bahan diguna', 'Materials used') + '</small>' + items.map(function (x) { var on = s.items.indexOf(x) >= 0; return '<div class="sv-ck">' + (on ? '☑ ' : '☐ ') + esc(x) + (on ? '' : '<b class="sv-red sv-r">' + T('tidak ditukar', 'not changed') + '</b>') + '</div>'; }).join('') + '</div>' +
-      '<div class="sv-foto">📷 ' + s.photos + T(' gambar diambil', ' photos taken') + '<small>' + T('Kamera sahaja · ', 'Camera only · ') + esc(s.at) + ' · ' + esc(s.by || '') + '</small></div>' + picBox(u.est, s.id, s.photos) + (s.note ? '<p><small class="sv-mut">' + T('Nota', 'Note') + '</small>' + esc(s.note) + '</p>' : '') +
+      '<div class="sv-foto">📷 ' + s.photos + T(' gambar diambil', ' photos taken') + '<small>' + T('Kamera sahaja · ', 'Camera only · ') + esc(s.at) + ' · ' + esc(s.by || '') + '</small></div>' + picBox(s.est || u.est, s.id, s.photos) + (s.note ? '<p><small class="sv-mut">' + T('Nota', 'Note') + '</small>' + esc(s.note) + '</p>' : '') +
       (s.chk ? '<p class="' + (s.chk.r === 'ok' ? 'sv-okt' : 'sv-red') + '"><b>' + (s.chk.r === 'ok' ? T('Disahkan · ', 'Confirmed · ') : T('Dipulangkan · ', 'Sent back · ')) + esc(s.chk.by) + '</b> ' + esc(s.chk.note || '') + '</p>' :
         L && canConf(ctx.user) ? (form.back ? '<label class="sv-f">' + T('Kenapa dipulangkan?', 'Why is it sent back?') + '<textarea id="sv-bn" rows="2" placeholder="' + T('cth. gambar tidak jelas, ambil semula', 'e.g. photo not clear, take it again') + '">' + esc(form.bn || '') + '</textarea></label><p id="sv-err" class="sv-err" role="alert"></p><button type="button" class="btn btn-main sv-bad" data-r2="1">SEND BACK<small>PULANGKAN</small></button>' :
           '<p id="sv-err" class="sv-err" role="alert"></p><button type="button" class="btn btn-main" data-c="1">CONFIRMED<small>DISAHKAN</small></button><button type="button" class="btn btn-ghost sv-bad" data-r="1">SEND BACK<small>PULANGKAN · ' + T('dengan nota', 'with a note') + '</small></button>') :
         '<p><b>' + T('Menunggu Liew', 'Waiting for Liew') + '</b></p>');
   }
   function machine(u, a) {
-    var L = view() === 'L', s = u.open ? u.svc.find(function (x) { return x.id === u.open; }) : null, first = L || s ? T('Servis ini', 'This service') : T('Kunci servis', 'Key the service');
+    var L = view() === 'L', au = form.au ? u.svc.find(function (x) { return x.id === form.au; }) : null, s = u.open ? u.svc.find(function (x) { return x.id === u.open; }) : null, first = view() !== 'P' || s ? T('Servis ini', 'This service') : T('Kunci servis', 'Key the service');
     var h = head(u.reg, kd(u) + ' · ' + nm(u.est) + (u.drv ? ' · ' + u.drv : '') + ' · ' + typeName(typeNow(u), true)) + (form.rev ? '' : seg('sv-sub', [first, T('Jadual & sejarah', 'Schedule & history')], sub, 'data-sub'));
     if (sub === 1) return h + jadual(u, a);
+    if (au) return h + svcView(u, au, false) + audBox(u, au);
     if (s) return h + svcView(u, s, L);
-    if (!L && canKey(ctx.user)) return h + keyIn(u, a);
+    if (view() === 'P' && canKey(ctx.user)) return h + keyIn(u, a);
     var lastOk = u.svc.find(function (x) { return x.chk && x.chk.r === 'ok'; });
     return h + '<p>' + T('Belum dikunci oleh Penjaga kenderaan.', 'Not keyed yet by the vehicle keeper.') + '<small class="sv-mut">' + dueText(u) + '</small></p>' + (lastOk ? '<h2 class="sv-h">' + T('Servis akhir', 'Last service') + '</h2>' + svcView(u, lastOk, false) : '') +
       '<div><small class="sv-mut">' + T('Bahan dirancang', 'Planned materials') + '</small>' + (u.items[u.next] || []).map(function (x) { return '<div class="sv-ck">☐ ' + esc(x) + '</div>'; }).join('') + '</div>';
   }
   // ---------- the lists ----------
   function wrap(inner, title, s2) { return head(title, s2) + inner; }
-  function whoSeg() { return both(ctx.user) ? seg('sv-who', [T('Penjaga · kunci', 'Keeper · keys'), T('Liew · sahkan', 'Liew · confirms')], view() === 'P' ? 0 : 1, 'data-w') : ''; }
+  function whoSeg() {
+    if (!both(ctx.user)) return '';
+    var own = ctx.user.role === 'Owner', it = [T('Penjaga · kunci', 'Keeper · keys'), T('Liew · sahkan', 'Liew · confirms')];
+    if (canAud(ctx.user)) it.push(T('Audit · semak', 'Audit · checks'));
+    if (own) it.push(T('Pemilik', 'Owner'));
+    return seg('sv-who', it, 'PLAO'.indexOf(view()), 'data-w');
+  }
+  // ---------- audit: her own mark; the service is never changed ----------
+  function rndKey() { return 'fl.audit.' + ctx.user.code + (EA.practice && EA.practice() ? '.L' : ''); }
+  function pool(a) { var o = []; a.units.forEach(function (u) { u.svc.forEach(function (s) { if (!(s.chk && s.chk.r === 'back') && !s.aud && !s.q) o.push(u.est + '|' + u.reg + '|' + s.id); }); }); return o; }
+  function pick5(a) {
+    var p = pool(a), o = [];
+    while (p.length && o.length < 5) o.push(p.splice(Math.floor(Math.random() * p.length), 1)[0]);
+    EA.local.set(rndKey(), { at: today(), ids: o });
+  }
+  function audPill(s) { return s.aud ? (s.aud.r === 'ok' ? ['ok', T('✓ Betul', '✓ Right')] : ['bad', T('✗ Ada isu', '✗ Issue')]) : ['gy', T('Belum semak', 'Not checked')]; }
+  function audBox(u, s) {
+    var own = s.code === ctx.user.code && ctx.user.role !== 'Owner' && !EA.practice();
+    return '<div class="sv-box"><b>' + T('Semakan anda', 'Your check') + '</b>' + (s.aud ? '<span class="' + (s.aud.r === 'ok' ? 'sv-okt' : 'sv-red') + '"><b>' + audPill(s)[1] + '</b> · ' + esc(s.aud.by || '') + ' · ' + dmy(s.aud.at) + (s.aud.note ? ' · ' + esc(s.aud.note) : '') + '</span>' : '') + '<small>' + T('Rekod anda sendiri. Servis itu tidak berubah.', 'Your own record. The service itself is not changed.') + '</small></div>' +
+      (own ? '' : '<label class="sv-f">' + T('Nota (jika ada)', 'Note, if any') + '<textarea id="sv-an" rows="2" placeholder="' + T('cth. meter dalam gambar tidak sama', 'e.g. the meter in the photo is different') + '">' + esc(form.an || '') + '</textarea></label><p id="sv-err" class="sv-err" role="alert"></p>' +
+        '<div class="sv-two"><button type="button" class="btn btn-main" data-aok="1">✓ RIGHT<small>BETUL</small></button><button type="button" class="btn btn-ghost sv-bad" data-abad="1">✗ ISSUE<small>ADA ISU</small></button></div>');
+  }
+  function auditHtml(a) {
+    var c = EA.local.get(rndKey(), null), rows = [], n = 0, left = pool(a).length;
+    (c && c.ids || []).forEach(function (k) { var p = k.split('|'), u = a.units.find(function (x) { return x.reg === p[1]; }), s = u && u.svc.find(function (x) { return x.id === p[2]; }); if (s) { rows.push([u, s]); if (s.aud) n++; } });
+    var iss = []; a.units.forEach(function (u) { u.svc.forEach(function (s) { if (s.aud && s.aud.r === 'issue') iss.push([u, s]); }); });
+    function line(x) { var u = x[0], s = x[1], p = audPill(s); return '<button type="button" class="sv-row" data-au="' + esc(u.est + '|' + u.reg + '|' + s.id) + '">' + ico(u) + '<span><b>' + esc(u.reg) + ' · ' + dmy(s.date) + '</b><small>' + esc(kd(u)) + ' · ' + esc(nm(s.est || u.est)) + ' · ' + typeName(s.type, true) + '</small><small>Meter ' + (s.bad ? T('rosak', 'broken') : num(s.meter) + ' ' + unitName(u)) + ' · ' + s.photos + T(' gambar', ' photos') + '</small></span><span class="sv-p ' + p[0] + '">' + p[1] + '</span></button>'; }
+    return '<h2 class="sv-h">' + T('Semakan rawak', 'Random check') + '<small>' + T('Rekod anda sendiri; servis tidak berubah', 'Your own record; the service is not changed') + '</small></h2>' +
+      (left ? '<button type="button" class="btn btn-main" data-rnd="1">PICK 5 AT RANDOM<small>PILIH 5 SECARA RAWAK</small></button>' : '<p class="hint" id="sv-noaud">' + T('Tiada servis yang belum disemak.', 'No service is left to check.') + '</p>') +
+      (rows.length ? '<div id="sv-rnd" class="sv-list">' + rows.map(line).join('') + '</div><p class="hint">' + n + ' / ' + rows.length + T(' disemak · dipilih ', ' checked · picked ') + dmy(c.at) + '</p>' : '') +
+      (iss.length ? '<h2 class="sv-h sv-red">' + T('Ada isu', 'With an issue') + '</h2>' + iss.map(line).join('') : '');
+  }
+  // ---------- the Owner: only what is late or stuck, and is the estate ready to start ----------
+  var READY = { list: ['Senarai kenderaan dimuat', 'Machine list loaded'], last: ['Servis akhir disahkan Liew', 'Last service date and meter confirmed by Liew'], meter: ['Meter rosak diselesaikan', 'Broken meters repaired, or accepted as months only'], keeper: ['Penjaga dinamakan, ada login', 'Keepers named, with logins, and a confirmer'], latihan: ['Latihan satu pusingan', 'One practice round in Latihan'] };
+  function ownerHtml(a) {
+    var lt = a.units.filter(late), dn = a.units.filter(function (u) { return stOf(u) === 'B' && u.st.days > 3; }), R = a.ready;
+    var h = '<h2 class="sv-h">' + T('Perlu anda tahu', 'For you to know') + '<small>' + T('Hanya servis lewat dan rosak lebih 3 hari', 'Only late services and breakdowns over 3 days') + '</small></h2>' +
+      lt.map(function (u) { return '<button type="button" class="sv-row red" data-o="' + esc(u.est + '|' + u.reg) + '">' + ico(u) + '<span><b>' + esc(u.reg) + T(' · servis lewat', ' · service late') + '</b><small>' + esc(kd(u)) + ' · ' + esc(nm(u.est)) + '</small><small>' + dueText(u) + '</small></span><span class="sv-p bad">' + T('Lewat', 'Late') + '</span></button>'; }).join('') +
+      dn.map(function (u) { return '<div class="sv-row red">' + ico(u) + '<span><b>' + esc(u.reg) + T(' · rosak ', ' · down ') + u.st.days + T(' hari', ' days') + '</b><small>' + esc(kd(u)) + ' · ' + esc(nm(u.est)) + (u.st.why ? ' · ' + esc(u.st.why) : '') + '</small></span><span class="sv-p bad">' + T('Rosak', 'Breakdown') + '</span></div>'; }).join('') +
+      (lt.length + dn.length ? '' : '<p class="hint">' + T('Tiada.', 'Nothing needs you.') + '</p>');
+    if (!R || R.est !== ctx.estate) return h;
+    h += '<h2 class="sv-h" id="sv-ready">' + T('Sedia untuk mula? ', 'Ready to start? ') + esc(nm(R.est)) + ' · ' + R.n + ' / 5<small>' + T('Suis estet kekal tutup sehingga cukup lima', 'The estate\'s switch stays off until all five are ticked') + '</small></h2>';
+    return h + R.ticks.map(function (t) {
+      var n = READY[t.k], v = t.k === 'list' || t.k === 'last' ? t.a + ' / ' + t.b : t.k === 'meter' ? (t.a ? t.a + T(' rosak', ' broken') : T('tiada', 'none')) : t.k === 'keeper' ? t.a + T(' orang', t.a === 1 ? ' person' : ' people') : t.own ? dmy(t.own) : T('belum', 'not yet');
+      var more = t.k === 'list' && t.miss.length ? T('Tiada pelan servis: ', 'No service plan: ') + t.miss.join(', ') : t.k === 'keeper' && t.names.length ? t.names.join(', ') : '';
+      var can = t.k === 'latihan' || (t.k === 'meter' && t.a);
+      return '<div class="sv-row"><span><b>' + (t.ok ? '✓' : '○') + ' ' + T(n[0], n[1]) + '</b>' + (more ? '<small>' + esc(more) + '</small>' : '') + (can ? '<button type="button" class="btn btn-ghost sv-tick" data-tick="' + t.k + '" data-on="' + (t.own ? 0 : 1) + '">' + (t.own ? 'TAKE BACK<small>Tarik balik</small>' : t.k === 'meter' ? 'ACCEPT: MONTHS ONLY<small>Terima: ikut bulan sahaja</small>' : 'DONE<small>Sudah dibuat</small>') + '</button>' : '') + '</span><span class="sv-p ' + (t.ok ? 'ok' : '') + '">' + v + '</span></div>';
+    }).join('') + '<p id="sv-err" class="sv-err" role="alert"></p>';
+  }
   function listHtml(a) {
-    var L = view() === 'L', units = L ? a.units : a.units.filter(function (u) { return u.est === ctx.estate; });
-    var TABS = L ? ['Servis', 'Status'] : ['Servis', 'Meter', 'Status']; if (tab >= TABS.length) tab = 0;
+    if (view() === 'O') return wrap(whoSeg() + ownerHtml(a), T('Kenderaan · Pemilik', 'Vehicles · Owner'), nm(ctx.estate));
+    var L = wide(), units = L ? a.units : a.units.filter(function (u) { return u.est === ctx.estate; });
+    var TABS = view() === 'A' ? ['Semakan', 'Servis', 'Status'] : L ? ['Servis', 'Status'] : ['Servis', 'Meter', 'Status']; if (tab >= TABS.length) tab = 0;
     var keyed = units.filter(function (u) { return !fromChit(u) && !u.bad; });
     var B = { Servis: L ? units.filter(function (u) { return u.stage === 'wait'; }).length : units.filter(late).length, Meter: keyed.filter(function (u) { return !u.week; }).length, Status: units.filter(function (u) { return stOf(u) === 'B'; }).length };
     var tb = seg('sv-tabs', TABS.map(function (x) { return x + bdg(B[x]); }), tab, 'data-t'), name = TABS[tab], h = whoSeg() + tb + toastHtml();
     if (!units.length) return wrap(whoSeg() + '<p class="hint">' + T('Tiada kenderaan dalam senarai servis untuk estet ini. Pejabat muatkan senarai sekali.', 'No vehicle on the service list for this estate. The office loads the list once.') + '</p>', T('Servis kenderaan', 'Vehicle service'), nm(ctx.estate));
+    if (name === 'Semakan') return wrap(h + auditHtml(a), T('Audit servis · semua estet', 'Service audit · all estates'), units.length + T(' jentera', ' machines'));
     if (name === 'Meter') {
       var mine = units.filter(fromChit);
       h += '<p>' + T('Satu nombor bagi setiap kenderaan, seminggu sekali.', 'One number per vehicle, once a week.') + '<small class="sv-mut">' + T('Langkau yang tidak bergerak.', 'Skip one that did not move.') + '</small></p>' +
@@ -277,6 +335,7 @@
     }
     // 1.145: To do holds only what needs the keeper now (due, nearly due, sent back); the rest sit under their own heading.
     var need = function (u) { return late(u) || u.stage === 'soon' || (u.back && !u.open); }, todo = due.filter(need), rest = due.filter(function (u) { return !need(u); });
+    if (B.Meter) h += '<button type="button" class="sv-row sv-mon" id="sv-mon" data-t="1"><span><b>🔔 ' + T('Peringatan Isnin', 'Monday reminder') + '</b><small>' + B.Meter + T(' meter belum dikunci minggu ini', B.Meter === 1 ? ' meter not keyed this week' : ' meters not keyed this week') + '</small></span><span class="sv-p">' + T('Buka ›', 'Open ›') + '</span></button>';
     h += '<div class="sv-sum"><div><b class="sv-red">' + due.filter(late).length + '</b>' + T('Sampai masa', 'Due') + '</div><div><b class="sv-amb">' + due.filter(function (u) { return u.stage === 'soon'; }).length + '</b>' + T('Hampir', 'Nearly due') + '</div><div><b class="sv-okt">' + wait.length + '</b>' + T('Tunggu Liew', 'With Liew') + '</div></div>' +
       '<div class="sv-box"><b>' + T('Hari ini · untuk anda', 'Today · for you') + '</b><span>' + B.Servis + T(' servis sampai masa · ', B.Servis === 1 ? ' service due · ' : ' services due · ') + due.filter(function (u) { return u.stage === 'soon'; }).length + T(' hampir · ', ' nearly due · ') + B.Status + T(' rosak', ' down') + (keyed.length ? T(' · meter minggu ini ', ' · meter this week ') + (keyed.length - B.Meter) + ' / ' + keyed.length : '') + '</span>' +
       '<small class="' + (w ? 'sv-amb' : '') + '" id="sv-wait">' + (w ? w + T(' rekod menunggu dihantar', ' records waiting to be sent') : T('Semua sudah dihantar', 'Everything is sent')) + '</small>' + (EA.foto && EA.foto.waiting() ? '<small class="sv-amb" id="sv-fwait">' + EA.foto.waiting() + T(' gambar menunggu dihantar', ' photos waiting to be sent') + '</small>' : '') + '</div>' +
@@ -293,7 +352,7 @@
       '<div class="sv-sticky"><p id="sv-err" class="sv-err" role="alert"></p><button type="button" class="btn btn-main" data-ssave="1">SAVE THE STATUS<small>SIMPAN STATUS</small></button></div>';
   }
   function html() {
-    var a = data(), k = key(ctx.estate, view() === 'L');
+    var a = data(), k = key(ctx.estate, wide());
     if (!a) return head(T('Servis kenderaan', 'Vehicle service'), nm(ctx.estate)) + whoSeg() + '<p class="hint" id="sv-wait0">' + (bad[k] === 'old' ? T('Pejabat belum ada servis kenderaan. Pemilik perlu kemas kini skrip pejabat.', 'The office has no vehicle service yet. The Owner must update the office script.') :
       bad[k] ? T('Tiada jawapan pejabat. Cuba bila ada isyarat.', 'No answer from the office. Try when there is signal.') : T('Sedang tanya pejabat…', 'Asking the office…')) + '</p>';
     if (pick) { var pu = find(a, pick); if (pu) return statusPick(pu); pick = ''; }
@@ -307,6 +366,7 @@
     if (q('#sv-m')) form.m = q('#sv-m').value;
     if (q('#sv-n')) form.n = q('#sv-n').value;
     if (q('#sv-bn')) form.bn = q('#sv-bn').value;
+    if (q('#sv-an')) form.an = q('#sv-an').value;
     if (q('[data-i]')) form.x = [].slice.call(el.querySelectorAll('[data-i]')).filter(function (c) { return c.checked; }).map(function (c) { return Number(c.dataset.i); });
   }
   function dif() {
@@ -332,19 +392,20 @@
     return r;
   }
   async function ask() {
-    if (EA.foto) EA.foto.sendAll().then(function (n) { if (n && el && document.body.contains(el) && !el.querySelector('#sv-m, #sv-n, #sv-bn, [data-mt]')) draw(); }).catch(function () {});   // 1.146
-    var all = view() === 'L', k = key(ctx.estate, all); if (busy === k) return; busy = k; askedAt[k] = Date.now();
+    if (EA.foto) EA.foto.sendAll().then(function (n) { if (n && el && document.body.contains(el) && !el.querySelector('#sv-m, #sv-n, #sv-bn, #sv-an, [data-mt]')) draw(); }).catch(function () {});   // 1.146
+    var all = wide(), k = key(ctx.estate, all); if (busy === k) return; busy = k; askedAt[k] = Date.now();
     var j = null; try { j = EA.askFull ? await EA.askFull('servis', { estate: ctx.estate, all: all ? 1 : 0 }) : await EA.ask('servis', { estate: ctx.estate, all: all ? 1 : 0 }); } catch (e) {}
     busy = '';
-    if (j && j.ok && j.units) { bad[k] = ''; EA.local.set(k, { at: j.at, today: j.today, units: j.units, keeper: j.keeper, liew: j.liew }); }
+    if (j && j.ok && j.units) { bad[k] = ''; EA.local.set(k, { at: j.at, today: j.today, units: j.units, keeper: j.keeper, liew: j.liew, ready: j.ready || null }); }
     else bad[k] = j && /unknown_action|bad_action/.test(String(j.error)) ? 'old' : 'no';
-    if (el && document.body.contains(el) && !el.hidden && location.hash.indexOf('fleet') >= 0 && !el.querySelector('#sv-m, #sv-n, #sv-bn, [data-mt]')) draw();
+    if (el && document.body.contains(el) && !el.hidden && location.hash.indexOf('fleet') >= 0 && !el.querySelector('#sv-m, #sv-n, #sv-bn, #sv-an, [data-mt]')) draw();
   }
   function draw() { el.innerHTML = '<div class="sv">' + html() + '</div>'; wire(); dif(); loadPics(); }
   function wire() {
     var a = data(), u = a && open ? find(a, open) : null;
     el.querySelector('#sv-back').onclick = function () {
       if (form.rev) { form.rev = 0; draw(); return; }
+      if (form.au) { open = ''; form = {}; sub = 0; draw(); return; }
       if (open || pick) { open = ''; pick = ''; form = {}; sub = 0; cm = 0; draw(); return; }
       location.hash = '';
     };
@@ -364,9 +425,24 @@
     el.onclick = function (e) {
       var b = e.target.closest('button'); if (!b || b.id === 'sv-back' || !el.contains(b)) return;
       var g = b.dataset;
-      if (g.w) { who = g.w === '0' ? 'P' : 'L'; tab = 0; open = ''; pick = ''; form = {}; toast = ''; draw(); return; }
+      if (g.w) { who = 'PLAO'.charAt(Number(g.w)); tab = 0; open = ''; pick = ''; form = {}; toast = ''; draw(); return; }
       if (g.t) { tab = Number(g.t); toast = ''; form = {}; draw(); return; }
       if (g.o) { open = g.o; sub = 0; cm = 0; form = {}; toast = ''; draw(); window.scrollTo(0, 0); return; }
+      if (g.rnd && a) { pick5(a); draw(); return; }
+      if (g.au) { var ap = g.au.split('|'); open = ap[0] + '|' + ap[1]; sub = 0; cm = 0; form = { au: ap[2] }; toast = ''; draw(); window.scrollTo(0, 0); return; }
+      if ((g.aok || g.abad) && u && form.au) {
+        keep(); var sx = u.svc.find(function (x) { return x.id === form.au; }), an = String(form.an || '').trim(); if (!sx) return;
+        if (g.abad && !an) return err(T('Tulis apa isunya.', 'Write what the issue is.'));
+        save('FL_AUDIT', u.est, { svc_id: sx.id, reg_no: u.reg, result: g.aok ? 'ok' : 'issue', note: an }); toast = u.reg + ' · ' + (g.aok ? T('✓ Betul', '✓ Right') : T('✗ Ada isu', '✗ Issue')); open = ''; form = {}; draw(); return;
+      }
+      if (g.tick) {
+        b.disabled = true;
+        EA.askFull('adminSwitch', { which: 'svcReady', estate: ctx.estate, item: g.tick, on: g.on === '1' }).then(function (j) {
+          if (!j || !j.ok) { b.disabled = false; var ee = el.querySelector('#sv-err'); if (ee) ee.textContent = T('Tidak disimpan. Perlu isyarat; cuba lagi.', 'Not saved. It needs signal; try again.'); return; }
+          askedAt = {}; ask();
+        });
+        return;
+      }
       if (g.sub) { keep(); sub = Number(g.sub); cm = 0; draw(); return; }
       if (g.big) { b.classList.toggle('big'); return; }   // 1.146: tap a picture to see it large, tap again to make it small
       if (g.cm) { cm += Number(g.cm); draw(); return; }
@@ -421,7 +497,7 @@
         toast = pu.reg + ' · ' + T(ST[form.ns][0], ST[form.ns][1]) + (form.ns === 'B' ? T(' · Liew dimaklumkan', ' · Liew is told') : ''); pick = ''; form = {}; draw(); return;
       }
     };
-    var k = key(ctx.estate, view() === 'L');
+    var k = key(ctx.estate, wide());
     if (!askedAt[k] || Date.now() - askedAt[k] > 45000) ask();
   }
   EA.roomViews.fleet = {

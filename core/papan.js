@@ -22,7 +22,7 @@ window.EA = window.EA || {};
     estates(u, est).forEach(function (e) {
       var r = EA.todoItems(u, e);
       (r ? r.items : []).forEach(function (x) {
-        var own = x.id === 'Q' || /^HOL:/.test(x.id);
+        var own = x.id === 'Q' || /^(HOL|MV):/.test(x.id);   // MV: a machine change waits for the Owner, the same at every estate
         if (own) { if (once[x.id]) return; once[x.id] = 1; }
         out.push({ est: own ? '' : e, x: x, n: out.length });
       });
@@ -45,7 +45,7 @@ window.EA = window.EA || {};
   // The Owner's page only: the number counts what he alone decides; every other line stands under the person who must do it.
   // Nothing is dropped: a kind of line this page does not know is shown as his. Names come from the office, never from here.
   P.who = function (u, est) { return !!(u && u.role === 'Owner' && P.on(u, est) && EA.baru('muka', est)); };
-  var STAFF = /^(TH|RP|FO|CH|FA|LF|SF|SP|WD|MO)$/, OFFICE = /^(HQ|PH|PE|TL|HL)$/, SAME = { TO: 'TH', RO: 'RP', FW: 'FO' };
+  var STAFF = /^(TH|RP|FO|CH|FA|LF|SF|SP|WD|MO|SV)$/, OFFICE = /^(HQ|PH|PE|TL|HL)$/, SAME = { TO: 'TH', RO: 'RP', FW: 'FO' };
   // Lines of the same kind are joined in one: [one kind] = the words for n of them.
   var JOIN = { TH: function (n) { return t('Tutup ' + n + ' hari', 'Close ' + n + ' days'); }, SF: function (n) { return t('Betulkan ' + n + ' chit', 'Fix ' + n + ' chits'); },
     DN: function (n) { return t('Kunci ' + n + ' tiket', 'Key ' + n + ' tickets'); }, ST: function (n) { return t(n + ' perubahan pekerja tunggu lulus', n + ' worker changes to approve'); } };

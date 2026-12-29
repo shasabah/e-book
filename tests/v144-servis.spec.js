@@ -201,7 +201,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   check('switch on: the keeper has the Fleet tile on Hari ini', await p.locator('#tiles [data-room="fleet"]').count() === 1);
   await p.click('#tiles [data-room="fleet"]'); await p.waitForSelector('#room .sv'); await settle(p);
   let t = await txt(p);
-  check('the keeper: three tabs, no role switch, what waits today, due machines first', await p.locator('#sv-tabs button').count() === 3 && await p.locator('#sv-who').count() === 0 && /Hari ini · untuk anda/.test(t) && /Semua sudah dihantar/.test(t) && (await p.locator('.sv-row').first().innerText()).includes('LR1'), t.slice(0, 400));
+  check('the keeper: three tabs, no role switch, what waits today, due machines first', await p.locator('#sv-tabs button').count() === 3 && await p.locator('#sv-who').count() === 0 && /Hari ini · untuk anda/.test(t) && /Semua sudah dihantar/.test(t) && (await p.locator('.sv-row[data-o]').first().innerText()).includes('LR1'), t.slice(0, 400));
   check('each machine carries its picture and its number', await p.locator('.sv-row .sv-ico svg').count() >= 6);
   await p.click('[data-o="KWNN|LR1"]'); await p.waitForTimeout(150);
   await p.click('[data-save]');
@@ -281,7 +281,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   check('Latihan: the Owner has the Fleet tile on Hari ini, marked as practice', await p.locator('#tiles [data-room="fleet"]').count() === 1 && /LATIHAN/.test(await p.innerText('#tiles [data-room="fleet"]')), await txt(p, '#tiles'));
   await go(p);
   t = await txt(p);
-  check('Latihan: the Owner switches between Penjaga and Liew, on made-up machines', await p.locator('#sv-who button').count() === 2 && /TR8010/.test(t) && /Sampai masa/.test(t), t.slice(0, 300));
+  check('Latihan: the Owner switches between Penjaga, Liew, Audit and Pemilik, on made-up machines', await p.locator('#sv-who button').count() === 4 && /TR8010/.test(t) && /Sampai masa/.test(t), t.slice(0, 300));
   // 1.145: five small fixes from the Owner's first try
   const relang = async l => { await p.evaluate(x => { EA.setLang(x); location.hash = ''; }, l); await p.waitForTimeout(100); await p.reload(); await p.evaluate(() => { window.EA_TEST_BARU_servis = 1; }); await p.waitForSelector('#home:not([hidden])'); await p.clock.runFor(1500); await p.waitForTimeout(400); await go(p); };
   check('1.145: the estate shows by its name, not its code', /Kawananan/.test(await p.innerText('#room .room-top')) && !/KWNN/.test(await p.innerText('#room .room-top')), await txt(p, '#room .room-top'));

@@ -113,7 +113,7 @@ const all = kinds.map((k, i) => ({ id: k + ':x', p: 1 + i % 4, ic: '!', bm: 'Bar
   // working days before Thu 12 Nov: 2-7, 9-11 = 9; only the 10th has every step done
   check('HQ: her number is complete days, not tonnes', /^1 \/ 9/.test((await p.textContent('#pp-days')).trim()) && !(await p.$('#pp-mt')), await p.textContent('#pp-days')); await s.cx.close();
   s = await session('Manager', ['SSGT'], TD, { data: DATA, late: LATE }); p = s.p; await p.waitForTimeout(1500);
-  check('Manager: tonnes and his estate; the follow-up stays with the Owner and HQ', await p.isVisible('#pp-mt') && await p.isVisible('#pp-est') && !(await p.$('#pp-late')) && !(await p.$('#pp-team'))); await s.cx.close();
+  check('Manager: tonnes, his estate, and since Part B the list and the team, without the WhatsApp texts', await p.isVisible('#pp-mt') && await p.isVisible('#pp-est') && await p.isVisible('#pp-late') && await p.isVisible('#pp-team') && !(await p.$('#pp-board'))); await s.cx.close();
   s = await session('Owner', ['SSGT'], TD, { data: {} }); p = s.p; await p.waitForTimeout(800);
   check('office busy: the page says not loaded, never a zero, and does not ask again and again', /Belum dimuat|Not loaded yet/.test(await p.textContent('#pp-mt')) && /Belum dimuat|Not loaded yet/.test(await p.textContent('#pp-est')) && s.reads.length <= 1, s.reads.length + ' ' + await p.textContent('#pp-mt'));
   const c = await p.evaluate(() => { const f = (d, x, o) => EA.dayChain(d, x, o).map(s => s.st).join(); const d = { chits: [{}], work: [], harvest: 0 };

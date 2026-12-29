@@ -338,12 +338,12 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { meet: 1, meetAll: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+var READS_ = { lent: 1, meet: 1, meetAll: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
 function readCached_(user, req) {
-  var personal = req.action === 'meet' || req.action === 'meetAll' || req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
+  var personal = req.action === 'lent' || req.action === 'meet' || req.action === 'meetAll' || req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
   var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '') + String(req.week || '') + (req.all ? 'A' : '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
   var c = CacheService.getScriptCache(), hit = null;
   try { hit = c.get(key); } catch (e) {}
@@ -377,6 +377,10 @@ function doRead_(user, req) {
   }
   if (user.estates.indexOf(req.estate) < 0) return { ok: false, error: 'not_your_estate' };
   if (req.action === 'servis') return servis_(user, req.estate, !!req.all);   // 1.144
+  if (req.action === 'lent') {   // Pekerja estet lain, Part 2
+    if (['Owner', 'HQ', 'Staff', 'Clerk', 'Manager'].indexOf(user.role) < 0) return { ok: false, error: 'not_allowed' };
+    return lent_(String(req.estate), String(req.month || ''));
+  }
   if (req.action === 'rates') return rates_(user, req.estate);
   if (req.action === 'ungraded') return ungraded_(req.estate);
   if (req.action === 'harvest') return openHarvest(req.estate);
@@ -1130,12 +1134,61 @@ function peopleOf_(estates) {
 // already on his home chit is greyed in the picker, and his home estate knows he is helping elsewhere ("Bantu SSGT").
 function chitMen_(date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'bad_date' };
-  var out = [];
+  var out = [], away = [];
   standingRows_('FH_MUSTER', null).forEach(function (r) {
-    if (String(r.date).slice(0, 10) !== date || r.muster !== 'H') return;
+    if (String(r.date).slice(0, 10) !== date) return;
+    if (r.muster !== 'H') { if (r.worker_id && r.muster) away.push({ w: String(r.worker_id), e: r.estate, m: String(r.muster) }); return; }
     out.push({ w: String(r.worker_id), e: r.estate, h: String(r.home_estate || '') });
   });
-  return { ok: true, date: date, men: out };
+  return { ok: true, date: date, men: out, away: away };   // away: marked not present on a chit (Part 2: the host is asked before he takes such a man)
+}
+// Pekerja estet lain, Part 2 (Brief_Pekerja_Estet_Lain 1.0 §3 B and D): Kerja di estet lain, one month. Read from the host's
+// own chit and work lines (Rule 3: no second copy, nothing is written). Two lists: this estate's men who helped elsewhere
+// (out: for the home clerk's check roll), and men of other estates who helped here (in: what this estate is charged for).
+// Days = days on the host's chit; quantity from the host's Kerja, by job and unit. No ringgit: pay stays with the Owner and HQ.
+function lent_(estate, month) {
+  if (!/^\d{4}-\d{2}$/.test(month)) return { ok: false, error: 'bad_month' };
+  var L = {}, home = {}, days = {};
+  function line(h, e, w, t) { var k = [h, e, w, t].join('|'); return L[k] = L[k] || { home: h, host: e, w: w, task: t, d: {}, q: {}, bunches: 0, bags: 0 }; }
+  standingRows_('FH_MUSTER', null).forEach(function (r) {
+    var h = String(r.home_estate || ''), e = String(r.estate), w = String(r.worker_id), d = String(r.date).slice(0, 10);
+    if (!h || h === e || r.muster !== 'H' || d.slice(0, 7) !== month) return;
+    home[d + '|' + e + '|' + w] = h;
+    if (h !== estate && e !== estate) return;
+    line(h, e, w, String(r.task_code || '')).d[d] = 1;
+    if (h === estate) (days[w] = days[w] || {})[d] = e;
+  });
+  standingRows_('FH_WORK', null).forEach(function (r) {
+    var e = String(r.estate), w = String(r.worker_id), d = String(r.date).slice(0, 10);
+    if (d.slice(0, 7) !== month) return;
+    var h = String(r.home_estate || '') || home[d + '|' + e + '|' + w] || '';
+    if (!h || h === e || (h !== estate && e !== estate)) return;
+    var x = line(h, e, w, String(r.task_code || '')), n = Number(r.qty) || 0;
+    x.d[d] = 1;
+    if (Number(r.bunches)) x.bunches += Number(r.bunches);
+    if (Number(r.bags)) x.bags += Number(r.bags);
+    if (n && String(r.unit) && String(r.unit) !== 'day') x.q[String(r.unit)] = Math.round(((x.q[String(r.unit)] || 0) + n) * 100) / 100;
+  });
+  var all = Object.keys(L).map(function (k) { var x = L[k]; return { home: x.home, host: x.host, w: x.w, task: x.task, days: Object.keys(x.d).length, dates: Object.keys(x.d).sort().map(function (d) { return Number(d.slice(8)); }), qty: x.q, bunches: x.bunches, bags: x.bags }; })
+    .sort(function (a, b) { return [a.host, a.home, a.w, a.task].join('|') < [b.host, b.home, b.w, b.task].join('|') ? -1 : 1; });
+  return { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
+    out: all.filter(function (x) { return x.home === estate; }), 'in': all.filter(function (x) { return x.host === estate; }), days: days };
+}
+// Hari ini at home (clerk and manager): how many of this estate's men are on another estate's chit today.
+function lentTodo_(est, user, add, today) {
+  if (user.role !== 'Clerk' && user.role !== 'Manager') return;
+  if (!PRACTICE_ && ((switches_().live || {})['baru:estetlain2'] || []).indexOf(est) < 0) return;
+  var by = {}, off = {};
+  standingRows_('FH_MUSTER', null).forEach(function (r) {
+    if (String(r.date).slice(0, 10) !== today) return;
+    if (r.muster === 'H' && String(r.home_estate || '') === est && r.estate !== est) (by[r.estate] = by[r.estate] || {})[r.worker_id] = 1;
+    else if (r.estate === est && r.muster && r.muster !== 'H') off[r.worker_id] = 1;
+  });
+  Object.keys(by).sort().forEach(function (e) {
+    var w = Object.keys(by[e]), n = w.length, x = w.filter(function (k) { return off[k]; }).length;
+    add({ id: 'BE:' + today + ':' + e, p: 4, ic: 'PK', bm: n + ' pekerja anda di ' + e + ' hari ini', en: n + (n === 1 ? ' of your workers is at ' : ' of your workers are at ') + e + ' today',
+      sub: x ? x + ' ditanda tidak hadir di chit anda; dikira bantu ' + e : 'Dikira hadir di ' + e + ', bukan tidak hadir di sini', go: '#field-harvest/lent' });
+  });
 }
 // One man, one chit a day (decision 7: the first saved wins). A present (H) row for a man already present on another
 // estate's chit that day is refused. Own rows of the same estate (corrections, a second job) are not a clash.
@@ -3002,6 +3055,7 @@ function todo_(user, req) {
         sub: 'Oleh ' + who + ' ' + shortD_(p.doneAt) + ' ' + String(p.doneAt).slice(11, 16) + (p.diff ? ' · lihat WhatsApp "Beza dari rancangan"' : ''), go: '' });
     });
   }
+  try { lentTodo_(est, user, add, today); } catch (e) {}   // Pekerja estet lain, Part 2
   if (r === 'Clerk' || r === 'Manager') {
     fixes.forEach(function (x) {
       if (!x.done || String(x.done.keyed_at).slice(0, 10) < daysAgo_(2)) return;

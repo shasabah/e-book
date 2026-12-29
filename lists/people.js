@@ -66,12 +66,14 @@ EA.lists = EA.lists || {};
   // { worker: { e: estate of the chit, h: his home estate when helping } }. Empty with no signal.
   var CM = 'ea.chitMen.';
   EA.lists.chitMen = function (date) { return (EA.local && EA.local.get(CM + date, null)) || {}; };
+  EA.lists.chitAway = function (date) { return (EA.local && EA.local.get('ea.chitAway.' + date, null)) || {}; };   // Part 2: who a chit marks as not present
   EA.lists.refreshChitMen = async function (date) {
     if (!EA.sendLink || !EA.sendLink() || !EA.ask) return false;
     var r; try { r = await EA.ask('chitMen', { date: date }); } catch (e) { r = null; }
     if (!r || !r.ok || !r.men) return false;
     var by = {}; r.men.forEach(function (m) { by[m.w] = { e: m.e, h: m.h }; });
     EA.local.set(CM + date, by);
+    if (r.away) { var aw = {}; r.away.forEach(function (m) { aw[m.w] = { e: m.e, m: m.m }; }); EA.local.set('ea.chitAway.' + date, aw); }   // Part 2
     return true;
   };
   // Ask the office for the list (at most every 6 hours, or when forced).

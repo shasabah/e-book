@@ -201,6 +201,9 @@
     return j && j !== jobFor(id) ? j : null;
   }
   function rowJobOf(r) { return isK2(r) ? job2For(r.worker_id) : jobFor(r.worker_id); }
+  // Part 2 (estetlain2): the home side. A man on another estate's chit reads "Bantu SSGT", never "on chit BANTU-SSGT".
+  function est2On() { return estOn() && !!(EA.baru && EA.baru('estetlain2', ctx.estate)); }
+  function helpAt(c) { var m = /^BANTU-(\w+)$/.exec(String(c || '')); return m ? m[1] : ''; }
   function onOtherChit() {
     var taken = {};
     chitsOn(draft.date || EA.today()).forEach(function (c) { if (c.chit !== draft.replacing) c.rows.forEach(function (r) { if (r.status !== 'removed') taken[r.worker_id] = c.chit; }); });
@@ -852,12 +855,14 @@
     if (c.screen === 'work' && EA.fh.work) return EA.fh.work.render(container, c);
     if (c.screen === 'close' && EA.fh.dayclose) return EA.fh.dayclose.render(container, c);   // v1.43 TUTUP HARI
     if (c.screen === 'ticket' && EA.fh.ticket) return EA.fh.ticket.render(container, c);
+    if (c.screen === 'lent' && EA.fh.history) { if (EA.fh.people && EA.fh.people.showLent) EA.fh.people.showLent(); if (EA.fh.recView) EA.fh.recView('org'); return EA.fh.history.render(container, Object.assign({}, c, { screen: 'history' })); }   // Pekerja estet lain, Part 2
     if (c.screen === 'history' && EA.fh.history) return EA.fh.history.render(container, c);
     el = container; ctx = c;
     // 1.130 Pekerja estet lain: once a day, ask the office who is on another estate's chit (a man helping there is not asked for here)
+    if (est2On() && render.cm[c.estate + EA.today()] && Date.now() - (render.cmAt || 0) > 5 * 60e3) delete render.cm[c.estate + EA.today()];   // Part 2: the host may have saved since; ask again after 5 minutes
     if (navigator.onLine && EA.lists.refreshChitMen && !render.cm[c.estate + EA.today()] && EA.baru && EA.baru('estetlain', c.estate)) {
-      render.cm[c.estate + EA.today()] = 1;
-      EA.lists.refreshChitMen(EA.today()).then(function (ok) { var cm = EA.lists.chitMen(EA.today()), mine = Object.keys(cm).some(function (k) { return cm[k].h === c.estate; }); if (ok && mine && el === container && container.isConnected && estOn() && !(document.getElementById('sheet') || {}).innerHTML) render(container, c); });
+      render.cm[c.estate + EA.today()] = 1; render.cmAt = Date.now();
+      EA.lists.refreshChitMen(EA.today()).then(function (ok) { var cm = EA.lists.chitMen(EA.today()), mine = Object.keys(cm).some(function (k) { return cm[k].h === c.estate; }); if (ok && mine && el === container && container.isConnected && estOn() && !(document.getElementById('sheet') || {}).innerHTML) render(container, c); else if (ok && mine && el === container && container.isConnected && est2On()) drawRows(); });   // Part 2: a question stands on top: the names behind it are put right without closing it
     }
     draft = loadDraft();
     var testing = !EA.roomLive(ctx.room, ctx.estate);
@@ -1944,7 +1949,8 @@
       var m = draft.marks[w.id] || '';
       var j = m === 'H' ? jobFor(w.id) : null;
       var line = '';
-      if (other) line = '<span class="hint">' + EA.t('Sudah dalam chit lain ', 'Already on chit ') + esc(other) + '</span>';
+      if (other && est2On() && helpAt(other)) line = '<span class="pill plain" data-help2="' + esc(w.id) + '">' + EA.t('Bantu ', 'Helping ') + esc(helpAt(other)) + '</span>';
+      else if (other) line = '<span class="hint">' + EA.t('Sudah dalam chit lain ', 'Already on chit ') + esc(other) + '</span>';
       else if (m === 'H') {
         // v1.37 (Yu Chen, 25 Oct): once a job is picked only that job shows, with TUKAR to change it (no double picks).
         var showAll = !j || openPick[w.id];
@@ -2001,6 +2007,8 @@
     var box = $('#fh-rows'); box.querySelectorAll('.rows-done, #fh-rball, :scope > p.warn').forEach(function (x) { x.remove(); });
     box.classList.add('rb-rows');
     var top = '<p class="rb-count"><b>' + inJob + EA.t(' dalam kerja · ', ' on a job · ') + away.length + EA.t(' tidak bekerja · ', ' not working · ') + (sun ? 0 : left.length) + EA.t(' belum ditanda', ' not marked') + '</b></p>';
+    var hp = {}; if (est2On()) all.forEach(function (w) { var e = helpAt(taken[w.id]); if (e) (hp[e] = hp[e] || []).push(w.name); });
+    top += Object.keys(hp).map(function (e) { return '<p class="hint" data-bantu="' + esc(e) + '"><b>' + EA.t('Bantu ', 'Helping ') + esc(e) + ' · ' + hp[e].length + EA.t(' orang', hp[e].length === 1 ? ' person' : ' people') + '</b> ' + esc(hp[e].join(', ')) + '</p>'; }).join('');
     box.insertAdjacentHTML('afterbegin', top);
     box.insertAdjacentHTML('beforeend', away.map(function (w) {
       var m = draft.marks[w.id];
@@ -2880,6 +2888,16 @@
           en: EA.t('Biasanya dia di ladang durian. Betul dia buat kerja ini hari ini?', 'Usually at the durian farm. Is this really his job today?') });
       }
     });
+    // Pekerja estet lain, Part 2: a helper his home chit marks as not present today: the host says it is really him.
+    if (est2On()) {
+      var aw = EA.lists.chitAway ? EA.lists.chitAway(draft.date || EA.today()) : {};
+      Object.keys(draft.helpers || {}).forEach(function (id) {
+        var a = aw[id]; if (!a || draft.marks[id] !== 'H' || a.e === ctx.estate) return;
+        var mk = MARKS[a.m] ? EA.t(MARKS[a.m][0], MARKS[a.m][1]) : a.m;
+        out.push({ key: 'C:home:' + id, ref: id, go: null, bm: ((byId[id] || {}).name || id) + ' · ' + EA.t('ditanda ', 'marked ') + mk + EA.t(' di chit ', ' on the chit of ') + a.e,
+          en: EA.t('Betul dia bekerja di sini hari ini? Di ' + a.e + ' dia akan dikira bantu ' + ctx.estate + '.', 'Is he really working here today? ' + a.e + ' will count him as helping ' + ctx.estate + '.') });
+      });
+    }
     // v1.34: the farm tractor (ITF) normally has a loader (LFF) with it.
     var jobPeople = function (task) { return Object.keys(draft.marks).filter(function (id) { var j = draft.marks[id] === 'H' ? jobFor(id) : null; return j && j.task === task; }); };
     var itf = jobPeople('ITF');

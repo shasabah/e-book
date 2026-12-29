@@ -1761,3 +1761,7 @@ body.papan-on #home-main > #today { display: none !important; }
 .pp-rp { margin: 4px 0 0; font-size: 15px; } .pp-fr { display: block; margin: 6px 0 0; font-weight: 700; } .pp-fr i { font-style: normal; display: inline-block; min-width: 1.1em; }
 .pp-fr.g { color: var(--ok); } .pp-fr.a { color: var(--wait-ink); } .pp-fr.r { color: var(--bad); }
 .pp-rec b { white-space: nowrap; } .pp-rec > span { min-width: 0; }
+/* Pekerja estet lain, Part 2 */
+.or-lent { width: 100%; } .or-lent td { vertical-align: top; white-space: normal; } .or-lent .l, .or-lent .nm { text-align: left; } .or-lent small { display: block; color: var(--muted); font-weight: 400; } .or-lh { margin: 12px 0 4px; font-size: .98rem; }
+.or-aB { background: #dff1f4; color: #0d5c6b; }
+#or-out h2 small, #or-in h2 small { display: block; color: var(--muted); font-weight: 400; } #or-out + #or-in { margin-top: 12px; } #or-lprint { margin-top: 12px; }

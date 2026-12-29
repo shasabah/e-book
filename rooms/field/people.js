@@ -12,7 +12,7 @@
 (function () {
   window.EA = window.EA || {};
   EA.fh = EA.fh || {};
-  var gang = 'Semua', person = '';           // what is open on this phone, kept while Rekod redraws
+  var gang = 'Semua', person = '', sub = '', lentAt = {}, lentBad = {}, lentBusy = '';           // what is open on this phone, kept while Rekod redraws
   var LETTER = { HA: 'H', MAN: 'M', CPS: 'C', SS: 'C', VOPS: 'C', SL: 'P', RP: 'P', AP: 'P', SP: 'P', CPT: 'P', DEC: 'P', LF: 'LF', LFF: 'LF', ITF: 'IT', ETF: 'IT' };
   var CLASS = { H: 'or-h', M: 'or-m', C: 'or-c', P: 'or-p', LF: 'or-l', IT: 'or-l' };
   var GANGS = ['Tuai · Harvest', 'Rawatan · Maintenance'];
@@ -88,13 +88,22 @@
         var j = w.jobs[cell.job || EA.lists.HARVEST]; if (j) j.bunches += b;
       });
     });
+    // Pekerja estet lain, Part 2: a day on another estate's chit is "Bantu", never absent. Counted here for none of the totals:
+    // his attendance stands once, at the estate he helped (decision 3). A present day at home is never overwritten.
+    var LN = lentOn(estate) ? (EA.local.get(lentKey(estate, month), null) || {}).days || {} : {};
+    Object.keys(LN).forEach(function (id) { Object.keys(LN[id]).forEach(function (d) {
+      var w = W(id), dd = Number(d.slice(8, 10)), c = w.days[dd];
+      if (c && c.m === 'H') return;
+      if (c && c.m) w[c.m]--;
+      w.days[dd] = { m: 'B', job: '', block: '', at: LN[id][d], was: c && c.m ? c.m : '', dr: false, imp: false, noLine: false, qty: '' }; w.B = (w.B || 0) + 1;
+    }); });
     // totals, percent, the "mungkin lari" flag (last three recorded days away, the chit's rule)
     var people = order.map(function (id) { return byW[id]; });
     people.forEach(function (w) {
       var away = w.T + w.S + w.C + w.L + w.X, tot = w.H + away;
       w.away = away; w.recorded = tot; w.pct = tot ? Math.round(w.H / tot * 100) : 0;
       var ks = Object.keys(w.days).map(Number).sort(function (a, b) { return a - b; }), last3 = ks.slice(-3).map(function (k) { return w.days[k].m; });
-      w.flag = last3.length === 3 && last3.every(function (m) { return m && m !== 'H'; });
+      w.flag = last3.length === 3 && last3.every(function (m) { return m && m !== 'H' && m !== 'B'; });
     });
     people.sort(function (a, b) {
       var ga = [GANGS[0], GANGS[1], OTHER, NOLIST].indexOf(a.gang), gb = [GANGS[0], GANGS[1], OTHER, NOLIST].indexOf(b.gang);
@@ -154,7 +163,7 @@
     return h;
   }
   function key() {
-    return '<div class="or-key"><span class="or-h">H ' + EA.t('tuai', 'harvest') + '</span><span class="or-m">M ' + EA.t('baja', 'manure') + '</span><span class="or-c">C ' + EA.t('racun', 'spray') + '</span><span class="or-p">P ' + EA.t('tebas/cantas', 'slash/prune') + '</span><span class="or-l">LF ' + EA.t('lerai', 'loose') + ' · IT ' + EA.t('angkut', 'transport') + '</span><span class="or-d">| ' + EA.t('gaji harian', 'day-rated') + '</span><span class="or-aT">T</span><span class="or-aS">S</span><span class="or-aC">C ' + EA.t('cuti', 'leave') + '</span><span class="or-sn">' + EA.t('Ahad', 'Sunday') + '</span><span class="or-nc">' + EA.t('tiada chit', 'no chit') + '</span></div>';
+    return '<div class="or-key">' + (EA.baru && EA.baru('estetlain2') ? '<span class="or-aB">B ' + EA.t('bantu estet lain', 'helping another estate') + '</span>' : '') + '<span class="or-h">H ' + EA.t('tuai', 'harvest') + '</span><span class="or-m">M ' + EA.t('baja', 'manure') + '</span><span class="or-c">C ' + EA.t('racun', 'spray') + '</span><span class="or-p">P ' + EA.t('tebas/cantas', 'slash/prune') + '</span><span class="or-l">LF ' + EA.t('lerai', 'loose') + ' · IT ' + EA.t('angkut', 'transport') + '</span><span class="or-d">| ' + EA.t('gaji harian', 'day-rated') + '</span><span class="or-aT">T</span><span class="or-aS">S</span><span class="or-aC">C ' + EA.t('cuti', 'leave') + '</span><span class="or-sn">' + EA.t('Ahad', 'Sunday') + '</span><span class="or-nc">' + EA.t('tiada chit', 'no chit') + '</span></div>';
   }
 
   // ---------- one person's month ----------
@@ -164,6 +173,7 @@
     var h = '<div class="or-ptop"><button type="button" class="or-pback" id="or-back">‹ ' + EA.t('SENARAI', 'LIST') + '</button><div><h2>' + esc(w.name) + '</h2><span class="brand-sub">' + esc(w.id) + ' · ' + esc(gangShort(w.gang)) + (w.onList ? '' : ' · ' + EA.t('tiada dalam senarai', 'not on the list')) + '</span></div></div>';
     h += '<span class="or-tag' + (isH ? '' : ' m') + '">' + (isH ? EA.t('Penuai · satu kerja', 'Harvester · one job') : EA.t('Rawatan · ', 'Upkeep · ') + jobs.length + EA.t(' kerja bulan ini', ' jobs this month')) + '</span>';
     h += '<div class="rk-sum or-sum"><div><b>' + w.H + '</b><small>' + EA.t('hari kerja', 'days worked') + '</small></div><div><b>' + w.PR + '</b><small>' + EA.t('hari piece rate', 'piece-rate days') + '</small></div><div><b>' + w.HD + '</b><small>' + EA.t('hari gaji harian', 'day-rated days') + '</small></div><div><b>' + w.away + '</b><small>' + EA.t('tiada', 'away') + ' (T' + w.T + ' S' + w.S + ' C' + w.C + ')</small></div></div>';
+    if (w.B) h += '<div class="card or-ok" id="or-b">' + EA.t('Bantu estet lain ', 'Helping another estate ') + w.B + EA.t(' hari. Dikira hadir di sana, bukan di sini.', w.B === 1 ? ' day. Counted present there, not here.' : ' days. Counted present there, not here.') + '</div>';
     if (w.flag && w.onList) h += '<div class="card or-alert"><b>' + EA.t('3 hari terakhir tiada.', 'Last 3 days away.') + '</b>' + EA.t('Sama seperti amaran "mungkin lari" di chit.', 'Same as the "absconded?" warning on the chit.') + '</div>';
     h += '<section class="card"><h2>' + EA.t('Ikut kerja', 'By job') + '<small>' + EA.t('kadar tiada · kuantiti sahaja', 'no rates · quantities only') + '</small></h2><table class="rk-x or-jobs"><tr><th class="nm">' + EA.t('Kerja', 'Job') + '</th><th>' + EA.t('Hari', 'Days') + '</th><th>' + EA.t('Kuantiti', 'Quantity') + '</th><th>' + EA.t('sehari', 'per day') + '</th></tr>';
     jobs.forEach(function (j) {
@@ -178,10 +188,63 @@
     for (var d = cal.dm; d >= 1; d--) {
       var c = w.days[d]; if (!c || !c.m) continue;
       var dn = DN[new Date(month + '-' + String(d).padStart(2, '0') + 'T00:00:00').getDay()];
-      h += '<tr><td class="nm">' + dn + ' ' + d + '</td><td class="l">' + (c.m === 'H' ? (c.job ? '<b>' + esc(c.job) + '</b> <small>' + esc(jobName(c.job)) + (c.block ? ' · Blk ' + esc(c.block) : '') + (c.dr ? ' · ' + EA.t('gaji harian', 'day-rated') : '') + '</small>' : '<small>' + EA.t('hadir, kerja tiada kod', 'present, job not coded') + '</small>') + (c.noLine ? ' <i class="or-nl">' + EA.t('tiada baris kerja', 'no work line') + '</i>' : '') : '<small>' + (EA.fh.marks && EA.fh.marks[c.m] ? EA.t(EA.fh.marks[c.m][0], EA.fh.marks[c.m][1]) : c.m) + '</small>') + '</td><td>' + esc(c.qty || '') + '</td><td class="' + (c.m === 'H' ? 'or-h' : 'or-a' + c.m) + ' or-mk">' + esc(c.m) + '</td></tr>';
+      h += '<tr><td class="nm">' + dn + ' ' + d + '</td><td class="l">' + (c.m === 'H' ? (c.job ? '<b>' + esc(c.job) + '</b> <small>' + esc(jobName(c.job)) + (c.block ? ' · Blk ' + esc(c.block) : '') + (c.dr ? ' · ' + EA.t('gaji harian', 'day-rated') : '') + '</small>' : '<small>' + EA.t('hadir, kerja tiada kod', 'present, job not coded') + '</small>') + (c.noLine ? ' <i class="or-nl">' + EA.t('tiada baris kerja', 'no work line') + '</i>' : '') : c.m === 'B' ? '<b>' + EA.t('Bantu ', 'Helping ') + esc(c.at) + '</b>' + (c.was ? ' <small>' + EA.t('chit sini tanda ', 'marked here as ') + esc(c.was) + '</small>' : '') : '<small>' + (EA.fh.marks && EA.fh.marks[c.m] ? EA.t(EA.fh.marks[c.m][0], EA.fh.marks[c.m][1]) : c.m) + '</small>') + '</td><td>' + esc(c.qty || '') + '</td><td class="' + (c.m === 'H' ? 'or-h' : 'or-a' + c.m) + ' or-mk">' + esc(c.m) + '</td></tr>';
     }
     h += '</table></section><p class="hint">' + EA.t('Lihat sahaja. Dari chit pagi dan kerja harian. Ha hanya dari kerja yang dikunci di telefon ini; tandan dari pejabat.', 'View only. From the morning chit and the day\'s work. Ha only from work keyed on this phone; bunches from the office.') + '</p>';
     return h;
+  }
+
+  // ---------- Pekerja estet lain, Part 2: Kerja di estet lain, one month (read only; lent_ in the office) ----------
+  function lentOn(estate) { return !!(EA.baru && EA.baru('estetlain2', estate)); }
+  function lentKey(e, m) { return 'fh.lent.' + e + '.' + m; }
+  function manName(id) { var w = EA.lists.worker(id); return w ? w.name : id; }
+  function estNm(c) { return EA.lists.estateName ? EA.lists.estateName(c) : c; }
+  function qtyOf(x) {
+    var o = [];
+    if (x.bunches) o.push(n0(x.bunches) + ' ' + EA.t('tandan', 'bunches'));
+    if (x.bags) o.push(n0(x.bags) + ' ' + EA.t('beg', 'bags'));
+    Object.keys(x.qty || {}).forEach(function (u) { if (u === 'bunch' || (u === 'bag' && x.bags)) return; o.push((Math.round(x.qty[u] * 100) / 100).toLocaleString('en-US') + ' ' + (u === 'palm' ? EA.t('pokok', 'palms') : u === 'bag' ? EA.t('beg', 'bags') : u)); });
+    return o.join(' · ') || '—';
+  }
+  function spans(ds) { var o = [], i = 0; while (i < ds.length) { var j = i; while (ds[j + 1] === ds[j] + 1) j++; o.push(ds[i] === ds[j] ? ds[i] : ds[i] + '–' + ds[j]); i = j + 1; } return o.join(', '); }
+  function lentGroups(rows, by) { var G = {}; rows.forEach(function (x) { (G[x[by]] = G[x[by]] || []).push(x); }); return Object.keys(G).sort().map(function (k) { var men = {}, md = {}; G[k].forEach(function (x) { men[x.w] = 1; x.dates.forEach(function (d) { md[x.w + '|' + d] = 1; }); }); return { e: k, rows: G[k], men: Object.keys(men).length, days: Object.keys(md).length }; }); }
+  function lentTable(g) {
+    var last = '';
+    return '<table class="rk-x or-lent"><tr><th class="nm">' + EA.t('Nama', 'Name') + '</th><th class="l">' + EA.t('Kerja', 'Job') + '</th><th>' + EA.t('Hari', 'Days') + '</th><th>' + EA.t('Hasil', 'Output') + '</th></tr>' + g.rows.map(function (x) {
+      var same = last === x.w; last = x.w;
+      return '<tr><td class="nm">' + (same ? '' : '<b>' + esc(manName(x.w)) + '</b><small>' + esc(x.w) + '</small>') + '</td><td class="l">' + esc(jobName(x.task)) + '<small>' + EA.t('hari ', 'on ') + spans(x.dates) + '</small></td><td><b>' + x.days + '</b></td><td>' + esc(qtyOf(x)) + '</td></tr>'; }).join('') + '</table>';
+  }
+  function lentHtml(estate, month, user) {
+    var a = EA.local.get(lentKey(estate, month), null), k = lentKey(estate, month);
+    if (!a) return '<p class="hint" id="or-lwait">' + (lentBad[k] === 'old' ? EA.t('Pejabat belum ada senarai ini. Pemilik perlu kemas kini skrip pejabat.', 'The office has no such list yet. The Owner must update the office script.') : lentBad[k] ? EA.t('Tiada jawapan pejabat. Cuba bila ada isyarat.', 'No answer from the office. Try when there is signal.') : EA.t('Sedang tanya pejabat…', 'Asking the office…')) + '</p>';
+    function part(id, title, hint, rows, by, none) {
+      return '<section class="card" id="' + id + '"><h2>' + title + '<small>' + hint + '</small></h2>' + (rows.length ? lentGroups(rows, by).map(function (g) {
+        return '<h3 class="or-lh">' + esc(estNm(g.e)) + ' · ' + g.men + EA.t(' orang · ', g.men === 1 ? ' person · ' : ' people · ') + g.days + EA.t(' hari orang', g.days === 1 ? ' man-day' : ' man-days') + '</h3>' + lentTable(g); }).join('') : '<p class="hint">' + none + '</p>') + '</section>';
+    }
+    return part('or-out', EA.t('Pekerja kita di estet lain', 'Our workers at other estates'), EA.t('untuk buku kedatangan; gaji kita bayar', 'for the check roll; we pay them'), a.out || [], 'host', EA.t('Tiada bulan ini.', 'None this month.')) +
+      part('or-in', EA.t('Pekerja estet lain di sini', 'Other estates\' workers here'), EA.t('kos dicaj kepada estet ini', 'the cost is charged to this estate'), a['in'] || [], 'home', EA.t('Tiada bulan ini.', 'None this month.')) +
+      '<p class="hint">' + EA.t('Hari dari chit pagi, hasil dari Kerja, di estet yang dibantu. Tiada ringgit di sini. Dikemas kini ', 'Days from the morning chit, output from Kerja, at the estate helped. No ringgit here. Updated ') + esc(String(a.at).slice(11, 16)) + '.</p>' +
+      (user && /^(Owner|HQ|Clerk|Manager)$/.test(user.role) && ((a.out || []).length + (a['in'] || []).length) ? '<button type="button" class="btn btn-main" id="or-lprint">PRINT ONE LIST<small>CETAK SENARAI</small></button>' : '');
+  }
+  function lentPrint(ctx, month) {
+    var a = EA.local.get(lentKey(ctx.estate, month), null); if (!a) return;
+    var co = (EA.lists.estate(ctx.estate) || {}).company || '', L = [];
+    function add(rows, by, t) { lentGroups(rows, by).forEach(function (g) { L.push({ h: t + ' · ' + estNm(g.e) + ' · ' + g.men + EA.t(' orang · ', ' people · ') + g.days + EA.t(' hari orang', ' man-days') }); g.rows.forEach(function (x) { L.push({ x: x }); }); }); }
+    add(a.out || [], 'host', EA.t('KELUAR · pekerja kita di', 'OUT · our workers at')); add(a['in'] || [], 'home', EA.t('MASUK · pekerja dari', 'IN · workers from'));
+    var pages = []; for (var i = 0; i < L.length; i += 34) pages.push(L.slice(i, i + 34));
+    EA.ui.printDoc(pages.map(function (P, i) {
+      return '<section class="pr-pg pr-tight"><div class="pr-hd"><div><h1>' + EA.t('Kerja di estet lain', 'Work at another estate') + '</h1><div class="s">' + esc((co ? co + '.' : '') + ctx.estate) + ' (' + esc(estNm(ctx.estate)) + ') · ' + esc(month.slice(5) + '/' + month.slice(0, 4)) + '</div></div><div class="r">' + (EA.practice && EA.practice() ? '<b>LATIHAN</b><br>' : '') + EA.t('Muka ', 'Page ') + (i + 1) + ' / ' + pages.length + '</div></div>' +
+        '<table><tr><th class="l">' + EA.t('Nama', 'Name') + '</th><th class="l">' + EA.t('Kod', 'Code') + '</th><th class="l">' + EA.t('Kerja', 'Job') + '</th><th class="l">' + EA.t('Tarikh', 'Dates') + '</th><th>' + EA.t('Hari', 'Days') + '</th><th>' + EA.t('Hasil', 'Output') + '</th></tr>' +
+        P.map(function (l) { return l.h ? '<tr class="tot"><td class="l" colspan="6">' + esc(l.h) + '</td></tr>' : '<tr><td class="l"><b>' + esc(manName(l.x.w)) + '</b></td><td class="l">' + esc(l.x.w) + '</td><td class="l">' + esc(jobName(l.x.task) + ' (' + l.x.task + ')') + '</td><td class="l">' + spans(l.x.dates) + '</td><td>' + l.x.days + '</td><td>' + esc(qtyOf(l.x)) + '</td></tr>'; }).join('') + '</table>' +
+        (i === pages.length - 1 ? '<div class="pr-sig"><div>' + EA.t('Kerani estet asal', 'Home estate clerk') + '</div><div>' + EA.t('Pengurus estet yang dibantu', 'Manager of the estate helped') + '</div><div>' + EA.t('Akaun · caj antara estet', 'Accounts · charge between estates') + '</div></div>' : '') +
+        '<p class="note">' + EA.t('Estet asal bayar gaji; kos dicaj kepada estet yang dibantu. Dari E-Book, dicetak ', 'The home estate pays; the cost is charged to the estate helped. From E-Book, printed ') + esc(EA.today()) + '</p></section>'; }).join(''), 'Estet_Lain_' + ctx.estate + '_' + month);
+  }
+  async function askLent(estate, month, redraw) {
+    var k = lentKey(estate, month); if (lentBusy === k || (lentAt[k] && Date.now() - lentAt[k] < 45000) || !EA.ask) return; lentBusy = k; lentAt[k] = Date.now();
+    var j = null; try { j = EA.askFull ? await EA.askFull('lent', { estate: estate, month: month }) : await EA.ask('lent', { estate: estate, month: month }); } catch (e) {}
+    lentBusy = '';
+    if (j && j.ok && j.out) { lentBad[k] = ''; EA.local.set(k, { at: j.at, out: j.out, 'in': j['in'], days: j.days }); } else lentBad[k] = j && /unknown_action|bad_action/.test(String(j.error)) ? 'old' : 'no';
+    redraw();
   }
 
   // ---------- the screen ----------
@@ -189,12 +252,15 @@
     var cal = calc(estate, month, list, cr);
     if (person) { var w = cal.people.filter(function (x) { return x.id === person; })[0]; if (w) return '<div class="or-person">' + personCard(cal, w, month) + '</div>'; person = ''; }
     var ppl = gang === 'Semua' ? cal.people : cal.people.filter(function (w) { return w.gang === gang; });
-    var tabs = '<div class="or-tabs" role="tablist"><button type="button" class="on" aria-pressed="true">' + EA.t('KEHADIRAN', 'ATTENDANCE') + '</button>' +
-      [['PRESTASI', 'PERFORMANCE'], ['AGIHAN', 'DISTRIBUTION'], ['ASAS GAJI', 'PAY BASIS']].map(function (t) { return '<button type="button" disabled>' + EA.t(t[0], t[1]) + '<span class="or-soon">' + EA.t('akan datang', 'coming') + '</span></button>'; }).join('') + '</div>';
+    var L2 = lentOn(estate); if (!L2) sub = '';
+    var tabs = '<div class="or-tabs" role="tablist"><button type="button"' + (L2 ? ' data-orsub=""' : '') + (sub ? ' aria-pressed="false"' : ' class="on" aria-pressed="true"') + '>' + EA.t('KEHADIRAN', 'ATTENDANCE') + '</button>' +
+      (L2 ? '<button type="button" data-orsub="lent"' + (sub ? ' class="on"' : '') + ' aria-pressed="' + !!sub + '">' + EA.t('ESTET LAIN', 'OTHER ESTATE') + '</button>' : '') +
+      (L2 ? [] : [['PRESTASI', 'PERFORMANCE'], ['AGIHAN', 'DISTRIBUTION'], ['ASAS GAJI', 'PAY BASIS']]).map(function (t) { return '<button type="button" disabled>' + EA.t(t[0], t[1]) + '<span class="or-soon">' + EA.t('akan datang', 'coming') + '</span></button>'; }).join('') + '</div>';
     var chips = '<div class="or-gangs" role="group">' + ['Semua'].concat(GANGS, [OTHER, NOLIST]).filter(function (g) { return g === 'Semua' || cal.people.some(function (w) { return w.gang === g; }); }).map(function (g) {
       var n = g === 'Semua' ? cal.people.length : cal.people.filter(function (w) { return w.gang === g; }).length;
       return '<button type="button" data-organg="' + esc(g) + '"' + (gang === g ? ' class="on" aria-pressed="true"' : '') + '>' + esc(g === 'Semua' ? EA.t('Semua', 'All') : gangShort(g)) + ' (' + n + ')</button>';
     }).join('') + '</div>';
+    if (sub === 'lent') return tabs + lentHtml(estate, month, user);
     if (!cal.people.length) return tabs + '<p class="hint">' + EA.t('Tiada senarai pekerja di telefon ini lagi. Perlu isyarat sekali.', 'No worker list on this phone yet. Needs signal once.') + '</p>';
     var canPrint = !!user && /^(Owner|HQ|Clerk|Manager)$/.test(user.role);
     return tabs + chips + alerts(cal, ppl) + grid(cal, ppl, month) + key() +
@@ -202,6 +268,12 @@
       (canPrint ? '<button type="button" class="rk-print" id="or-print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg><span>' + EA.t('CETAK BULAN', 'PRINT MONTH') + '<small>' + EA.t('A4 · Buku kedatangan · Staf · Kerani · Pengurus', 'A4 · Check roll · Staff · Clerk · Manager') + '</small></span></button>' : '');
   }
   function wire(box, ctx, month, redraw, list, cr) {
+    if (!box) return;
+    if (lentOn(ctx.estate)) {
+      box.querySelectorAll('[data-orsub]').forEach(function (b) { b.onclick = function () { sub = b.dataset.orsub; person = ''; redraw(); window.scrollTo(0, 0); }; });
+      var lp = box.querySelector('#or-lprint'); if (lp) lp.onclick = function () { lentPrint(ctx, month); };
+      askLent(ctx.estate, month, redraw);
+    }
     box.querySelectorAll('[data-organg]').forEach(function (b) { b.onclick = function () { gang = b.dataset.organg; redraw(); }; });
     box.querySelectorAll('[data-or]').forEach(function (b) { b.onclick = function () { person = b.dataset.or; redraw(); window.scrollTo(0, 0); }; });
     var back = box.querySelector('#or-back'); if (back) back.onclick = function () { person = ''; redraw(); };
@@ -234,5 +306,5 @@
     EA.ui.printDoc(pages.join(''), 'Kedatangan_' + est + '_' + month);   // 1.142: the paper copy on screen first, then CETAK
   }
 
-  EA.fh.people = { html: html, wire: wire, calc: calc, letter: letter };
+  EA.fh.people = { showLent: function () { sub = 'lent'; person = ''; }, html: html, wire: wire, calc: calc, letter: letter };
 })();

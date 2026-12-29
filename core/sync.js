@@ -154,6 +154,10 @@ window.EA = window.EA || {};
     nbm: 'Rekod › Hujan: mm hingga kini, hari hujan, hari tiada bacaan; kalendar bulan; borang hujan syarikat untuk dicetak. Tiada isian baru.',
     nen: 'Records › Rain: mm to date, rain days, days with no reading; the month calendar; the company rainfall form to print. Nothing new to key.' },
     // 1.130 (Brief_Pekerja_Estet_Lain 1.0, signed by YC Lee 15 Dec 2026 11:34 am): helpers from another estate on the chit
+    // Brief_Pekerja_Estet_Lain 1.0, Part 2: the home side. Read only, but for one question to the host before he takes a man marked absent at home.
+    { key: 'estetlain2', bm: 'Pekerja estet lain · estet asal', en: 'Workers from another estate · home side',
+    nbm: 'Di estet asal: pekerja yang bantu estet lain tunjuk "Bantu SSGT", bukan tidak hadir. Kerani dan Pengurus nampak berapa orang di estet lain hari ini. Rekod › Orang › ESTET LAIN: senarai bulan untuk buku kedatangan dan caj antara estet. Tiada ringgit.',
+    nen: 'At the home estate: a worker helping elsewhere shows "Helping SSGT", not absent. The clerk and the manager see how many are at another estate today. Records › People › OTHER ESTATE: the month\'s list for the check roll and for charging between estates. No ringgit.' },
     { key: 'estetlain', bm: 'Pekerja estet lain', en: 'Workers from another estate',
     nbm: 'Di chit, buka kerja → + PEKERJA ESTET LAIN → pilih estet dan nama. Dia kekal kod estet asal; tandan masuk estet ini. Seorang, satu chit sehari.',
     nen: 'On the chit, open a job → + WORKERS FROM ANOTHER ESTATE → pick the estate and names. He keeps his home code; the crop is this estate\'s. One man, one chit a day.' },

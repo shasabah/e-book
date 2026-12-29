@@ -9,7 +9,7 @@ const code = fs.readFileSync(require('path').resolve(__dirname, '..', 'server', 
 function Sheet(rows) { this.rows = rows; }
 Sheet.prototype.getLastRow = function () { return this.rows.length; };
 Sheet.prototype.getLastColumn = function () { return this.rows[0].length; };
-Sheet.prototype.getRange = function (r, c, nr, nc) { const s = this; return { getValues: () => s.rows.slice(r - 1, r - 1 + (nr || 1)).map(x => x.slice(c - 1, c - 1 + (nc || 1))) }; };
+Sheet.prototype.getRange = function (r, c, nr, nc) { const s = this; return { getValues: () => s.rows.slice(r - 1, r - 1 + (nr || 1)).map(x => { const y = x.slice(c - 1, c - 1 + (nc || 1)); while (y.length < (nc || 1)) y.push(''); return y; }), setValue: v => { s.rows[r - 1][c - 1] = v; } }; };   // as Google does: an empty cell reads as '', and a new column can be added
 Sheet.prototype.appendRow = function (v) { this.rows.push(v); };
 const std = ['id','date','company','estate','keyed_by','keyed_at','phone','status','replaces'];
 const T = new Date(); const D = n => { const d = new Date(T); d.setDate(d.getDate() - n); return d.toISOString().slice(0,10); };

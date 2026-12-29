@@ -167,7 +167,9 @@ window.EA = window.EA || {};
       '<div class="pp-seg" role="group">' + [['today', 'Hari ini', 'Today'], ['cal', 'Kalendar', 'Calendar']].map(function (x) { return '<button type="button" data-pt="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + t(x[1], x[2]) + '</button>'; }).join('') + '</div>';
     var S = P.who(u, est) ? sort_(u, est) : null;
     if (S) h = h.replace(/<h1[\s\S]*?<\/h1>/, '<h1 class="pp-h1">' + (S.mine.length || !unread.length ? S.mine.length + t(' perlu keputusan anda', S.mine.length === 1 ? ' needs your decision' : ' need your decision') : t('Hari ini', 'Today')) + '</h1>');
-    if (tab === 'cal') { box.innerHTML = h + calHtml(list); wire(box, u, est, null, rows); return; }
+    // The Owner's calendar carries no waiting work: every line stands in Hari ini already (YC Lee 29 Dec 2026 6:55 am, "Yes , drop first").
+    // Planned work of each estate comes here later, with its own brief. The other positions' calendar is as before.
+    if (tab === 'cal') { box.innerHTML = h + (S ? '<p class="hint" id="pp-calnote">' + t('Kerja yang menunggu ada di Hari ini. Kalendar tunjuk cuti umum.', 'Work that is waiting is in Today. The calendar shows public holidays.') + '</p>' : '') + calHtml(S ? [] : list); wire(box, u, est, null, rows); return; }
     if (S) {
       var all = [], W = whoHtml(S, unread, all), U = unread.length ? '<p class="hint pp-un">' + t('Belum dapat senarai: ', 'List not received yet: ') + names(unread) + '. ' + t('Perlu isyarat.', 'Needs signal.') + '</p>' : '';
       box.innerHTML = h + '<div class="pp-cols"><div>' + U + W + '</div><div>' + tonnesHtml(u, est) + estatesHtml(u, est) + followHtml(u, true) + '</div></div>';

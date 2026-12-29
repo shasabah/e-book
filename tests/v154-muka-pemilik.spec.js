@@ -70,6 +70,10 @@ const L = (id, p, bm, sub, go) => ({ id, p, ic: '!', bm, en: bm.replace(/^Tersan
   await card(p, 'Kerani Satu').locator('summary').click(); await card(p, 'Kerani Satu').locator('button.pp-it').click(); await p.waitForTimeout(200);
   check('a tap on a line opens what it opened before', await p.evaluate(() => location.hash === '#field-harvest/ticket'));
   await p.evaluate(() => { location.hash = ''; }); await p.waitForTimeout(200); await p.click('[data-pt="cal"]'); check('the calendar still opens', await p.isVisible('.pp-cal'));
+  check('his calendar carries no waiting work: no line, no count on a day (YC Lee 29 Dec 2026)', !(await p.$('#papan .pp-g7 i')) && !(await p.$('#papan .pp-list .pp-ar')) && !/belum ditutup|not closed|DN 800/.test(await p.textContent('#papan')) && await p.isVisible('#pp-calnote'));
+  await p.click('[data-cm="2026-12"]'); await p.click('[data-cd="2026-12-25"]'); check('his calendar still shows a public holiday', /Cuti umum|Public holiday/.test(await p.textContent('#papan .pp-list')));
+  await p.screenshot({ path: path.join(out, 'kalendar.png') });
+  await p.click('[data-pt="today"]'); check('back on Hari ini every line is still there', /DN 8001, DN 8002/.test(await p.textContent('#papan')));
   check('no page errors', !s.errs.length, s.errs.join()); await s.cx.close();
 
   // 3. day jobs, a manager who has not acted, nothing waiting, a list not received

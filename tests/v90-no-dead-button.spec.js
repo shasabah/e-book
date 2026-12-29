@@ -34,8 +34,10 @@ function seedTwoDays(p) {
       rows: [row(mandor, 99)].concat(on.map(row)) });
     // one past the window, one inside it; never a Sunday (1.111: on 27 Nov, five days back was Sunday 22/11, when no one
     // is expected on the chit, so the "on the list but not on the chit" line rightly never came and the test failed by date)
-    const sun = d => new Date(d + 'T00:00:00').getDay() === 0;
-    const oldDay = sun(EA.dayAgo(5)) ? EA.dayAgo(6) : EA.dayAgo(5), newDay = sun(EA.dayAgo(2)) ? EA.dayAgo(3) : EA.dayAgo(2);
+    // 30 Dec 2026: nor a public holiday (five days back was Christmas; a holiday acts like a Sunday)
+    const rest = d => new Date(d + 'T00:00:00').getDay() === 0 || (EA.lists.holidays || []).indexOf(d) >= 0;
+    const back = n => { while (rest(EA.dayAgo(n))) n++; return EA.dayAgo(n); };
+    const oldDay = back(5), newDay = back(2);
     localStorage.setItem('fh.chits2', JSON.stringify([mk(oldDay, 'OLD'), mk(newDay, 'NEW')]));
     localStorage.setItem('fh.dayclose', JSON.stringify([]));
     // The work MUST be keyed, or check 1 stops at "Kerja harian belum dikunci" and never reaches the

@@ -177,6 +177,10 @@ window.EA = window.EA || {};
     { key: 'servis', bm: 'Servis kenderaan', en: 'Vehicle service',
     nbm: 'Jubin Kenderaan & Jentera di Hari ini. Penjaga kenderaan kunci servis (tarikh, meter, bahan, gambar), meter seminggu sekali dan status bila berubah. Liew sahkan atau pulangkan. Sampai masa ikut jam atau bulan, mana dahulu. Namakan Penjaga dan Pengesah di Pengguna & PIN.',
     nen: 'The Fleet tile on Hari ini. The vehicle keeper keys a service (date, meter, materials, photos), the meter once a week and the status when it changes. Liew confirms or sends back. Due by hours or months, whichever comes first. Name the keeper and the confirmer in Users & PIN.' },
+    // Brief_Servis_Kenderaan v1.0 §4 (Part B): read only, for the logins that already see the vehicle page
+    { key: 'servisbulan', bm: 'Kalendar & laporan servis', en: 'Service calendar & report',
+    nbm: 'Dalam Kenderaan & Jentera: Kalendar tunjuk servis semua kenderaan dalam satu bulan (Penjaga, Liew, Audit). Laporan tunjuk ikut estet: perlu, sudah, lewat, hari rosak, meter rosak; dan hari sedia guna setiap kenderaan (Liew, Audit, Pemilik). Cetak satu muka A4. Tiada apa dikunci di sini.',
+    nen: 'In Fleet: the Calendar shows every vehicle\'s service in one month (keeper, Liew, audit). The Report shows by estate: due, done, late, down days, broken meters; and the days each vehicle was fit to use (Liew, audit, Owner). Prints on one A4. Nothing is keyed here.' },
     // Brief_Senarai_Jentera v1.0 (signed by YC Lee 25 Dec 2026 9:20 pm): new vehicle, move, write off
     { key: 'jenteralist', bm: 'Senarai jentera', en: 'Machine list',
     nbm: 'Senarai › Jentera: setiap jentera ikut estet. Liew atau Ibu Pejabat minta kenderaan baharu, pindah atau lupus; senarai berubah hanya selepas Pemilik tekan LULUS. Rekod servis ikut jentera. Setiap perubahan direkod: siapa minta, siapa lulus, bila.',

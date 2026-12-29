@@ -3726,6 +3726,7 @@ function svcUnits_(estate) {
       open = c ? null : o;
       return o;
     }).reverse();
+    u.start = String(L.last_date || '').slice(0, 10);   // Part B: the date the list was loaded with, for the report of a past month
     u.last = last; u.bad = bad; u.open = open ? open.id : ''; u.back = back ? { note: back.chk.note, by: back.chk.by, at: back.chk.at } : null;
     u.next = since + 1 >= every ? 'major' : 'minor'; u.since = since; u.every = every;
     var cur = last.meter, curAt = last.date;
@@ -3741,6 +3742,7 @@ function svcUnits_(estate) {
     var ev = (sta[reg] || []).slice().sort(function (a, b) { return a.k < b.k ? -1 : 1; }), runs = [];
     ev.forEach(function (e) { var r = runs[runs.length - 1]; if (r && r.st === e.st) { if (!r.why && e.why) r.why = e.why; r.to = e.d; } else runs.push({ st: e.st, from: e.d, to: e.d, why: e.why, id: e.id, est: e.est }); });
     var now = runs[runs.length - 1];
+    u.sf = ev.length ? ev[0].d : '';   // Part B: the first status ever keyed; before it nothing is known
     u.st = now ? { st: now.st, since: now.from, why: now.why, days: svcDays_(now.from, today) + 1 } : { st: '', since: '', why: '', days: 0 };
     u.bd = []; runs.forEach(function (r, i) { if (r.st !== 'B') return; var end = runs[i + 1] ? runs[i + 1].from : ''; u.bd.push({ id: r.id || '', est: r.est && r.est !== estate ? r.est : undefined, from: r.from, to: end, why: r.why, days: end ? Math.max(1, svcDays_(r.from, end)) : svcDays_(r.from, today) + 1 }); });
     u.bd.reverse();

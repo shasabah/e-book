@@ -10,11 +10,13 @@
 //   part of "Lapor masalah" is not in this version); it comes with that part.
 // - Second half of Part A: the auditor (Juruaudit servis) picks 5 services at random and marks each right or an issue, on her
 //   own record; the Owner sees only late services and breakdowns over 3 days, and the five ticks before an estate's switch
-//   goes on; Monday's reminder stands until every meter of the week is in. Not here: Part B (calendar, report).
+//   goes on; Monday's reminder stands until every meter of the week is in.
+// - Part B (Brief §4), behind its own switch "servisbulan", read only: Kalendar (one month, every machine's service, the list
+//   below it) and Laporan (by estate: due, done, late, breakdown days, broken meters; per machine: days fit to use; one A4).
 (function () {
   window.EA = window.EA || {};
   EA.roomViews = EA.roomViews || {};
-  var el, ctx, who = '', tab = 0, open = '', sub = 0, pick = '', form = {}, mt = {}, cm = 0, toast = '', busy = '', askedAt = {}, bad = {};
+  var el, ctx, who = '', tab = 0, open = '', sub = 0, pick = '', form = {}, mt = {}, cm = 0, km = 0, lm = 0, toast = '', busy = '', askedAt = {}, bad = {};
   var ST = { W: ['Kerja', 'Working', 'ok'], S: ['Sedia', 'Standby', ''], B: ['Rosak', 'Breakdown', 'bad'], N: ['Tiada pemandu', 'No driver', ''] };
   var WHY = [['Enjin', 'Engine'], ['Hidraulik', 'Hydraulic'], ['Tayar', 'Tyre'], ['Elektrik', 'Electrical'], ['Lain-lain', 'Other']];
   var KIND = { tractor: ['Traktor', 'Tractor'], excavator: ['Excavator', 'Excavator'], mini: ['Mini excavator', 'Mini excavator'], backhoe: ['Backhoe', 'Backhoe'], lorry: ['Lori', 'Lorry'], pickup: ['Pacuan', 'Pickup'], genset: ['Genset', 'Genset'] };
@@ -147,7 +149,7 @@
   function head(h1, s2) {
     return '<div class="room-top"><button type="button" class="back-btn" id="sv-back">‹ BACK<small>‹ BALIK</small></button><div class="grow"><h1>' + esc(h1) + '</h1><span class="brand-sub">' + esc(s2) + '</span></div></div>';
   }
-  function seg(id, items, on, attr) { return '<div class="sv-seg" id="' + id + '" style="grid-template-columns:repeat(' + items.length + ',minmax(0,1fr))">' + items.map(function (x, i) { return '<button type="button" ' + attr + '="' + i + '" aria-pressed="' + (i === on) + '">' + x + '</button>'; }).join('') + '</div>'; }
+  function seg(id, items, on, attr) { return '<div class="sv-seg' + (items.length > 4 ? ' n5' : '') + '" id="' + id + '" style="grid-template-columns:repeat(' + items.length + ',minmax(0,1fr))">' + items.map(function (x, i) { return '<button type="button" ' + attr + '="' + i + '" aria-pressed="' + (i === on) + '">' + x + '</button>'; }).join('') + '</div>'; }
   function bdg(n) { return n ? '<span class="sv-bdg">' + n + '</span>' : ''; }
   function toastHtml() { return toast ? '<div class="sv-toast" role="status"><b>✓ ' + esc(toast) + '</b>' + (navigator.onLine === false ? '<small>' + T('Tiada talian: disimpan dalam telefon. Ia dihantar sendiri bila ada talian.', 'No signal: saved in the phone. It goes by itself when the line is back.') + '</small>' : '') + '</div>' : ''; }
   function find(a, k) { var p = String(k).split('|'); return a.units.find(function (u) { return u.est === p[0] && u.reg === p[1]; }) || null; }
@@ -297,15 +299,111 @@
       return '<div class="sv-row"><span><b>' + (t.ok ? '✓' : '○') + ' ' + T(n[0], n[1]) + '</b>' + (more ? '<small>' + esc(more) + '</small>' : '') + (can ? '<button type="button" class="btn btn-ghost sv-tick" data-tick="' + t.k + '" data-on="' + (t.own ? 0 : 1) + '">' + (t.own ? 'TAKE BACK<small>Tarik balik</small>' : t.k === 'meter' ? 'ACCEPT: MONTHS ONLY<small>Terima: ikut bulan sahaja</small>' : 'DONE<small>Sudah dibuat</small>') + '</button>' : '') + '</span><span class="sv-p ' + (t.ok ? 'ok' : '') + '">' + v + '</span></div>';
     }).join('') + '<p id="sv-err" class="sv-err" role="alert"></p>';
   }
+  // ---------- Part B · Kalendar and Laporan: read only, worked out from the same answer (Brief_Servis_Kenderaan v1.0 §4) ----------
+  function onB() { return !!(EA.baru && EA.baru('servisbulan', ctx.estate)); }
+  function mShift(ym, n) { return mAdd(ym + '-01', n).slice(0, 7); }
+  function mEnd(ym) { return dAdd(mAdd(ym + '-01', 1), -1); }
+  function mName(ym) { var m = Number(ym.slice(5, 7)) - 1; return T(MB[m], ME[m]) + ' ' + ym.slice(0, 4); }
+  function kept(u) { return u.svc.filter(function (s) { return !s.chk || s.chk.r !== 'back'; }); }   // a service sent back is not a service done
+  function monBar(ym, attr, last) {
+    return '<div class="sv-calh"><button type="button" ' + attr + '="-1" aria-label="' + T('Bulan sebelum', 'Month before') + '">‹</button><b>' + mName(ym) + '</b><button type="button" ' + attr + '="1" aria-label="' + T('Bulan selepas', 'Month after') + '"' + (last ? ' disabled' : '') + '>›</button></div>';
+  }
+  function kalHtml(a, units) {
+    var t = a.today, ym = mShift(t.slice(0, 7), km), ev = [], L = wide();
+    units.forEach(function (u) {
+      kept(u).forEach(function (s) { if (s.date.slice(0, 7) === ym) ev.push({ d: s.date, u: u, type: s.type, c: 'p', w: !s.chk }); });
+      coming(u, t).forEach(function (c) { if (c.d && c.d.slice(0, 7) === ym) ev.push({ d: c.d, u: u, type: c.type, c: c.now ? 'n' : 'c' }); });
+    });
+    ev.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : x.u.reg < y.u.reg ? -1 : 1; });
+    var by = {}; ev.forEach(function (e) { (by[e.d] = by[e.d] || []).push(e); });
+    var y = Number(ym.slice(0, 4)), mo = Number(ym.slice(5, 7)) - 1, first = (new Date(y, mo, 1).getDay() + 6) % 7, nd = new Date(y, mo + 1, 0).getDate(), cells = '';
+    for (var i = 0; i < first; i++) cells += '<span></span>';
+    for (var d = 1; d <= nd; d++) {
+      var k = ym + '-' + p2(d), e = by[k], c = !e ? '' : e.some(function (x) { return x.c === 'n'; }) ? ' vn' : e.some(function (x) { return x.c === 'c'; }) ? ' vc' : ' vp';
+      cells += '<span class="cd' + c + (k === t ? ' td' : '') + '">' + d + (e ? '<b>' + (e.length > 1 ? e.length + '×' : e[0].type === 'major' ? 'B' : 'K') + '</b>' : '') + '</span>';
+    }
+    var none = units.filter(function (u) { return !u.dueOn; });
+    return '<div class="sv-cal">' + monBar(ym, 'data-km') + '<div class="sv-calg">' + T(['Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab', 'Ahd'], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).map(function (x) { return '<i>' + x + '</i>'; }).join('') + cells + '</div>' +
+      '<div class="sv-leg"><span><i class="cd vn"></i>' + T('Sampai masa', 'Due') + '</span><span><i class="cd vc"></i>' + T('Akan datang', 'Coming') + '</span><span><i class="cd vp"></i>' + T('Sudah', 'Done') + '</span><span><i class="cd td"></i>' + T('Hari ini', 'Today') + '</span></div></div>' +
+      '<h2 class="sv-h">' + T('Servis bulan ini, ikut tarikh', 'Services this month, by date') + '<small>K = ' + T('kecil', 'minor') + ', B = ' + T('besar', 'major') + T('. Tarikh ikut bulan; meter boleh sampai dahulu.', '. Dates go by the months; the meter may come first.') + '</small></h2>' +
+      (ev.map(function (x) { var u = x.u; return '<button type="button" class="sv-row" data-o="' + esc(u.est + '|' + u.reg) + '" data-s1="1">' + ico(u) + '<span><b>' + Number(x.d.slice(8)) + '/' + (mo + 1) + ' · ' + esc(u.reg) + '</b><small>' + esc(kd(u)) + ' · ' + (L ? esc(nm(u.est)) + ' · ' : '') + typeName(x.type, true) + '</small></span><span class="sv-p ' + (x.c === 'n' ? 'bad' : x.c === 'p' && !x.w ? 'ok' : '') + '">' + (x.c === 'n' ? T('Sampai masa', 'Due') : x.c === 'c' ? T('Dirancang', 'Planned') : x.w ? T('Tunggu Liew', 'Waiting for Liew') : T('Sudah', 'Done')) + '</span></button>'; }).join('') || '<p class="hint">' + T('Tiada servis bulan ini.', 'No service this month.') + '</p>') +
+      (none.length ? '<p class="hint" id="sv-nodate">' + T('Tiada tarikh servis akhir, jadi tiada dalam kalendar: ', 'No last service date, so not on the calendar: ') + esc(none.map(function (u) { return u.reg; }).join(', ')) + '</p>' : '');
+  }
+  // One machine in one month. This month: due, nearly due and late as they stand today. A month that is over: late counts by the
+  // months only, because the meter of that day is not kept. Down days: the days it stood broken inside the month, to today.
+  function monthOf(u, ym, t) {
+    var a = ym + '-01', now = ym === t.slice(0, 7), z = now ? t : mEnd(ym), nd = Number(z.slice(8)), K = kept(u), o = { u: u, nd: nd, done: 0, wait: 0, late: 0, soon: 0, down: 0, fit: null, now: now };
+    K.forEach(function (s) { if (s.date >= a && s.date <= z) { o.done++; if (!s.chk) o.wait++; } });
+    if (now) { o.late = late(u) ? 1 : 0; o.soon = u.stage === 'soon' ? 1 : 0; }
+    else {
+      var d = K.map(function (s) { return s.date; }).concat(u.start || (K.length ? [] : u.last.date) || []).filter(function (x) { return x && x <= z; }).sort().pop();
+      if (d && u.ivmo && mAdd(d, u.ivmo) <= z) o.late = 1;
+    }
+    var end = dAdd(z, 1);
+    u.bd.forEach(function (b) { var to = b.to ? (b.to > b.from ? b.to : dAdd(b.from, 1)) : dAdd(t, 1), f = b.from > a ? b.from : a, x = to < end ? to : end; if (x > f) o.down += dDiff(f, x); });
+    o.down = Math.min(o.down, nd);
+    var since = u.sf || u.bd.map(function (b) { return b.from; }).concat(u.st.since || []).sort()[0] || '';   // the first status ever keyed: before it nothing is known
+    if (since && since <= z) o.fit = Math.round((nd - o.down) / nd * 100);
+    o.need = o.done + o.late + o.soon;
+    return o;
+  }
+  function report(a, units, ym) {
+    var E = {}, all = units.map(function (u) { return monthOf(u, ym, a.today); });
+    all.forEach(function (o) { var e = E[o.u.est] = E[o.u.est] || { est: o.u.est, n: 0, need: 0, done: 0, wait: 0, late: 0, down: 0, bad: 0 }; e.n++; ['need', 'done', 'wait', 'late', 'down'].forEach(function (k) { e[k] += o[k]; }); if (o.u.bad) e.bad++; });
+    var es = Object.keys(E).map(function (k) { return E[k]; }), sum = { n: 0, need: 0, done: 0, wait: 0, late: 0, down: 0, bad: 0 };
+    es.forEach(function (e) { Object.keys(sum).forEach(function (k) { sum[k] += e[k]; }); });
+    all.sort(function (x, y) { return (x.fit === null ? 101 : x.fit) - (y.fit === null ? 101 : y.fit) || (x.u.reg < y.u.reg ? -1 : 1); });
+    return { ym: ym, es: es, sum: sum, all: all, now: ym === a.today.slice(0, 7), upto: ym === a.today.slice(0, 7) ? a.today : mEnd(ym) };
+  }
+  function estTable(R, print) {
+    function tr(name, e, tot) { return '<tr' + (tot ? ' class="tot"' : '') + '><td class="l">' + name + '</td><td>' + e.need + '</td><td class="sv-okt">' + e.done + '</td><td' + (e.late ? ' class="sv-red"' : '') + '>' + e.late + '</td><td>' + e.down + '</td><td>' + e.bad + '</td></tr>'; }
+    var H = [T('Perlu', 'Due'), T('Sudah', 'Done'), T('Lewat', 'Late'), T('Hari rosak', 'Down days'), T('Meter rosak', 'Broken meters')];
+    return '<table class="sv-tb" ' + (print ? '' : 'id="sv-tb"') + '><tr><th class="l">' + T('Estet', 'Estate') + '</th>' + H.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr>' + R.es.map(function (e) { return tr(esc(nm(e.est)), e); }).join('') + (R.es.length > 1 ? tr(T('Semua', 'All'), R.sum, true) : '') + '</table>';
+  }
+  function noteOf(R) {
+    return (R.now ? T('Perlu = sudah + lewat + hampir, setakat hari ini.', 'Due = done + late + nearly due, as of today.') : T('Bulan lepas: lewat dikira ikut bulan sahaja, kerana meter hari itu tidak disimpan. Meter rosak = keadaan hari ini.', 'A past month: late counts by the months only, because the meter of that day is not kept. Broken meters = as they are today.')) +
+      (R.sum.wait ? ' ' + R.sum.wait + T(' daripada yang sudah masih tunggu Liew.', ' of those done still wait for Liew.') : '');
+  }
+  function lapHtml(a, units) {
+    var ym = mShift(a.today.slice(0, 7), lm), R = report(a, units, ym);
+    return '<div class="sv-cal">' + monBar(ym, 'data-lm', lm >= 0) + '</div>' +
+      '<h2 class="sv-h">' + T('Ikut estet', 'By estate') + '<small>' + T('1 hingga ', '1 to ') + dmy(R.upto) + '</small></h2>' + estTable(R) + '<p class="hint" id="sv-lnote">' + noteOf(R) + '</p>' +
+      '<h2 class="sv-h">' + T('Sedia guna setiap kenderaan', 'Days fit to use, each vehicle') + '<small>' + T('Hari tidak rosak, daripada ', 'Days not broken down, out of ') + Number(R.upto.slice(8)) + T(' hari', ' days') + '</small></h2>' +
+      R.all.map(function (o) { var u = o.u; return '<button type="button" class="sv-row" data-o="' + esc(u.est + '|' + u.reg) + '" data-s1="1">' + ico(u) + '<span><b>' + esc(u.reg) + ' · ' + (o.fit === null ? T('tiada rekod', 'no record') : o.fit + '%') + '</b><small>' + esc(kd(u)) + ' · ' + esc(nm(u.est)) + ' · ' + (o.fit === null ? T('status belum dikunci', 'status not keyed') : T('rosak ', 'down ') + o.down + T(' hari', o.down === 1 ? ' day' : ' days')) + '</small>' +
+        (o.fit === null ? '' : '<span class="sv-bar"><i class="' + (o.fit < 80 ? 'r' : '') + '" style="width:' + o.fit + '%"></i></span>') + '</span></button>'; }).join('') +
+      '<button type="button" class="btn btn-main" data-lp="1">PRINT ONE PAGE<small>CETAK SATU MUKA</small></button>';
+  }
+  // One A4, landscape: the estates on the left, the machines on the right in as many columns as they need.
+  function lapPrint(a, units) {
+    var ym = mShift(a.today.slice(0, 7), lm), R = report(a, units, ym), rows = R.all.slice().sort(function (x, y) { return x.u.est === y.u.est ? (x.u.reg < y.u.reg ? -1 : 1) : x.u.est < y.u.est ? -1 : 1; });
+    var per = Math.max(20, Math.ceil(rows.length / 3)), cols = [];
+    for (var i = 0; i < rows.length; i += per) cols.push(rows.slice(i, i + per));
+    var late2 = rows.filter(function (o) { return o.late; }).map(function (o) { return o.u.reg; });
+    EA.ui.printDoc('<section class="pr-pg pr-tight sv-pr"><div class="pr-hd"><div><h1>' + T('LAPORAN SERVIS KENDERAAN', 'VEHICLE SERVICE REPORT') + '</h1><span class="s"><b>' + esc(mName(ym).toUpperCase()) + '</b> · ' + T('1 hingga ', '1 to ') + dmy(R.upto) + ' · ' + rows.length + T(' kenderaan', ' vehicles') + '</span></div><div class="r">' + (EA.practice && EA.practice() ? '<b>LATIHAN</b><br>' : '') + T('Muka 1 / 1', 'Page 1 / 1') + '</div></div>' +
+      '<h2>' + T('Ikut estet', 'By estate') + '</h2>' + estTable(R, true) + '<p class="note">' + noteOf(R) + (late2.length ? '<br><b>' + T('Lewat: ', 'Late: ') + esc(late2.join(', ')) + '</b>' : '') + '</p>' +
+      '<h2>' + T('Setiap kenderaan', 'Each vehicle') + '</h2><div class="sv-prc" style="grid-template-columns:repeat(' + Math.max(1, cols.length) + ',1fr)">' + cols.map(function (c) {
+        return '<table><tr><th class="l">' + T('Kenderaan', 'Vehicle') + '</th><th class="l">' + T('Estet', 'Estate') + '</th><th>' + T('Sudah', 'Done') + '</th><th>' + T('Lewat', 'Late') + '</th><th>' + T('Hari rosak', 'Down') + '</th><th>' + T('Sedia guna', 'Fit') + '</th></tr>' +
+          c.map(function (o) { return '<tr><td class="l"><b>' + esc(o.u.reg) + '</b></td><td class="l">' + esc(nm(o.u.est)) + '</td><td>' + (o.done || '') + '</td><td>' + (o.late ? '✗' : '') + '</td><td>' + (o.down || '') + '</td><td>' + (o.fit === null ? '—' : o.fit + '%') + '</td></tr>'; }).join('') + '</table>'; }).join('') + '</div>' +
+      '<p class="note">' + T('Sedia guna = hari tidak rosak. — = status belum dikunci. Dari E-Book, dicetak ', 'Fit = days not broken down. — = status not keyed. From E-Book, printed ') + esc(dmy(a.today)) + ' · E-Book ' + esc(EA.RELEASE || '') + '</p></section>', 'Laporan_Servis_' + ym);
+  }
   function listHtml(a) {
-    if (view() === 'O') return wrap(whoSeg() + ownerHtml(a), T('Kenderaan · Pemilik', 'Vehicles · Owner'), nm(ctx.estate));
+    if (view() === 'O') {
+      if (tab > 1 || !onB()) tab = 0;
+      var ot = onB() ? seg('sv-tabs', [T('Untuk anda', 'For you'), T('Laporan', 'Report')], tab, 'data-t') : '';
+      return tab ? wrap(whoSeg() + ot + (a.units.length ? lapHtml(a, a.units) : '<p class="hint">' + T('Tiada kenderaan dalam senarai servis lagi.', 'No vehicle on the service list yet.') + '</p>'), T('Laporan servis · semua estet', 'Service report · all estates'), a.units.length + T(' jentera', ' machines')) :
+        wrap(whoSeg() + ot + ownerHtml(a), T('Kenderaan · Pemilik', 'Vehicles · Owner'), nm(ctx.estate));
+    }
     var L = wide(), units = L ? a.units : a.units.filter(function (u) { return u.est === ctx.estate; });
-    var TABS = view() === 'A' ? ['Semakan', 'Servis', 'Status'] : L ? ['Servis', 'Status'] : ['Servis', 'Meter', 'Status']; if (tab >= TABS.length) tab = 0;
+    var TABS = view() === 'A' ? ['Semakan', 'Servis', 'Status'] : L ? ['Servis', 'Status'] : ['Servis', 'Meter', 'Status'];
+    if (onB()) TABS = TABS.concat(L ? ['Kalendar', 'Laporan'] : ['Kalendar']);
+    if (tab >= TABS.length) tab = 0;
     var keyed = units.filter(function (u) { return !fromChit(u) && !u.bad; });
     var B = { Servis: L ? units.filter(function (u) { return u.stage === 'wait'; }).length : units.filter(late).length, Meter: keyed.filter(function (u) { return !u.week; }).length, Status: units.filter(function (u) { return stOf(u) === 'B'; }).length };
-    var tb = seg('sv-tabs', TABS.map(function (x) { return x + bdg(B[x]); }), tab, 'data-t'), name = TABS[tab], h = whoSeg() + tb + toastHtml();
+    var tb = seg('sv-tabs', TABS.map(function (x) { return (x === 'Semakan' ? T('Semakan', 'Check') : x === 'Kalendar' ? T('Kalendar', 'Calendar') : x === 'Laporan' ? T('Laporan', 'Report') : x) + bdg(B[x]); }), tab, 'data-t'), name = TABS[tab], h = whoSeg() + tb + toastHtml();
     if (!units.length) return wrap(whoSeg() + '<p class="hint">' + T('Tiada kenderaan dalam senarai servis untuk estet ini. Pejabat muatkan senarai sekali.', 'No vehicle on the service list for this estate. The office loads the list once.') + '</p>', T('Servis kenderaan', 'Vehicle service'), nm(ctx.estate));
     if (name === 'Semakan') return wrap(h + auditHtml(a), T('Audit servis · semua estet', 'Service audit · all estates'), units.length + T(' jentera', ' machines'));
+    if (name === 'Kalendar') return wrap(h + kalHtml(a, units), L ? T('Kalendar servis · semua estet', 'Service calendar · all estates') : T('Kalendar servis', 'Service calendar'), L ? units.length + T(' jentera', ' machines') : nm(ctx.estate));
+    if (name === 'Laporan') return wrap(h + lapHtml(a, units), T('Laporan servis · semua estet', 'Service report · all estates'), units.length + T(' jentera', ' machines'));
     if (name === 'Meter') {
       var mine = units.filter(fromChit);
       h += '<p>' + T('Satu nombor bagi setiap kenderaan, seminggu sekali.', 'One number per vehicle, once a week.') + '<small class="sv-mut">' + T('Langkau yang tidak bergerak.', 'Skip one that did not move.') + '</small></p>' +
@@ -426,8 +524,11 @@
       var b = e.target.closest('button'); if (!b || b.id === 'sv-back' || !el.contains(b)) return;
       var g = b.dataset;
       if (g.w) { who = 'PLAO'.charAt(Number(g.w)); tab = 0; open = ''; pick = ''; form = {}; toast = ''; draw(); return; }
-      if (g.t) { tab = Number(g.t); toast = ''; form = {}; draw(); return; }
-      if (g.o) { open = g.o; sub = 0; cm = 0; form = {}; toast = ''; draw(); window.scrollTo(0, 0); return; }
+      if (g.t) { tab = Number(g.t); km = 0; lm = 0; toast = ''; form = {}; draw(); return; }
+      if (g.km) { km = Math.max(-24, Math.min(12, km + Number(g.km))); draw(); return; }
+      if (g.lm) { lm = Math.max(-24, Math.min(0, lm + Number(g.lm))); draw(); return; }
+      if (g.lp && a) { lapPrint(a, a.units); return; }
+      if (g.o) { open = g.o; sub = g.s1 ? 1 : 0; cm = 0; form = {}; toast = ''; draw(); window.scrollTo(0, 0); return; }
       if (g.rnd && a) { pick5(a); draw(); return; }
       if (g.au) { var ap = g.au.split('|'); open = ap[0] + '|' + ap[1]; sub = 0; cm = 0; form = { au: ap[2] }; toast = ''; draw(); window.scrollTo(0, 0); return; }
       if ((g.aok || g.abad) && u && form.au) {
@@ -503,6 +604,6 @@
   EA.roomViews.fleet = {
     render: function (box, c) { var same = ctx && ctx.estate === c.estate; if (same && el === box && el.querySelector('.sv')) keep(); el = box; ctx = c; if (!same) { open = ''; pick = ''; form = {}; mt = {}; tab = 0; } draw(); },
     reset: function () { who = ''; tab = 0; open = ''; pick = ''; form = {}; mt = {}; askedAt = {}; toast = ''; },
-    calc: calc
+    calc: calc, monthOf: monthOf
   };
 })();

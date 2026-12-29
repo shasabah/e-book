@@ -1757,3 +1757,8 @@ body.papan-on .tabs.botbar a[aria-current="page"], body.papan-on .top:not(.pract
 .mc-est { border: 1px solid rgba(0,0,0,.16); border-radius: 14px; padding: 0 10px; background: var(--surface); }
 .mc-est > summary { display: flex; align-items: center; justify-content: space-between; min-height: 52px; cursor: pointer; } .mc-est > summary small { color: var(--muted); } .mc-est > .sv-list { padding-bottom: 10px; }
 .mc-pick.on { border: 2px solid var(--ok); background: var(--ok-soft); }
+.sv-tb { width: 100%; border-collapse: collapse; font-size: .9rem; background: var(--surface); } .sv-tb th, .sv-tb td { padding: 7px 3px; text-align: center; border-bottom: 1px solid rgba(0,0,0,.14); } .sv-tb th { font-size: .75rem; line-height: 1.15; color: var(--muted); } .sv-tb .l { text-align: left; } .sv-tb .tot td, .sv-tb td.sv-red { font-weight: 700; }
+.sv-bar { display: block; height: 8px; margin-top: 5px; border-radius: 4px; background: rgba(0,0,0,.09); } .sv-bar i { display: block; height: 8px; border-radius: 4px; background: var(--ok); } .sv-bar i.r { background: var(--bad); }
+.sv-calh button:disabled { opacity: .3; } .pr-doc .sv-prc { display: grid; gap: 12px; align-items: start; } .pr-doc .sv-tb { width: 60%; font-size: 10px; }
+.sv-seg.n5 { gap: 2px; padding: 3px; } .sv-seg.n5 button { font-size: .8rem; padding: 4px 1px; } .sv-seg.n5 .sv-bdg { min-width: 16px; height: 16px; margin-left: 2px; padding: 0 3px; font-size: .68rem; }
+.sv .cd.td, .sv-leg i.td { margin: 0; padding: 0; border: 0; }

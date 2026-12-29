@@ -46,8 +46,9 @@ const ctx = {
   Session: { getScriptTimeZone: () => 'Asia/Kuala_Lumpur' },
   Logger: { log: () => {} }
 };
+let TICK = 0;   // the clock moves a little at each look, as a real one does: the office's cache mark never repeats
 const RD = Date, NOW0 = { t: RD.UTC(2027, 1, 3, 2, 0) };   // Wed 3 Feb 2027, 10:00 am in Sabah
-class FD extends RD { constructor(...a) { if (a.length) super(...a); else super(NOW0.t); } static now() { return NOW0.t; } }
+class FD extends RD { constructor(...a) { if (a.length) super(...a); else super(NOW0.t); } static now() { return NOW0.t + (TICK++ % 50000); } }
 ctx.Date = FD;
 ctx.console = { error: (...a) => console.log('OFFICE', String(a[0]).slice(0, 600)) };
 // 1.146: a made-up Drive, so the pictures have somewhere to go

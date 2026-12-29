@@ -454,6 +454,7 @@ function doWrite_(user, req) {
   if (req.action === 'lateAnswer') return reply(lateAnswer_(user, req));
   if (req.action === 'mgrAnswer') return reply(mgrAnswer_(user, req));
   if (req.action === 'helpDone') return reply(helpDone_(user, req));
+  if (req.action === 'remind') return reply(remind_(user, req));   // Papan pemuka Part B: INGATKAN
   return reply({ ok: false, error: 'unknown_action' });
 }
 
@@ -1949,7 +1950,7 @@ function adminSummary_(user) {
     c.noTicket = noTicket; c.corrections = corr; c.late = late; c.chitDays = chitDays;
     c.below = below; c.belowDate = lastWork ? lastWork.date : '';
     var b = backlog(e); c.field = b.fieldTotal || 0; c.ramp = (b.ramp && b.ramp.bunches) || 0;
-    var al = readRows_('FH_ALERT', e).standing.filter(function (r) { return String(r.date).slice(0, 7) === month && r.kind !== 'absent3' && r.kind !== 'fixask' && r.kind !== 'fixdone' && r.kind !== 'jobask' && r.kind !== 'sunask' && r.kind !== 'answer' && r.kind !== 'manswer' && r.kind !== 'mhelp' && r.kind !== 'mhelpdone'; });
+    var al = readRows_('FH_ALERT', e).standing.filter(function (r) { return String(r.date).slice(0, 7) === month && r.kind !== 'absent3' && r.kind !== 'fixask' && r.kind !== 'fixdone' && r.kind !== 'jobask' && r.kind !== 'sunask' && r.kind !== 'answer' && r.kind !== 'manswer' && r.kind !== 'mhelp' && r.kind !== 'mhelpdone' && r.kind !== 'remind'; });
     c.alerts = al.length; c.alertsOpen = al.filter(function (r) { return !String(r.staff_note || '').trim(); }).length;
     return c;
   });
@@ -3228,7 +3229,9 @@ function todo_(user, req) {
     }
   } catch (e) {}
   items.sort(function (a, b) { return a.p - b.p; });
-  return { ok: true, estate: est, at: nowTxt, items: items };
+  var out = { ok: true, estate: est, at: nowTxt, items: items };
+  try { var rem = (r === 'Staff' || r === 'Clerk') && !req._sub ? remindedOf_(alerts, est, r, items) : null; if (rem) out.rem = rem; } catch (e) {}
+  return out;
 }
 // v1.57 The reasons a late line can be answered with, per kind of line (kept here, in the office, so a reason is
 // added without a new app). Each is [Bahasa Malaysia, English]; the last one, Lain-lain, asks for a few words.
@@ -3379,12 +3382,69 @@ function lateLines_(est, alerts) {
   } catch (e) {}
   return { items: items, chit: chit, staff: staff, clerk: clerk, manager: mgr, have: have };
 }
+// Papan pemuka, Part B (Brief_Papan_Pemuka v1.0, signed by YC Lee 24 Dec 2026 7:01 pm; "Ok staff" 25 Dec 6:53 am).
+// Estates where the staff in charge is at the Pengurus's level although his login is Staff (the phone's
+// EA.lists.managerView): he sees that estate's follow-up and may remind. It gives him no approval.
+var MANAGER_VIEW = ['MELU'];
+function followsUp_(user, est) {
+  if ((user.estates || []).indexOf(est) < 0) return false;
+  return user.role === 'Owner' || user.role === 'HQ' || user.role === 'Manager' || (user.role === 'Staff' && MANAGER_VIEW.indexOf(est) >= 0);
+}
+function personName_(code) {
+  var u = null; try { u = readUsers_().list.filter(function (x) { return String(x.user_code) === String(code); })[0]; } catch (e) {}
+  return !u ? 'Pejabat' : String(u.role) === 'Owner' ? 'YC Lee' : String(u.name).replace(/^'/, '');
+}
+// Today's reminders of one estate, by the line they are about (one a day for each line, so one row a line).
+function remindsToday_(alerts) {
+  var by = {}, today = todayKL_();
+  alerts.forEach(function (a) { if (a.kind === 'remind' && a.ref && String(a.date).slice(0, 10) === today) by[a.ref] = a; });
+  return by;
+}
+// What the reminded person is told: one line for all of today's reminders whose work is still open. DN is the clerk's, the rest the staff's.
+function remindedOf_(alerts, est, role, items) {
+  var by = remindsToday_(alerts), today = todayKL_(), open = {}, L = [];
+  items.forEach(function (i) { if (i.p === 1) open[i.id] = 1; });
+  Object.keys(by).forEach(function (ref) {
+    if ((role === 'Clerk') !== /^DN:/.test(ref)) return;
+    if (ref === 'CH:' + today ? !standingRows_('FH_CHIT', est).some(function (c) { return String(c.date).slice(0, 10) === today; }) : open[ref]) L.push(by[ref]);
+  });
+  if (!L.length) return null;
+  L.sort(function (a, b) { return String(a.keyed_at) < String(b.keyed_at) ? 1 : -1; });
+  return { n: L.length, by: personName_(L[0].keyed_by), at: String(L[0].keyed_at).slice(11, 16), lines: L.map(function (a) { return String(a.detail); }) };
+}
+// INGATKAN: the Owner, HQ or the Pengurus taps it on another person's late line. One new FH_ALERT row, kind "remind"
+// (keyed_by = who reminds, staff_note = who is reminded, ref = the line, detail = its words, keyed_at = when), once a day
+// for each line. Nothing else changes: the line stays late until the work is done, and nothing is sent outside the app.
+function remind_(user, req) {
+  CLOSED_MEMO_ = null;
+  var est = String(req.estate || ''), ref = String(req.ref || '');
+  if ((user.estates || []).indexOf(est) < 0) return { ok: false, error: 'not_your_estate' };
+  if (!followsUp_(user, est)) return { ok: false, error: 'not_allowed' };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(15000); } catch (e) { return { ok: false, error: 'busy' }; }
+  try {
+    ROWS_MEMO_ = null;
+    var al = standingRows_('FH_ALERT', est), l = lateLines_(est, al).items.filter(function (x) { return x.id === ref; })[0];
+    if (!l) return { ok: false, error: 'nothing_waiting' };
+    if (user.role === l.role) return { ok: false, error: 'own_line' };   // a person does not remind himself
+    if (remindsToday_(al)[ref]) return { ok: false, error: 'already' };
+    var now = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
+    var row = { id: 'RM-' + est + '-' + now.replace(/\D/g, '') + '-' + Math.random().toString(36).slice(2, 6), date: now.slice(0, 10), company: ESTATE_COMPANY[est] || '', estate: est,
+      keyed_by: user.user_code, keyed_at: now, phone: String(req.phone || ''), status: 'active', replaces: '', received_at: now,
+      chit: '', kind: 'remind', block: '', lot: '', detail: String(l.bm).slice(0, 200), staff_note: String(l.who).slice(0, 120), direction: '', direction_by: '', ref: ref, due: '' };
+    var ss = book_(), sh = roomTab_(ss, 'FH_ALERT'), head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    sh.appendRow(head.map(function (k) { return plain(row[k] === undefined ? '' : row[k]); }));
+    return { ok: true, estate: est, ref: ref, rm: { by: personName_(user.user_code), at: now.slice(11, 16) } };
+  } finally { lock.releaseLock(); }
+}
 function late_(user, req) {
-  if (user.role !== 'HQ' && user.role !== 'Owner') return { ok: false, error: 'not_allowed' };
+  var mine = (user.estates || []).filter(function (est) { return followsUp_(user, est); });   // his own estates only
+  if (!mine.length && user.role !== 'HQ' && user.role !== 'Owner' && user.role !== 'Manager') return { ok: false, error: 'not_allowed' };
   var live = (switches_().live || {})['field-harvest'] || [], estates = [];
-  (user.estates || []).forEach(function (est) {
+  mine.forEach(function (est) {
     if (live.indexOf(est) < 0) return;
-    var L = lateLines_(est), items = L.items;
+    var al = standingRows_('FH_ALERT', est), L = lateLines_(est, al), items = L.items, rem = remindsToday_(al);
+    items.forEach(function (x) { var a = rem[x.id]; if (a) x.rm = { by: personName_(a.keyed_by), at: String(a.keyed_at).slice(11, 16) }; });
     var has = function (k) { return items.some(function (x) { return x.kind === k; }); };
     estates.push({ estate: est, staff: L.staff, clerk: L.clerk, manager: L.manager, withManager: items.some(function (x) { return x.mg; }),
       // v1.67: a tick means checked and right, a cross means late, a dash means there is nothing to check yet —

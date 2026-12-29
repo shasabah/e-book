@@ -65,7 +65,7 @@ check('fruit line keeps the bunches, tonnes and days the staff sees', /LEBIH TEM
 check('the board: chit no, close no, ticket no, fruit no', e.board.chit === 'no' && e.board.close === 'no' && e.board.ticket === 'no' && e.board.fruit === 'no', JSON.stringify(e.board));
 check('the manager is named; today\'s lines are not yet his before 5:00 petang, lines late since before today already are (1.58)', e.manager === 'Pengurus Contoh' && one(e, 'CH').mg === false && one(e, 'TH').mg === false && one(e, 'FO').mg === true && one(e, 'DN').mg === true && e.withManager === true, e.items.map(i => i.kind + '=' + i.mg).join(' '));
 check('the Owner gets the same list', kinds(late(env, 'Owner').estates[0]) === 'CH DN FO TH');
-check('the estate\'s own people are refused (Staff, Clerk, Manager)', ['Staff', 'Clerk', 'Manager'].every(r => late(env, r).error === 'not_allowed'));
+check('the estate\'s staff and clerk are refused; the Pengurus gets his own estates only (Papan pemuka Part B)', ['Staff', 'Clerk'].every(r => late(env, r).error === 'not_allowed') && late(env, 'Manager').estates.map(x => x.estate).join() === 'SSGT' && late(env, 'Manager', ['MELU']).estates.length === 0);
 check('an HQ login without the estate gets nothing', late(env, 'HQ', ['MELU']).estates.length === 0);
 check('listed as a read, so it is never sent down the saving path', env.ctx.READS_.late === 1);
 

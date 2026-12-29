@@ -192,6 +192,8 @@ window.EA = window.EA || {};
       return;
     }
     var L = '', R = '';
+    // INGATKAN: one line for the person reminded, for each of his estates, gone when the work is done or the day is over
+    if (field && EA.todoRem) estates(u, est).forEach(function (e) { var r = EA.todoRem(u, e); if (r) L += '<div class="pp-card pp-rem" role="status"><b>' + esc(r.by) + t(' mengingatkan anda', ' reminds you') + (r.n > 1 ? ' · ' + r.n + t(' perkara', ' things') : '') + '</b><small>' + esc(EA.lists.estateName(e)) + ' · ' + esc(r.at) + ' · ' + esc((r.lines || []).join(' · ')) + '</small></div>'; });
     if (first) L += '<section class="pp-card pp-hero p' + first.x.p + '" aria-labelledby="pp-first"><h2 class="pp-eye" id="pp-first">' + t('Buat ini dahulu', 'Do this first') + '</h2>' +
       '<b class="pp-t">' + txt(first.x) + '</b><small>' + sub(first) + '</small><button type="button" class="btn btn-main" id="pp-go">' + label(first.x) + '</button></section>';
     else if (next) L += '<section class="pp-card pp-hero p4" aria-labelledby="pp-first"><h2 class="pp-eye" id="pp-first">' + t('Langkah seterusnya', 'Next step') + '</h2>' +
@@ -416,7 +418,7 @@ window.EA = window.EA || {};
   // Susulan harian and the team, for the Owner and HQ (the office gives this list to them only).
   function followHtml(u, noTeam) {   // noTeam: the Owner's page has a card for each person already
     var d = EA.lateData ? EA.lateData(u) : null; if (!d) return '';
-    var by = {}, order = [], n = 0;
+    var by = {}, order = [], n = 0, wa = u.role === 'HQ' || u.role === 'Owner';
     d.estates.forEach(function (e) {
       [[e.staff, 'Staf bertugas', 'Staff in charge'], [e.clerk, 'Kerani', 'Clerk']].forEach(function (p) { if (p[0] && !by[p[0]]) { by[p[0]] = { n: 0, es: [], r: p }; order.push(p[0]); } if (p[0] && by[p[0]].es.indexOf(e.estate) < 0) by[p[0]].es.push(e.estate); });
       e.items.forEach(function (i) { n++; if (!by[i.who]) { by[i.who] = { n: 0, es: [e.estate], r: ['', '', ''] }; order.push(i.who); } by[i.who].n++; });
@@ -424,8 +426,8 @@ window.EA = window.EA || {};
     order.sort(function (a, b) { return by[b].n - by[a].n; });
     function row(w) { var x = by[w]; return '<div class="pp-it"><i class="pp-dot ' + (x.n ? 'p1' : 'p4') + '" aria-hidden="true"></i><span><b>' + esc(w) + '</b><small>' + (x.r[1] && w !== x.r[1] ? t(x.r[1], x.r[2]) + ' · ' : '') + names(x.es) + '</small></span><b class="' + (x.n ? 'pp-r' : 'pp-g') + '">' + (x.n ? x.n + t(' lewat', ' late') : '✓') + '</b></div>'; }
     var late = order.filter(function (w) { return by[w].n; }), ok = order.filter(function (w) { return !by[w].n; });
-    return '<h2 class="pp-h2">' + t('Susulan harian', 'Daily follow-up') + '</h2><div class="pp-two"><button type="button" class="btn btn-ghost" id="pp-late">LIST · WHATSAPP TO ESTATES<small>SENARAI · WHATSAPP KE LADANG' + (n ? ' · ' + n : '') + '</small></button>' +
-      '<button type="button" class="btn btn-ghost" id="pp-board">BOARD TO THE GROUP<small>PAPAN KE KUMPULAN</small></button></div>' + (noTeam ? '' :
+    return '<h2 class="pp-h2">' + t('Susulan harian', 'Daily follow-up') + '</h2><div class="pp-two"><button type="button" class="btn btn-ghost" id="pp-late">' + (wa ? 'LIST · WHATSAPP TO ESTATES<small>SENARAI · WHATSAPP KE LADANG' : 'LIST · REMIND<small>SENARAI · INGATKAN') + (n ? ' · ' + n : '') + '</small></button>' +
+      (wa ? '<button type="button" class="btn btn-ghost" id="pp-board">BOARD TO THE GROUP<small>PAPAN KE KUMPULAN</small></button>' : '') + '</div>' + (noTeam ? '' :
       '<h2 class="pp-h2">' + t('Pasukan', 'The team') + '</h2><div class="pp-card pp-list" id="pp-team">' + late.map(row).join('') +
       (ok.length ? '<details' + (late.length ? '' : ' open') + '><summary>' + ok.length + t(' orang ikut masa', ' on time') + '</summary>' + ok.map(row).join('') + '</details>' : '') + '</div>');
   }

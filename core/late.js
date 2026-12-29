@@ -11,6 +11,9 @@ window.EA = window.EA || {};
   var CACHE = 'ea.late', asking = false;
   function esc(s) { return EA.ui.esc(s); }
   function ok(u) { return !!u && (u.role === 'HQ' || u.role === 'Owner'); }
+  // Papan pemuka, Part B: with the new first page, the Pengurus (his estates) and the staff in charge at Pengurus level
+  // (EA.lists.managerView) also get the list and the team. Without it nothing is asked and nothing shows, as before.
+  function team(u) { var e = EA.currentEstate ? EA.currentEstate() : ''; return !!u && !!(EA.papan && EA.papan.on(u, e)) && (u.role === 'Manager' || (u.role === 'Staff' && ((EA.lists && EA.lists.managerView) || []).some(function (x) { return u.estates.indexOf(x) >= 0; }))); }
   function cached(u) { var c = EA.local.get(CACHE, null); return c && c.code === u.code ? c : null; }
   function estName(code) { var e = (EA.lists.estates || []).filter(function (x) { return x.code === code; })[0]; return e ? e.name : code; }
   function dayLbl(iso) { var d = new Date(iso + 'T00:00:00'); return EA.ui.dayBm[d.getDay()].slice(0, 3) + ' ' + d.getDate() + '/' + (d.getMonth() + 1); }
@@ -64,13 +67,13 @@ window.EA = window.EA || {};
   var peekFail = 0;   // v1.65: an office that answers "busy" is not asked again for 30 seconds
   EA.latePeek = function (u) {
     if (Date.now() - peekFail < 30000) return;
-    if (asking || !ok(u) || !EA.sendLink() || !navigator.onLine) return;
+    if (asking || !(ok(u) || team(u)) || !EA.sendLink() || !navigator.onLine) return;
     var c = cached(u);
     if (c && Date.now() - c.at < 3 * 60000) return;
     asking = true;
     EA.askFull('late', {}).then(function (j) {
       asking = false;
-      if (!(j && j.ok && j.estates)) peekFail = Date.now();
+      if (!(j && j.ok && j.estates)) peekFail = Date.now() + (j && j.error === 'not_allowed' ? 30 * 60000 : 0);   // an office from before this change refuses him: not asked again for half an hour
       if (j && j.ok && j.estates) { try { EA.local.set(CACHE, { at: Date.now(), code: u.code, data: j }); } catch (e) {} if (!location.hash && EA.renderHome) EA.renderHome(); }
     });
   };
@@ -93,27 +96,45 @@ window.EA = window.EA || {};
     box.querySelector('#lt-open').onclick = function () { sheet(u, d); };
   };
   // For the Papan pemuka (core/papan.js): the same follow-up, the same list and the same board text, never a second copy.
-  EA.lateData = function (u) { var c = ok(u) ? cached(u) : null; return c && c.data && (c.data.estates || []).length ? c.data : null; };
+  EA.lateData = function (u) { var c = ok(u) || team(u) ? cached(u) : null; return c && c.data && (c.data.estates || []).length ? c.data : null; };
   EA.lateOpen = function (u) { var d = EA.lateData(u); if (d) sheet(u, d); };
   EA.lateShare = function (u) { var d = EA.lateData(u); if (d) share(EA.lateBoard(d)); };
+  // INGATKAN · one tap on another person's late line, once a day for each line (the office keeps who, whom, which line, when).
+  function remHtml(u, e, i, k, n) {
+    if (!(EA.papan && EA.papan.on(u, EA.currentEstate())) || u.role === i.role) return '';
+    return '<div class="lt-rm">' + (i.rm ? remTxt(i.rm) : '<button class="btn btn-ghost" type="button" data-rm="' + k + '|' + n + '">REMIND<small>INGATKAN</small></button>') + '</div>';
+  }
+  function remTxt(r) { return '<small>✓ ' + EA.t('Sudah diingatkan hari ini', 'Reminded today') + (r.by ? ' · ' + esc(r.by) + ' ' + esc(r.at) : '') + '</small>'; }
+  function wireRem(s, d) {
+    s.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = async function () {
+      var k = b.dataset.rm.split('|'), e = d.estates[Number(k[0])], i = e.items[Number(k[1])], box = b.parentNode; b.disabled = true;
+      var j = await EA.askFull('remind', { estate: e.estate, ref: i.id }), er = j && j.error;
+      if ((j && j.ok) || er === 'already') { i.rm = (j && j.rm) || { by: '', at: '' }; box.innerHTML = remTxt(i.rm); var c = EA.local.get(CACHE, null); if (c) EA.local.set(CACHE, Object.assign(c, { data: d })); return; }
+      if (er === 'nothing_waiting') { box.innerHTML = '<small>✓ ' + EA.t('Kerja ini sudah siap', 'This work is already done') + '</small>'; return; }
+      b.disabled = false; var m = box.querySelector('.msg') || box.appendChild(document.createElement('p')); m.className = 'msg';
+      m.textContent = er === 'offline' || er === 'nolink' ? EA.t('Tiada line. Cuba lagi bila ada isyarat.', 'No signal. Try again when there is signal.') : EA.t('Tidak dihantar. Cuba lagi.', 'Not sent. Try again.');
+    }; });
+  }
   function sheet(u, d) {
+    var wa = ok(u);   // the two WhatsApp texts are written in the Owner's name: HQ and the Owner only
     EA.ui.openSheet('<h2 id="sheet-title">' + EA.t('Susulan harian', 'Daily follow-up') + ' · ' + esc(dayLbl(d.today)) + '</h2>' +
-      '<p class="hint">' + EA.t('Hantar satu mesej kepada setiap ladang sekali sehari (10:30 pagi). Baris hilang sendiri apabila kerja siap.', 'Send each estate one message once a day (10:30 am). A line goes by itself when the work is done.') + '</p>' +
+      '<p class="hint">' + (!wa ? EA.t('Baris hilang sendiri apabila kerja siap.', 'A line goes by itself when the work is done.') : EA.t('Hantar satu mesej kepada setiap ladang sekali sehari (10:30 pagi). Baris hilang sendiri apabila kerja siap.', 'Send each estate one message once a day (10:30 am). A line goes by itself when the work is done.')) + '</p>' +
       d.estates.map(function (e, k) {
         return '<div class="lt-card"><h3>' + esc(estName(e.estate)) + ' ' + boardHtml(e) + '</h3>' +
           (e.withManager ? '<p class="lt-mg">' + EA.t('Lepas 5:00 petang · kini tanggungjawab ', 'Past 5:00 pm · now with ') + '<b>' + esc(e.manager) + '</b></p>' : '') +
-          (e.items.length ? e.items.map(function (i) {
+          (e.items.length ? e.items.map(function (i, n) {
             return '<div class="lt-it"><b>' + esc(i.who) + '</b> · ' + esc(EA.t(i.bm, i.en || i.bm)) + (i.sub ? '<small>' + esc(i.sub) + '</small>' : '') + (i.fix ? '<small class="lt-fx">' + EA.t('Cara selesai: ', 'How to fix: ') + esc(i.fix) + '</small>' : '') +
               (i.st ? '<small class="lt-an' + (i.st === 'doing' ? '' : ' n') + '">' + (i.st === 'doing' ? EA.t('Jawapan: ', 'Answer: ') + esc(i.ans) : i.st === 'missed' ? EA.t('Janji terlepas: ', 'Promise missed: ') + esc(i.ans) : EA.t('Belum dijawab', 'Not answered')) + '</small>' : '') +
-              (i.mg ? '<small class="lt-an' + (i.mst === 'doing' || i.mst === 'help' ? '' : ' n') + '">' + EA.t('Pengurus: ', 'Manager: ') + esc(i.mans || EA.t('belum jawab', 'not answered')) + '</small>' : '') + '</div>';
-          }).join('') + '<button class="btn btn-ok lt-wa" type="button" data-k="' + k + '">WHATSAPP · ESTATE<small>Mesej kepada ' + esc(estName(e.estate)) + '</small></button>'
+              (i.mg ? '<small class="lt-an' + (i.mst === 'doing' || i.mst === 'help' ? '' : ' n') + '">' + EA.t('Pengurus: ', 'Manager: ') + esc(i.mans || EA.t('belum jawab', 'not answered')) + '</small>' : '') + remHtml(u, e, i, k, n) + '</div>';
+          }).join('') + (!wa ? '' : '<button class="btn btn-ok lt-wa" type="button" data-k="' + k + '">WHATSAPP · ESTATE<small>Mesej kepada ' + esc(estName(e.estate)) + '</small></button>')
             : '<p class="td-done">✓ ' + EA.t('Semua ikut masa', 'All on time') + '</p>') + '</div>';
       }).join('') +
       '<div class="actions"><button class="btn btn-ghost btn-back" type="button" id="lt-no">‹ BACK<small>‹ BALIK</small></button>' +
-      '<button class="btn btn-main" type="button" id="lt-board">WHATSAPP · BOARD<small>Papan ke kumpulan</small></button></div>',
+      (wa ? '<button class="btn btn-main" type="button" id="lt-board">WHATSAPP · BOARD<small>Papan ke kumpulan</small></button>' : '') + '</div>',
       function (s) {
         s.querySelector('#lt-no').onclick = EA.ui.closeSheet;
-        s.querySelector('#lt-board').onclick = function () { share(EA.lateBoard(d)); };
+        wireRem(s, d);
+        if (wa) s.querySelector('#lt-board').onclick = function () { share(EA.lateBoard(d)); };
         s.querySelectorAll('.lt-wa').forEach(function (b) { b.onclick = function () { share(EA.lateText(d.estates[Number(b.dataset.k)], d, u)); }; });
       });
   }

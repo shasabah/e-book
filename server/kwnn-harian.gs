@@ -65,7 +65,7 @@ function kwnnTonRead_(tabName) {
 
 // upTo: the last day to load, 'yyyy-MM-dd' (default: yesterday). The month read is upTo's month.
 function kwnnHarian(write, upTo) {
-  var was = PRACTICE_, out = { book: '', write: !!write, tab: '', upTo: '', inBook: 0, tickets: 0, mt: 0, same: 0, changed: 0, later: 0, first: '', last: '', held: [], dayHeld: [], target: null, budget: '' };
+  var was = PRACTICE_, out = { book: '', write: !!write, tab: '', upTo: '', inBook: 0, tickets: 0, mt: 0, same: 0, changed: 0, removed: 0, later: 0, first: '', last: '', held: [], dayHeld: [], target: null, budget: '' };
   try {
     PRACTICE_ = false; BOOK_ = null; ROWS_MEMO_ = null;
     var tz = 'Asia/Kuala_Lumpur', now = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm');
@@ -101,6 +101,11 @@ function kwnnHarian(write, upTo) {
       if (l.nett !== null && l.todate !== null) { if (Math.abs(Math.round((prev + l.nett) * 100) / 100 - l.todate) > 0.011) badDay[l.date] = true; prev = l.todate; }
       else badDay[l.date] = true;
     });
+    // One lorry whose ticket number the book corrected after it was loaded (28 Dec 2026, DO 6398: 471230 became 472230 and
+    // the lorry stood twice): same day, DO number, lorry and both weights, and its old number is no longer in the book.
+    function lorry_(date, dn, lorry, w1, w2) { return [String(date).slice(0, 10), String(dn).replace(/^'/, ''), String(lorry), Math.round(Number(w1)), Math.round(Number(w2))].join('|'); }
+    var inBook = {}, gone = {}; src.lines.forEach(function (l) { inBook[l.ticket] = true; });
+    Object.keys(mine).forEach(function (k) { var r = mine[k]; if (!inBook[k] && r.keyed_by === IMPORT_BY && String(r.date).slice(0, 7) === upTo.slice(0, 7) && String(r.do_no).replace(/^'/, '')) gone[lorry_(r.date, r.do_no, r.lorry, r.first_kg, r.second_kg)] = r; });
     function txt_(s) { return /^0\d/.test(String(s)) ? "'" + s : String(s); }
     lines.forEach(function (l) {
       if (l.date > upTo) { out.later++; return; }
@@ -111,7 +116,16 @@ function kwnnHarian(write, upTo) {
         ticket_no: txt_(l.ticket), trip: '', mill: KWNN_MILLS_[l.mill.toUpperCase()] || l.mill, do_no: txt_(l.do_no), lorry: l.lorry, driver: l.driver, time: l.time,
         first_kg: Math.round(l.first), second_kg: Math.round(l.second), deduct_kg: '', nett_kg: Math.round(l.nett * 1000), nett_mt: l.nett,
         bunches: '', abw_kg: '', lorry_bunches: '', mill_bunches: '', rej_ur: l.ur || '', rej_emp: l.emp || '', rej_rott: l.rott || '', rej_mt: '', note: note };
-      var old = mine[l.ticket];
+      var old = mine[l.ticket], lk = lorry_(row.date, l.do_no, row.lorry, row.first_kg, row.second_kg), twin = l.do_no ? gone[lk] : null;
+      if (twin) {
+        delete gone[lk];
+        if (old) {   // both numbers are in already: the wrong one is taken out by a "removed" row, never deleted (Rule 4)
+          out.removed++; var rm = {}; head.forEach(function (c) { rm[c] = twin[c]; });
+          rm.id = twin.id + '-X' + now.replace(/[^0-9]/g, ''); rm.replaces = twin.id; rm.status = 'removed'; rm.keyed_at = now; rm.received_at = now;
+          rm.note = 'Dikeluarkan: nombor tiket dibetulkan dalam buku kepada ' + l.ticket + '; lori yang sama.';
+          rows.push(head.map(function (c) { return plain(rm[c] === undefined ? '' : rm[c]); }));
+        } else old = twin;
+      }
       if (old) {
         // rule 5: the same in every figure the book holds, or a new record that replaces the old one
         var same = String(old.date).slice(0, 10) === row.date && Number(old.nett_mt) === Number(row.nett_mt) && Number(old.first_kg) === Number(row.first_kg) &&
@@ -119,7 +133,7 @@ function kwnnHarian(write, upTo) {
           String(old.lorry) === String(row.lorry) && String(old.driver) === String(row.driver) &&   // the time is left out: the sheet may keep it as a clock value
           Number(old.rej_ur || 0) === Number(row.rej_ur || 0) && Number(old.rej_emp || 0) === Number(row.rej_emp || 0) && Number(old.rej_rott || 0) === Number(row.rej_rott || 0) &&
           (String(old.note).indexOf('Fasa ' + l.ph + ', blok ' + l.block + '.') >= 0);
-        if (same) { out.same++; return; }
+        if (same && old !== twin) { out.same++; return; }
         out.changed++;
         row.id = 'IMP-' + est + '-TK-' + l.ticket + '-P' + now.replace(/[^0-9]/g, ''); row.replaces = old.id;
         row.note = note + ' Pembetulan: buku diubah selepas dimuat.';

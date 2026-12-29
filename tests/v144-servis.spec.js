@@ -47,7 +47,8 @@ const ctx = {
   Logger: { log: () => {} }
 };
 const RD = Date, NOW0 = { t: RD.UTC(2027, 1, 3, 2, 0) };   // Wed 3 Feb 2027, 10:00 am in Sabah
-class FD extends RD { constructor(...a) { if (a.length) super(...a); else super(NOW0.t); } static now() { return NOW0.t; } }
+let TK = 0;
+class FD extends RD { constructor(...a) { if (a.length) super(...a); else super(NOW0.t); } static now() { return NOW0.t + (TK++ % 50000); } }   // the clock moves a little, as a real one does: with a clock standing still the office's "answers changed" mark (time + a random number) could repeat, and an old answer came back (failed about 1 run in 20)
 ctx.Date = FD;
 ctx.console = { error: (...a) => console.log('OFFICE', String(a[0]).slice(0, 600)) };
 // 1.146: a made-up Drive, so the pictures have somewhere to go

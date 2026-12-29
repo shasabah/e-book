@@ -121,3 +121,22 @@ t.src.v[3][6] = '1,244'; o = t.run(true);
 check('the book changes the target: a new line replaces the old one', o.budget === 'changed' && bud().length === 2 && bud()[1].replaces === bud()[0].id && bud()[1].budget_mt === 1244 && JSON.parse(JSON.stringify(vm.runInContext("(function(){ROWS_MEMO_=null;return budgetFor_('KWNN','2026-12',null);})()", t.ctx))).mt === 1244, JSON.stringify(o));
 t = build(L, '2026-12-05'); t.src.v[3][6] = ''; o = t.run(true);
 check('no target in the book: none is made up', o.target === null && o.budget === '' && t.tabs.LIST_BUDGET.rows.length === 1 && o.tickets === 4);
+
+// 9. the book corrects a ticket number after the lorry was loaded (28 Dec 2026): one lorry stays one lorry
+const total = x => Math.round(JSON.parse(JSON.stringify(vm.runInContext("(function(){ROWS_MEMO_=null;return standingRows_('FH_TICKET','KWNN');})()", x.ctx))).reduce((a, r) => a + Number(r.nett_mt), 0) * 100) / 100;
+const renum = L.map(x => Object.assign({}, x)); renum[2].tk = '699999';
+t = build(L, '2026-12-05'); t.run(true); const mt0 = total(t), n0 = t.rows().length;
+let t9 = build(renum, '2026-12-05'); t9.tabs.FH_TICKET.rows = t.tabs.FH_TICKET.rows.map(r => r.slice()); o = t9.run(true);
+check('a corrected ticket number replaces the first record; the tonnes stay the same', o.tickets === 0 && o.changed === 1 && o.removed === 0 && t9.rows().length === n0 + 1 && total(t9) === mt0, JSON.stringify(o));
+o = t9.run(true);
+check('and a second run changes nothing', o.changed + o.tickets + o.removed === 0 && total(t9) === mt0, JSON.stringify(o));
+// both numbers already in, as in the real book: the wrong one goes out by a "removed" row
+t9 = build(renum, '2026-12-05'); t9.tabs.FH_TICKET.rows = t.tabs.FH_TICKET.rows.map(r => r.slice());
+{ const h = t9.tabs.FH_TICKET.rows[0], src = t9.tabs.FH_TICKET.rows.find(r => String(r[h.indexOf('ticket_no')]).replace(/^'/, '') === String(L[2].tk)), c = src.slice(); c[h.indexOf('ticket_no')] = '699999'; c[h.indexOf('id')] = 'IMP-KWNN-TK-699999'; t9.tabs.FH_TICKET.rows.push(c); }
+check('(the lorry stands twice before)', total(t9) > mt0);
+o = t9.run(false);
+check('both in: count only says one to take out, nothing written', o.removed === 1 && o.tickets === 0 && total(t9) > mt0, JSON.stringify(o));
+o = t9.run(true);
+check('both in: the wrong one is out, no row is deleted, the tonnes are right', o.removed === 1 && total(t9) === mt0 && t9.rows().some(r => r.status === 'removed'), JSON.stringify(o));
+o = t9.run(true);
+check('and not taken out again', o.removed === 0 && total(t9) === mt0, JSON.stringify(o));

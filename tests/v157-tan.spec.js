@@ -62,6 +62,7 @@ const { chromium } = require('playwright');
   const bb = await (await p.$('[data-ch="d"]')).boundingBox(); await p.click('[data-ch="d"]', { position: { x: (42 + 310 * 4 / 30) / 360 * bb.width, y: 60 } });
   check('tap 4 Nov: 20.0 that day, 32.5 to date', /4 Nov/.test(await p.textContent('[data-say]')) && /20\.0/.test(await p.textContent('[data-say]')) && /32\.5/.test(await p.textContent('[data-say]')), await p.textContent('[data-say]'));
   check('fits at 360', await wide(p) <= 0);
+  check('the estate page stands alone: no other card of the first page under it', await p.$$eval('#home-main > *', q => q.filter(e => e.offsetParent && e.id !== 'papan').length) === 0);
   // ---- this year ----
   await p.click('[data-tv="y"]'); x = await box(p);
   // Jan–Oct 2,060 + 80 = 2,140 of 12 × 250 = 3,000; due 2,500 + 100 = 2,600 = 82%; March alone on target
@@ -72,7 +73,7 @@ const { chromium } = require('playwright');
   const yb = await (await p.$('[data-ch="y"]')).boundingBox(); await p.click('[data-ch="y"]', { position: { x: (42 + 314 / 12 * 11.5) / 360 * yb.width, y: 60 } });
   check('tap December: not started, target 250.0, never a zero', /(belum mula|not started) \/ 250\.0/.test(await p.textContent('[data-say]')), await p.textContent('[data-say]'));
   check('the year fits at 360, no page errors', await wide(p) <= 0 && !s.errs.length, s.errs.join('|')); if (process.argv[2]) await p.screenshot({ path: process.argv[2] + '/v157-y.png', fullPage: true });
-  await p.click('#tn-back'); await p.waitForTimeout(400); check('back: the first page again', await p.isVisible('#pp-mt') && !(await p.$('.tn')) && await p.evaluate(() => location.hash) === '');
+  await p.click('#tn-back'); await p.waitForTimeout(400); check('back: the first page again', await p.isVisible('#pp-mt') && !(await p.evaluate(() => document.body.classList.contains('tan-on'))) && !(await p.$('.tn')) && await p.evaluate(() => location.hash) === '');
   // ---- areas, record estate, no target ----
   await p.click('[data-ton="PTAN/PJSB"]'); await p.waitForTimeout(300); x = await box(p);
   check('TKRS opens on its own: 7.0, "no target", no % and no due', /7\.0/.test(x) && /Tiada sasaran|No target/.test(x) && !/daripada yang patut|of what is due/.test(x) && !/37\.0/.test(x), x);

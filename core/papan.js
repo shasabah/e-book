@@ -166,8 +166,9 @@ window.EA = window.EA || {};
     if (!box) return;
     var on = P.on(u, est);
     box.hidden = !on;
+    var tk = on && EA.tan && tanKey(u, est);
+    document.body.classList.toggle('tan-on', !!tk);   // the estate page stands alone: the other cards of the first page are hidden
     if (!on) { box.innerHTML = ''; return; }
-    var tk = EA.tan && tanKey(u, est);
     if (tk) { cameFrom = tk.e; EA.tan.render(box, tk.e, tk.co); return; }
     if (cameFrom) { cameFrom = ''; setTimeout(function () { var x = document.getElementById('pp-mt'); if (x && !location.hash) x.scrollIntoView({ block: 'start' }); }, 0); }
     var list = P.items(u, est), unread = P.unread(u, est);

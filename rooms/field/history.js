@@ -533,13 +533,15 @@
     var list = merged(ctx.estate, month), cr0 = crop(ctx.estate, month), cr = areaCrop(cr0), t = totals(list, cr);
     var names = { tandan: EA.t('Tandan', 'Bunches'), mt: EA.t('Penghantaran', 'Deliveries'), abw: 'ABW', hari: EA.t('Hari tuai', 'Harvest days') };
     var h = head(esc(names[detail]) + ' · ' + esc(monthLong(month)), esc(ctx.estate) + (cr && cr.area ? ' · ' + esc(areaName(cr0, cr.area)) : ''), 'hs-up') + tiles(t, detail);
+    if (cr && loriOn() && canPrint(ctx.user)) h += '<button type="button" class="rk-print" id="dt-print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg><span>CETAK MUKA INI<small>Print this page · PDF</small></span></button>';
     if (!cr) h += '<div class="card"><p class="hint">' + (EA.sendLink() && navigator.onLine ? EA.t('Memuat dari pejabat…', 'Loading from the office…') : EA.t('Perlu isyarat untuk muat dari pejabat.', 'Needs signal to load from the office.')) + '</p></div>';
     else h += detail === 'tandan' ? bunchPage(cr, t) : detail === 'mt' ? mtPage(cr, t) : detail === 'abw' ? abwPage(cr, t) : dayPage(cr, list);
     el.innerHTML = h;
     $('#hs-up').onclick = function () { detail = ''; render(el, ctx); };
+    var dp = $('#dt-print'); if (dp) dp.onclick = function () { printDetail(cr, t, names[detail], cr.area ? areaName(cr0, cr.area) : ''); };
     el.querySelectorAll('[data-detail]').forEach(function (b) { b.onclick = function () { detail = b.dataset.detail; renderDetail(); }; });
     el.querySelectorAll('[data-by]').forEach(function (b) { b.onclick = function () { byBlock = b.dataset.by === 'b'; renderDetail(); }; });
-    var g = el.querySelector('.rk-grid'); if (g) g.scrollLeft = g.scrollWidth;
+    var g = el.querySelector('.rk-grid'); if (g && !(detail === 'mt' && loriOn())) g.scrollLeft = g.scrollWidth;   // the lorry stands at the left of the MT table
     if (!cr && !quiet) refresh();
   }
   function budgetCard(cr, t) {
@@ -598,11 +600,22 @@
     cr.tickets.forEach(function (x) { var k = x.mill || '—'; var o = by[k] || (by[k] = { mill: k, n: 0, mt: 0, rej: 0 }); o.n++; o.mt += num(x.nett); o.rej += num(x.rej); });
     return Object.keys(by).map(function (k) { return by[k]; });
   }
-  function ticketTable(cr) {
-    var run = 0;
-    return '<table class="rk-x"><tr><th class="nm">' + EA.t('Tiket', 'Ticket') + '</th><th>' + EA.t('Tarikh', 'Date') + '</th><th>' + EA.t('Masa', 'Time') + '</th><th>' + EA.t('Kilang', 'Mill') + '</th><th>DN</th><th>' + EA.t('Timb. 1', '1st wt') + '</th><th>' + EA.t('Timb. 2', '2nd wt') + '</th><th>' + EA.t('Bersih MT', 'Nett MT') + '</th><th>' + EA.t('Hingga kini', 'To date') + '</th><th>ABW</th><th>Reject</th></tr>' +
-      cr.tickets.map(function (x) { run += num(x.nett); return '<tr><td class="nm">' + esc(x.no) + '</td><td>' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</td><td>' + esc(x.time) + '</td><td>' + esc(String(x.mill).replace(/^.*\((\w+)\)$/, '$1')) + '</td><td>' + esc(x.dn) + '</td><td>' + (x.w1 ? f2(x.w1 / 1000) : '—') + '</td><td>' + (x.w2 ? f2(x.w2 / 1000) : '—') + '</td><td class="t">' + f2(x.nett) + '</td><td>' + f2(run) + '</td><td>' + (x.abw ? num(x.abw).toFixed(2) : '—') + '</td><td>' + (x.rej || 0) + '</td></tr>'; }).join('') +
-      '<tr class="tot"><td class="nm">' + EA.t('Jumlah', 'Total') + '</td><td colspan="6">' + cr.tickets.length + EA.t(' lori', ' lorries') + '</td><td>' + f2(run) + '</td><td></td><td></td><td>' + cr.tickets.reduce(function (a, x) { return a + num(x.rej); }, 0) + '</td></tr></table>';
+  // Brief_Rekod_Lori v1.0 (signed by YC Lee 29 Dec 2026), Part A. The number is on every ticket already; the office says whose
+  // lorry it is from the machine list (x.whose). An office that does not send it yet: the number shows, with no mark.
+  function loriOn() { return !!(EA.baru && EA.baru('lorimt', ctx && ctx.estate)); }
+  function loriNo(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function loriWhose(w) { return w === 's' ? EA.t('Sendiri', 'Own') : w === 'k' ? EA.t('Kontraktor', 'Contractor') : EA.t('Dari ', 'From ') + ((EA.lists.estate(w) || {}).name || w); }
+  function loriMark(x) { return x.whose ? ' <i class="lm lm-' + (x.whose === 's' || x.whose === 'k' ? x.whose : 'p') + '">' + esc(loriWhose(x.whose)) + '</i>' : ''; }
+  function byLori(cr) {
+    var o = {}, rank = function (w) { return w === 's' ? 0 : w === 'k' ? 2 : 1; };
+    cr.tickets.forEach(function (x) { var k = loriNo(x.lorry), a = o[k] || (o[k] = { no: k, whose: x.whose, n: 0, mt: 0 }); a.n++; a.mt += num(x.nett); });
+    return Object.keys(o).map(function (k) { return o[k]; }).sort(function (a, b) { return rank(a.whose) - rank(b.whose) || b.mt - a.mt; });
+  }
+  function ticketTable(cr, opts) {
+    var run = 0, L = loriOn();
+    return '<table class="rk-x"><tr><th class="nm">' + EA.t('Tiket', 'Ticket') + '</th><th>' + EA.t('Tarikh', 'Date') + '</th><th>' + EA.t('Masa', 'Time') + '</th>' + (L ? '<th class="lr">' + EA.t('Lori', 'Lorry') + '</th>' : '') + '<th>' + EA.t('Kilang', 'Mill') + '</th><th>DN</th><th>' + EA.t('Timb. 1', '1st wt') + '</th><th>' + EA.t('Timb. 2', '2nd wt') + '</th><th>' + EA.t('Bersih MT', 'Nett MT') + '</th><th>' + EA.t('Hingga kini', 'To date') + '</th><th>ABW</th><th>Reject</th></tr>' +
+      cr.tickets.map(function (x) { run += num(x.nett); return '<tr><td class="nm">' + esc(x.no) + '</td><td>' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</td><td>' + esc(x.time) + '</td>' + (L ? '<td class="lr"><b>' + esc(loriNo(x.lorry) || '—') + '</b>' + (opts && opts.plain ? '' : loriMark(x)) + '</td>' : '') + '<td>' + esc(String(x.mill).replace(/^.*\((\w+)\)$/, '$1')) + '</td><td>' + esc(x.dn) + '</td><td>' + (x.w1 ? f2(x.w1 / 1000) : '—') + '</td><td>' + (x.w2 ? f2(x.w2 / 1000) : '—') + '</td><td class="t">' + f2(x.nett) + '</td><td>' + f2(run) + '</td><td>' + (x.abw ? num(x.abw).toFixed(2) : '—') + '</td><td>' + (x.rej || 0) + '</td></tr>'; }).join('') +
+      '<tr class="tot"><td class="nm">' + EA.t('Jumlah', 'Total') + '</td><td colspan="' + (L ? 7 : 6) + '">' + cr.tickets.length + EA.t(' lori', ' lorries') + '</td><td>' + f2(run) + '</td><td></td><td></td><td>' + cr.tickets.reduce(function (a, x) { return a + num(x.rej); }, 0) + '</td></tr></table>';
   }
   function mtPage(cr, t) {
     var b = cr.budget, el2 = elapsed(month), dm = daysIn(month);
@@ -610,6 +623,7 @@
       '<span>' + EA.t('Patut hingga hari ini', 'Due by today') + '</span><b>' + (b.mt * workShare(month).frac).toFixed(1) + ' MT</b></div><div class="rk-bar"><i style="width:' + Math.min(100, Math.round(t.mt / b.mt * 100)) + '%"></i></div></div>'
       : '<div class="card"><p class="hint">' + EA.t('Bajet bulan ini belum dimuat di pejabat.', 'This month\'s budget is not loaded in the office yet.') + '</p></div>';
     h += '<div class="card rk-card"><h2>' + EA.t('Ikut kilang', 'By mill') + '</h2><div class="rk-mills">' + mills(cr).map(function (m) { return '<div>' + esc(m.mill) + '<b>' + f2(m.mt) + ' MT</b>' + m.n + EA.t(' lori', ' lorries') + ' · reject ' + m.rej + '</div>'; }).join('') + '</div></div>';
+    if (loriOn() && cr.tickets.length) h += '<div class="card rk-card" id="mt-lori"><h2>' + EA.t('Ikut lori', 'By lorry') + '</h2><div class="rk-mills">' + byLori(cr).map(function (a) { return '<div>' + esc(a.no || EA.t('Tiada nombor', 'No number')) + loriMark(a) + '<b>' + f2(a.mt) + ' MT</b>' + a.n + EA.t(' muatan', a.n === 1 ? ' load' : ' loads') + '</div>'; }).join('') + '</div></div>';
     return h + (cr.tickets.length ? '<div class="rk-grid">' + ticketTable(cr) + '</div><p class="hint">' + EA.t('↔ Leret untuk timbangan, ABW dan reject.', '↔ Swipe for weights, ABW and reject.') + '</p>' : '<p class="hint">' + EA.t('Tiada tiket bulan ini.', 'No tickets this month.') + '</p>');
   }
   function abwPage(cr, t) {
@@ -645,6 +659,28 @@
     return h;
   }
 
+  // ---------- one of the four pages, printed (Brief_Rekod_Lori, Part A) ----------
+  // What is on the screen, laid out for A4 landscape. The rows of a long month go on to the next sheet with their heading.
+  function printDetail(cr, t, name, areaNm) {
+    var est = ctx.estate, E = EA.lists.estate(est) || {}, co = cr.area || E.company || '', b = cr.budget || {};
+    var now = new Date(), stamp = now.getDate() + ' ' + EA.t(ui().monBm, ui().monEn)[now.getMonth()] + ' ' + now.getFullYear() + ' ' + ui().hhmm(now), who = (ctx.user && ctx.user.name) || '';
+    var upTo = month === EA.today().slice(0, 7) ? Number(EA.today().slice(8, 10)) : daysIn(month), D = []; for (var i = 1; i <= upTo; i++) D.push(i);
+    function tb(head, rows, foot) { return '<table><tr>' + head.map(function (x, k) { return '<th' + (k ? '' : ' class="l"') + '>' + x + '</th>'; }).join('') + '</tr>' + rows.map(function (r) { return '<tr>' + r.map(function (x, k) { return '<td' + (k ? '' : ' class="l"') + '>' + x + '</td>'; }).join('') + '</tr>'; }).join('') + (foot ? '<tr class="tot">' + foot.map(function (x, k) { return '<td' + (k ? '' : ' class="l"') + '>' + x + '</td>'; }).join('') + '</tr>' : '') + '</table>'; }
+    var none = '<p class="note">' + EA.t('Tiada rekod bulan ini.', 'No records this month.') + '</p>', h = '';
+    if (detail === 'tandan') h = '<h2>' + EA.t('Tandan ikut penuai', 'Bunches by harvester') + '</h2>' + (cr.harvesters.length ? bunchGrid(cr, { upTo: upTo, print: true }) : none);
+    else if (detail === 'mt') h = '<div class="pr-two"><div><h2>' + EA.t('Ikut lori', 'By lorry') + '</h2>' + (cr.tickets.length ? tb([EA.t('Lori', 'Lorry'), EA.t('Jenis', 'Type'), EA.t('Muatan', 'Loads'), 'MT'], byLori(cr).map(function (a) { return ['<b>' + esc(a.no || '—') + '</b>', loriMark(a) || '—', a.n, f2(a.mt)]; }), [EA.t('Jumlah', 'Total'), '', cr.tickets.length, f2(cr.tickets.reduce(function (a, x) { return a + num(x.nett); }, 0))]) : none) +
+      '</div><div><h2>' + EA.t('Ikut kilang', 'By mill') + '</h2>' + (cr.tickets.length ? tb([EA.t('Kilang', 'Mill'), EA.t('Muatan', 'Loads'), 'MT', 'Reject'], mills(cr).map(function (m) { return [esc(m.mill), m.n, f2(m.mt), m.rej]; })) : none) + '</div></div><h2>' + EA.t('Semua tiket', 'Every ticket') + '</h2>' + (cr.tickets.length ? ticketTable(cr) : none);
+    else if (detail === 'abw') {
+      var wb = cr.tickets.filter(function (x) { return x.abw > 0; });
+      h = '<div class="pr-two"><div><h2>' + EA.t('Ikut tiket', 'By ticket') + '</h2>' + (wb.length ? tb(['DN', EA.t('Tarikh', 'Date'), EA.t('Lori', 'Lorry'), EA.t('Tandan', 'Bunches'), 'MT', 'ABW kg'], wb.map(function (x) { return [esc(x.dn || '—'), esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)), esc(loriNo(x.lorry) || '—'), n0(x.bunches), f2(x.nett), num(x.abw).toFixed(2)]; })) : none) +
+        '</div><div><h2>' + EA.t('Ikut bulan', 'By month') + '</h2>' + tb([EA.t('Bulan', 'Month'), EA.t('Tandan', 'Bunches'), 'MT', 'ABW kg'], (cr.months || []).map(function (x) { return [esc(EA.t(FULL_BM, FULL_EN)[Number(x.month.slice(5, 7)) - 1]), x.bunches ? n0(x.bunches) : '—', x.mt ? f2(x.mt) : '—', x.abw ? num(x.abw).toFixed(2) : '—']; })) + '</div></div>';
+    } else h = '<h2>' + EA.t('Hari tuai ikut blok', 'Harvest days by block') + '</h2>' + (cr.blocks.length ? '<table class="pr-cal"><tr><th class="l">' + EA.t('Blok', 'Block') + '</th>' + D.map(function (d) { return '<th>' + d + '</th>'; }).join('') + '<th>' + EA.t('Hari', 'Days') + '</th></tr>' + cr.blocks.map(function (bk) {
+      var n = 0; return '<tr><td class="l">' + (bk.block === '?' ? EA.t('Tiada blok', 'No block') : 'Blk ' + esc(bk.block)) + '</td>' + D.map(function (d) { var y = num(bk.days[d]) > 0; if (y) n++; return '<td class="' + (y ? 'y' : '') + '"></td>'; }).join('') + '<td>' + n + '</td></tr>'; }).join('') + '</table>' : none);
+    var box = function (l, v, s) { return '<div><small>' + l + '</small><b>' + v + '</b>' + (s || '&nbsp;') + '</div>'; };
+    ui().printDoc('<section class="pr-pg pr-tight pr-dt"><div class="pr-hd"><div><h1>' + esc(name) + ' · ' + esc(monthLong(month)) + '</h1><div class="s">' + (co === 'PJSB' ? 'Pelita Jujur Sdn Bhd' : 'S.H.A. Hup Aik Plantation Sdn Bhd') + ' · ' + esc((E.company || '') + '.' + est) + ' (' + esc(E.name || est) + ')' + (areaNm ? ' · ' + esc(areaNm) : '') + '</div></div><div class="r">E-Book<br>' + EA.t('Dicetak ', 'Printed ') + esc(stamp) + (who ? EA.t(' oleh ', ' by ') + esc(who) : '') + '</div></div>' +
+      '<div class="pr-kp">' + box(EA.t('Tandan', 'Bunches'), n0(t.bunches)) + box('MT', f2(t.mt), b.mt ? EA.t('bajet ', 'budget ') + b.mt + ' · ' + Math.round(t.mt / b.mt * 100) + '%' : '') + box('ABW', t.abw ? t.abw.toFixed(2) + ' kg' : '—', b.abw ? EA.t('sasaran ', 'target ') + b.abw : '') + box(EA.t('Hari tuai', 'Harvest days'), t.harvestDays) + box(EA.t('Lori', 'Lorries'), cr.tickets.length) + box('Reject', n0(cr.tickets.reduce(function (a, x) { return a + num(x.rej); }, 0)), EA.t('tandan', 'bunches')) + '</div>' + h +
+      '<p class="note">' + EA.t('Angka dari E-Book (satu sumber). Cetakan ini salinan pada tarikh cetak.', 'Numbers from E-Book (one source). This print is a copy on the print date.') + '</p></section>', 'Rekod_' + detail + '_' + est + '_' + month);
+  }
   // ---------- the month report, printed (v1.26) ----------
   function printSheet() {
     var full = true;
@@ -750,9 +786,9 @@
       var areaOf = function (tk) { var x = X.find(function (y) { return y.c.tickets.some(function (z) { return z.no === tk.no && z.date === tk.date; }); }); return x ? x.a.name : '—'; };
       var tk = cr.tickets.filter(function (x) { return Number(x.date.slice(8, 10)) <= upTo; }).slice().sort(function (a, c) { return (a.date + (a.time || '')) < (c.date + (c.time || '')) ? -1 : 1; }), run = 0;
       var h = hd(EA.t('Penghantaran Bulanan · Kumpulan ', 'Monthly Deliveries · Group ') + esc(nm), esc(AL.map(function (a) { return a.name + ' (' + a.company + ')'; }).join(' · ')), 2);
-      h += '<div class="pr-two"><div><h2>1 · ' + EA.t('Semua lori ikut tiket', 'Every lorry by ticket') + '</h2>' + (tk.length ? '<table><tr><th class="l">' + EA.t('Tiket', 'Ticket') + '</th><th>' + EA.t('Tarikh', 'Date') + '</th><th>' + EA.t('Masa', 'Time') + '</th><th class="l">' + EA.t('Kawasan', 'Area') + '</th><th>' + EA.t('Kilang', 'Mill') + '</th><th>DN</th><th>' + EA.t('Bersih MT', 'Nett MT') + '</th><th>' + EA.t('Hingga kini', 'To date') + '</th><th>ABW</th><th>Reject</th></tr>' +
-        tk.map(function (x) { run += num(x.nett); return '<tr><td class="l">' + esc(x.no) + '</td><td>' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</td><td>' + esc(x.time || '') + '</td><td class="l">' + esc(areaOf(x)) + '</td><td>' + esc(String(x.mill).replace(/^.*\((\w+)\)$/, '$1')) + '</td><td>' + esc(x.dn || '') + '</td><td><b>' + f2(x.nett) + '</b></td><td>' + f2(run) + '</td><td>' + (x.abw ? num(x.abw).toFixed(2) : '—') + '</td><td>' + (x.rej || 0) + '</td></tr>'; }).join('') +
-        '<tr class="tot"><td class="l">' + EA.t('Jumlah', 'Total') + '</td><td colspan="5">' + tk.length + EA.t(' lori', ' lorries') + '</td><td>' + f2(run) + '</td><td></td><td></td><td>' + tk.reduce(function (a, x) { return a + num(x.rej); }, 0) + '</td></tr></table>' : '<p class="note">—</p>') + '</div>';
+      h += '<div class="pr-two"><div><h2>1 · ' + EA.t('Semua lori ikut tiket', 'Every lorry by ticket') + '</h2>' + (tk.length ? '<table><tr><th class="l">' + EA.t('Tiket', 'Ticket') + '</th><th>' + EA.t('Tarikh', 'Date') + '</th><th>' + EA.t('Masa', 'Time') + '</th><th class="l">' + EA.t('Kawasan', 'Area') + '</th>' + (loriOn() ? '<th class="l">' + EA.t('Lori', 'Lorry') + '</th>' : '') + '<th>' + EA.t('Kilang', 'Mill') + '</th><th>DN</th><th>' + EA.t('Bersih MT', 'Nett MT') + '</th><th>' + EA.t('Hingga kini', 'To date') + '</th><th>ABW</th><th>Reject</th></tr>' +
+        tk.map(function (x) { run += num(x.nett); return '<tr><td class="l">' + esc(x.no) + '</td><td>' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</td><td>' + esc(x.time || '') + '</td><td class="l">' + esc(areaOf(x)) + '</td>' + (loriOn() ? '<td class="l">' + esc(loriNo(x.lorry) || '—') + '</td>' : '') + '<td>' + esc(String(x.mill).replace(/^.*\((\w+)\)$/, '$1')) + '</td><td>' + esc(x.dn || '') + '</td><td><b>' + f2(x.nett) + '</b></td><td>' + f2(run) + '</td><td>' + (x.abw ? num(x.abw).toFixed(2) : '—') + '</td><td>' + (x.rej || 0) + '</td></tr>'; }).join('') +
+        '<tr class="tot"><td class="l">' + EA.t('Jumlah', 'Total') + '</td><td colspan="' + (loriOn() ? 6 : 5) + '">' + tk.length + EA.t(' lori', ' lorries') + '</td><td>' + f2(run) + '</td><td></td><td></td><td>' + tk.reduce(function (a, x) { return a + num(x.rej); }, 0) + '</td></tr></table>' : '<p class="note">—</p>') + '</div>';
       h += '<div><h2>2 · ' + EA.t('Ikut kawasan', 'By area') + '</h2><table><tr><th class="l">' + EA.t('Kawasan', 'Area') + '</th><th>' + EA.t('Lori', 'Lorries') + '</th><th>MT</th><th>' + EA.t('Bajet', 'Budget') + '</th><th>%</th><th>Reject</th></tr>' +
         X.map(function (x) { var mt = x.tk.reduce(function (a, y) { return a + num(y.nett); }, 0); return '<tr><td class="l"><b>' + esc(x.a.name) + '</b> · ' + esc(x.a.company) + '</td><td>' + x.tk.length + '</td><td><b>' + f2(mt) + '</b></td><td>' + (x.b.mt || '—') + '</td><td>' + pct(mt, x.b.mt) + '</td><td>' + x.tk.reduce(function (a, y) { return a + num(y.rej); }, 0) + '</td></tr>'; }).join('') +
         '<tr class="tot"><td class="l">' + EA.t('Jumlah kumpulan', 'Group total') + '</td><td>' + tk.length + '</td><td>' + f2(run) + '</td><td colspan="3"></td></tr></table>';
@@ -766,7 +802,7 @@
         '<div class="pr-kp">' + box(EA.t('Tandan', 'Bunches'), n0(x.t.bunches), x.tg ? EA.t('sasaran ', 'target ') + n0(x.tg) + ' · ' + pct(x.t.bunches, x.tg) : '') + box('MT', f2(x.t.mt), x.b.mt ? EA.t('bajet ', 'budget ') + x.b.mt + ' · ' + pct(x.t.mt, x.b.mt) : '') + box('ABW', x.t.abw ? x.t.abw.toFixed(2) + ' kg' : '—', x.b.abw ? EA.t('sasaran ', 'target ') + x.b.abw : '') +
         box(EA.t('Hari tuai', 'Harvest days'), x.t.harvestDays, x.b.days ? EA.t('dirancang ', 'planned ') + x.b.days : '') + box(EA.t('Lori', 'Lorries'), x.tk.length, mil(x.tk)) + box('Reject', n0(rej), EA.t('tandan', 'bunches')) + '</div>';
       h += '<h2>1 · ' + EA.t('Tandan ikut penuai', 'Bunches by harvester') + '</h2>' + (x.c.harvesters.length ? bunchGrid(x.c, { upTo: upTo, print: true }) : '<p class="note">' + EA.t('Tiada tuaian bulan ini.', 'No harvest this month.') + '</p>');
-      h += '<div class="pr-two"><div><h2>2 · ' + EA.t('Penghantaran ikut tiket', 'Deliveries by ticket') + '</h2>' + (x.tk.length ? ticketTable({ tickets: x.tk }) : '<p class="note">—</p>') + '</div>';
+      h += '<div class="pr-two"><div><h2>2 · ' + EA.t('Penghantaran ikut tiket', 'Deliveries by ticket') + '</h2>' + (x.tk.length ? ticketTable({ tickets: x.tk }, { plain: true }) : '<p class="note">—</p>') + '</div>';
       h += '<div><h2>3 · ' + EA.t('ABW ikut bulan', 'ABW by month') + '</h2><table><tr><th class="l">' + EA.t('Bulan', 'Month') + '</th><th>' + EA.t('Tandan', 'Bunches') + '</th><th>MT</th><th>ABW kg</th></tr>' + (x.c.months || []).map(function (y) { return '<tr' + (y.month === m ? ' class="tot"' : '') + '><td class="l">' + monNm(y.month) + '</td><td>' + (y.bunches ? n0(y.bunches) : '—') + '</td><td>' + (y.mt ? f2(y.mt) : '—') + '</td><td>' + (y.abw ? y.abw.toFixed(2) : '—') + '</td></tr>'; }).join('') + '</table>';
       h += '<h2>4 · ' + EA.t('Hari tuai ikut blok', 'Harvest days by block') + '</h2>' + (x.c.blocks.length ? cal(EA.t('Blok', 'Block'), x.c.blocks.map(function (b) { return { name: b.block === '?' ? EA.t('Tiada blok', 'No block') : 'Blk ' + esc(b.block), days: b.days }; })) : '<p class="note">—</p>') + '</div></div>';
       return h + sig;
@@ -801,7 +837,7 @@
     var dm = upTo, D = []; for (var i = 1; i <= dm; i++) D.push(i);
     var cal = '<table class="pr-cal"><tr><th class="l">' + EA.t('Blok', 'Block') + '</th>' + D.map(function (d) { return '<th>' + d + '</th>'; }).join('') + '<th>' + EA.t('Hari', 'Days') + '</th></tr>' + cr.blocks.map(function (bk) {
       var n = 0; return '<tr><td class="l">' + (bk.block === '?' ? EA.t('Tiada blok', 'No block') : 'Blk ' + esc(bk.block)) + '</td>' + D.map(function (d) { var y = num(bk.days[d]) > 0; if (y) n++; return '<td class="' + (y ? 'y' : '') + '"></td>'; }).join('') + '<td>' + n + '</td></tr>'; }).join('') + '</table>';
-    var p2 = hd(EA.t('Penghantaran, ABW & Pusingan', 'Deliveries, ABW & Rounds'), 2) + '<div class="pr-two"><div><h2>2 · ' + EA.t('Penghantaran ikut tiket', 'Deliveries by ticket') + '</h2>' + (tk.tickets.length ? ticketTable(tk) : '<p class="note">—</p>') +
+    var p2 = hd(EA.t('Penghantaran, ABW & Pusingan', 'Deliveries, ABW & Rounds'), 2) + '<div class="pr-two"><div><h2>2 · ' + EA.t('Penghantaran ikut tiket', 'Deliveries by ticket') + '</h2>' + (tk.tickets.length ? ticketTable(tk, { plain: true }) : '<p class="note">—</p>') +
       '<h2>' + EA.t('Ikut kilang', 'By mill') + '</h2><table><tr><th class="l">' + EA.t('Kilang', 'Mill') + '</th><th>' + EA.t('Lori', 'Lorries') + '</th><th>MT</th><th>Reject</th></tr>' + mills(tk).map(function (x) { return '<tr><td class="l">' + esc(x.mill) + '</td><td>' + x.n + '</td><td>' + f2(x.mt) + '</td><td>' + x.rej + '</td></tr>'; }).join('') + '</table></div>' +
       '<div><h2>3 · ' + EA.t('ABW ikut bulan', 'ABW by month') + '</h2><table><tr><th class="l">' + EA.t('Bulan', 'Month') + '</th><th>' + EA.t('Tandan', 'Bunches') + '</th><th>MT</th><th>ABW kg</th></tr>' + mb + '</table>' +
       '<h2>4 · ' + EA.t('Hari tuai ikut blok', 'Harvest days by block') + '</h2>' + cal +

@@ -3544,7 +3544,23 @@ function budgetFor_(estate, month, co) {
   });
   return b ? { mt: Number(b.budget_mt) || 0, abw: Number(b.abw_kg) || 0, days: Number(b.work_days) || 0, note: String(b.note || '') } : null;
 }
+// Brief_Rekod_Lori v1.0 (signed by YC Lee 29 Dec 2026), Part A: whose lorry carried a ticket, from the machine list only.
+// 's' = this estate's own (home here, or it serves this estate); an estate code = that estate's lorry; 'k' = not on the
+// list, a contractor's (or a number typed wrong). '' = no number, or the list cannot be read: the phone shows no mark.
+function lorryKey_(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function lorryOf_(estate) {
+  var by = {}, n = 0;
+  try {
+    readRows_('LIST_MACHINES', null).standing.forEach(function (r) {
+      var k = lorryKey_(r.reg_no); if (!k) return; n++;
+      var home = String(r.home_estate || '').toUpperCase(), sv = String(r.serves || '').toUpperCase().split(/[\s,;\/]+/);
+      by[k] = home === estate || sv.indexOf(estate) >= 0 ? 's' : home;
+    });
+  } catch (e) { n = 0; }
+  return function (reg) { var k = lorryKey_(reg); return !k || !n ? '' : by[k] === undefined ? 'k' : by[k]; };
+}
 function crop_(estate, month) {
+  var whose = lorryOf_(estate);
   var names = {};
   readRows_('LIST_PEOPLE', estate).standing.forEach(function (r) { names[r.worker_id] = { name: String(r.name), old: String(r.active).toUpperCase() === 'N' }; });
   var year = month.slice(0, 4), own = ESTATE_COMPANY[estate] || '', cos = {};
@@ -3588,7 +3604,7 @@ function crop_(estate, month) {
       mo(d.slice(0, 7)).mt += mt; mo(d.slice(0, 7)).tickets++;
       if (d.slice(0, 7) !== month) return;
       var t = dn[r.trip] || {}, bun = Number(r.bunches) || t.bunches || 0;
-      tickets.push({ no: String(r.ticket_no), date: d, time: String(r.time || ''), mill: String(r.mill || ''), dn: String(r.do_no || t.dn || ''), lorry: String(r.lorry || t.lorry || ''),
+      tickets.push({ no: String(r.ticket_no), date: d, time: String(r.time || ''), mill: String(r.mill || ''), dn: String(r.do_no || t.dn || ''), lorry: String(r.lorry || t.lorry || ''), whose: whose(r.lorry || t.lorry),
         w1: Number(r.first_kg) || 0, w2: Number(r.second_kg) || 0, nett: mt, bunches: bun, abw: bun ? Math.round(mt * 1000 / bun * 100) / 100 : 0,
         rej: (Number(r.rej_ur) || 0) + (Number(r.rej_emp) || 0) + (Number(r.rej_rott) || 0), imp: !live_(r) });
     });

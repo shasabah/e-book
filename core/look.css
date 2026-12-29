@@ -1749,3 +1749,9 @@ body.papan-on .tabs.botbar a[aria-current="page"], body.papan-on .top:not(.pract
 .pp-who summary > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .pp-who summary b { font-weight: 600; } .pp-who summary small { display: block; color: var(--muted); font-size: .9rem; }
 .pp-who[open] summary .pp-ar { transform: rotate(90deg); } .pp-who > .pp-it:first-of-type { border-top: 1px solid var(--line); } .pp-who > .hint { margin: 0 0 14px; }
 .pp-wn { flex: none; min-width: 34px; text-align: center; padding: 3px 9px; border-radius: 99px; } .pp-wn.r { background: var(--bad-soft); color: var(--bad); } .pp-wn.g { background: var(--ok-soft); color: var(--ok); } .pp-wn.q { background: var(--paper); color: var(--muted); }
+
+/* Brief_Rekod_Lori Part A: the lorry on the MT page, with whose it is */
+.lm { font-style: normal; font-weight: 700; font-size: .72rem; padding: 2px 7px; border-radius: 9px; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.lm-s { background: #dff1e4; color: #17653a; } .lm-p { background: #dfeafb; color: #1f55a8; } .lm-k { background: #fdeac8; color: #7d4e00; }
+.rk-x th.lr, .rk-x td.lr { text-align: left; white-space: nowrap; } .pr-doc .lm { font-size: 8px; padding: 0 5px; } .pr-doc .lr { text-align: left; }
+.pr-dt tr { break-inside: avoid; }

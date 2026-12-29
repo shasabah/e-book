@@ -196,7 +196,11 @@ window.EA = window.EA || {};
     // Brief_Muka_Depan_Pemilik v1.0 (signed by YC Lee 28 Dec 2026 10:40 pm): the Owner's own first page, by person
     { key: 'muka', bm: 'Muka depan Pemilik · ikut orang', en: 'Owner\'s first page · by person',
     nbm: 'Hanya untuk Pemilik: nombor besar mengira yang perlu keputusannya sahaja. Kerja lewat di bawah nama orang yang perlu membuatnya. Tiada baris dibuang.',
-    nen: 'The Owner only: the big number counts what needs his decision. Late work stands under the name of the person who must do it. No line is dropped.' }];
+    nen: 'The Owner only: the big number counts what needs his decision. Late work stands under the name of the person who must do it. No line is dropped.' },
+    // Brief_Rekod_Lori v1.0 (signed by YC Lee 29 Dec 2026 11:27 am), Part A: which lorry, and a print button on the four pages
+    { key: 'lorimt', bm: 'Lori di muka MT · cetak setiap muka', en: 'Lorry on the MT page · print each page',
+    nbm: 'Rekod › MT: lajur Lori dengan tanda Sendiri, dari ladang lain atau Kontraktor, dan kotak Ikut lori. Butang CETAK MUKA INI di muka tandan, MT, ABW dan hari tuai. Tiada isian baru.',
+    nen: 'Records › MT: a Lorry column marked Own, from another estate or Contractor, and a By lorry box. A PRINT THIS PAGE button on the bunches, MT, ABW and harvest days pages. Nothing new to key.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

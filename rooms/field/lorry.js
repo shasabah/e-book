@@ -60,17 +60,17 @@ window.EA = window.EA || {};
   // The staff's box: ask, or what became of the request.
   L.cardHtml = function (est) {
     var s = L.state(est), h = '', today = EA.today(), live = s && (s.st === 'ask' || s.st === 'yes'), show = s && (live || (s.st === 'no' && String(s.ansAt).slice(0, 10) === today) || (s.st === 'done' && String(s.doneAt).slice(0, 10) === today));
-    if (show) h += '<div class="lr-l"><b>' + T('Lori diminta ', 'Lorry requested ') + when(s.at) + ' · ' + T('untuk ', 'for ') + dayTxt(s.day) + '</b><small>' + tan(s) + (s.wait ? ' · ' + T('disimpan dalam telefon, dihantar bila ada talian', 'saved in the phone, sent when there is a line') : '') + '</small></div>';
-    if (show && s.st === 'ask') h += '<div class="lr-l"><small>' + T('Menunggu jawapan Pengurus', 'Waiting for the manager') + '</small></div>';
-    if (show && s.arrive && (s.st === 'yes' || s.st === 'done')) h += '<div class="lr-l ok"><b>' + T('Lori datang ', 'Lorry coming ') + L.t12(s.arrive) + '</b><small>' + T('Dijawab ', 'Answered by ') + esc(s.ansBy) + ' ' + when(s.ansAt) + '</small></div>';
-    if (show && s.st === 'no') h += '<div class="lr-l bad"><b>' + T('Tidak boleh', 'Cannot') + ' · ' + whyTxt(s.reason) + '</b><small>' + T('Dijawab ', 'Answered by ') + esc(s.ansBy) + ' ' + when(s.ansAt) + '</small></div>';
-    if (show && s.st === 'done') h += '<div class="lr-l ok"><b>DN ' + esc(s.dn || '—') + (s.out ? ' · ' + T('lori keluar ', 'lorry left ') + L.t12(s.out) : '') + '</b><small>' + T('Permintaan ditutup sendiri', 'The request closed by itself') + '</small></div>';
+    if (show) h += '<div class="lrq-l"><b>' + T('Lori diminta ', 'Lorry requested ') + when(s.at) + ' · ' + T('untuk ', 'for ') + dayTxt(s.day) + '</b><small>' + tan(s) + (s.wait ? ' · ' + T('disimpan dalam telefon, dihantar bila ada talian', 'saved in the phone, sent when there is a line') : '') + '</small></div>';
+    if (show && s.st === 'ask') h += '<div class="lrq-l"><small>' + T('Menunggu jawapan Pengurus', 'Waiting for the manager') + '</small></div>';
+    if (show && s.arrive && (s.st === 'yes' || s.st === 'done')) h += '<div class="lrq-l ok"><b>' + T('Lori datang ', 'Lorry coming ') + L.t12(s.arrive) + '</b><small>' + T('Dijawab ', 'Answered by ') + esc(s.ansBy) + ' ' + when(s.ansAt) + '</small></div>';
+    if (show && s.st === 'no') h += '<div class="lrq-l bad"><b>' + T('Tidak boleh', 'Cannot') + ' · ' + whyTxt(s.reason) + '</b><small>' + T('Dijawab ', 'Answered by ') + esc(s.ansBy) + ' ' + when(s.ansAt) + '</small></div>';
+    if (show && s.st === 'done') h += '<div class="lrq-l ok"><b>DN ' + esc(s.dn || '—') + (s.out ? ' · ' + T('lori keluar ', 'lorry left ') + L.t12(s.out) : '') + '</b><small>' + T('Permintaan ditutup sendiri', 'The request closed by itself') + '</small></div>';
     if (!live) {
       var d = pick[est] || 't', re = show && s.st === 'no';
-      h += '<div class="lr-q">' + T('Lori perlu bila?', 'When is the lorry needed?') + '</div><div class="sv-seg" style="grid-template-columns:1fr 1fr">' + [['t', T('Hari ini', 'Today')], ['m', T('Esok', 'Tomorrow')]].map(function (x) { return '<button type="button" data-lrd="' + x[0] + '" aria-pressed="' + (d === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      h += '<div class="lrq-q">' + T('Lori perlu bila?', 'When is the lorry needed?') + '</div><div class="sv-seg" style="grid-template-columns:1fr 1fr">' + [['t', T('Hari ini', 'Today')], ['m', T('Esok', 'Tomorrow')]].map(function (x) { return '<button type="button" data-lrd="' + x[0] + '" aria-pressed="' + (d === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' +
         '<button type="button" class="btn btn-main" data-lrask="1">' + (re ? 'REQUEST AGAIN<small>MINTA SEMULA</small>' : 'REQUEST LORRY<small>MINTA LORI</small>') + '</button>';
     }
-    return '<section class="card lr" data-lr="' + esc(est) + '">' + h + '</section>';
+    return '<section class="card lrq" data-lr="' + esc(est) + '">' + h + '</section>';
   };
   function whyTxt(w) { var x = WHY.find(function (y) { return y[0] === w; }); return x ? T(x[0], x[1]) : esc(w || ''); }
   L.wire = function (root, est, redraw) {

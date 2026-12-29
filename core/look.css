@@ -1757,5 +1757,5 @@ body.papan-on .tabs.botbar a[aria-current="page"], body.papan-on .top:not(.pract
 .pr-dt tr { break-inside: avoid; }
 
 /* Minta lori */
-.lr { display: grid; gap: 8px; } .lr-l { padding: 9px 12px; border-radius: 12px; background: var(--wait-soft); } .lr-l small { display: block; color: var(--muted); } .lr-l.ok { background: var(--ok-soft); } .lr-l.bad { background: var(--bad-soft); }
-.lr-q { font-weight: 700; } #td-lorry .lr { margin: 6px 0 10px; }
+.lrq { display: grid; gap: 8px; } .lrq-l { padding: 9px 12px; border-radius: 12px; background: var(--wait-soft); } .lrq-l small { display: block; color: var(--muted); } .lrq-l.ok { background: var(--ok-soft); } .lrq-l.bad { background: var(--bad-soft); }
+.lrq-q { font-weight: 700; } #td-lorry .lrq { margin: 6px 0 10px; }

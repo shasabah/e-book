@@ -31,7 +31,7 @@ window.EA = window.EA || {};
     var j = [], today = EA.today(), m = today.slice(0, 7), w = week(), last = months(w);
     H.tonEstates(u, est).forEach(function (e) { (tab === 'month' ? [m] : last).forEach(function (x) { if (x <= m) j.push(['crop', e, x, 'fh.crop.' + e + '.' + x]); }); });
     keyed(u, est).forEach(function (e) {
-      if (tab === 'month') { j.push(['history', e, m, 'fh.hist.' + e + '.' + m]); return; }
+      if (tab === 'month') { j.push(['history', e, m, 'fh.hist.' + e + '.' + m], ['program', e, m, 'fh.prog.' + e + '.' + m]); return; }
       last.forEach(function (x) { if (x <= m) j.push(['history', e, x, 'fh.hist.' + e + '.' + x]); });
       j.push(['program', e, w.end.slice(0, 7), 'fh.prog.' + e + '.' + w.end.slice(0, 7)], ['meet', e, w.a, 'fh.meet.' + e + '.' + w.a], ['rounds', e, '', 'fh.rounds.' + e]);
     });
@@ -181,14 +181,75 @@ window.EA = window.EA || {};
   };
   P.wireWeek = function (box, redraw) { box.querySelectorAll('[data-wk]').forEach(function (b) { b.onclick = function () { back = Number(b.dataset.wk); redraw(); }; }); };
 
+  // ---------- Bulan: for the group (Brief_Semakan_Harian_Mingguan_Bulanan v1.0, M3; YC Lee 29 Dec 2026 10:26 pm) ----------
+  // HQ's own "Budget vs Actual" table and its WhatsApp message, made from the figures of this page: no second budget page (Rule 3).
+  // HQ reads the message and sends it herself; the app never sends. Abandoned palm: only what E-Book holds is shown.
+  var G = [], canSend = false, tbl = false;
+  var GN = { SPLT: 'SPLT', PJSB: 'PJSB', '43AC': '43 Acres' };
+  function groups() { var o = []; ['SPLT', 'PJSB', '43AC'].concat(G.map(function (r) { return r.grp; })).forEach(function (g) { if (o.indexOf(g) < 0 && G.some(function (r) { return r.grp === g; })) o.push(g); }); return o; }
+  function left(S) { return S.total - S.done; }
+  function perDay(r, S) { return r.b && left(S) > 0 ? Math.max(0, r.b - r.mt) / left(S) : 0; }
+  function tableHtml(S) {
+    var tb = 0, tm = 0, x = groups().map(function (g) {
+      return '<tr class="g"><td colspan="7">' + esc(GN[g] || g) + '</td></tr>' + G.filter(function (r) { return r.grp === g; }).map(function (r) {
+        if (r.b) { tb += r.b; tm += r.mt; }
+        return '<tr><td>' + esc(r.name) + '</td><td>' + (r.b ? f1(r.b) : '—') + '</td><td>' + f1(r.mt) + '</td><td>' + (r.b ? Math.round(r.mt / r.b * 100) + '%' : '—') + '</td><td>' + (r.b ? f1(r.b - r.mt) : '—') + '</td><td>' + left(S) + '</td><td>' + (r.b ? f1(perDay(r, S)) : '—') + '</td></tr>';
+      }).join('');
+    }).join('');
+    return '<div class="pm-tw"><table id="pm-tbl"><tr><th>' + t('Ladang', 'Estate') + '</th><th>' + t('Bajet', 'Budget') + '</th><th>' + t('Bulan ini', 'To date') + '</th><th>%</th><th>' + t('Baki', 'Balance') + '</th><th>' + t('Hari kerja lagi', 'Working days left') + '</th><th>' + t('Perlu sehari', 'Needed a day') + '</th></tr>' + x +
+      '<tr class="s"><td>' + t('Jumlah', 'Total') + '</td><td>' + f1(tb) + '</td><td>' + f1(tm) + '</td><td>' + (tb ? Math.round(tm / tb * 100) + '%' : '—') + '</td><td>' + f1(tb - tm) + '</td><td>' + left(S) + '</td><td>' + (left(S) > 0 ? f1(Math.max(0, tb - tm) / left(S)) : '—') + '</td></tr></table></div>';
+  }
+  function groupText(m, S) {   // Bahasa Malaysia only: it goes to the group
+    var mn = 'Januari Februari Mac April Mei Jun Julai Ogos September Oktober November Disember'.split(' ')[Number(m.slice(5, 7)) - 1], td = EA.today(), tb = 0, tm = 0;
+    var L = ['*FFB · BAJET LAWAN SEBENAR · ' + mn + ' ' + m.slice(0, 4) + '*', 'Hingga ' + Number(td.slice(8, 10)) + '/' + Number(td.slice(5, 7)) + ' · ' + left(S) + ' hari kerja lagi', ''];
+    groups().forEach(function (g) {
+      L.push('*' + (GN[g] || g) + '*');
+      G.filter(function (r) { return r.grp === g; }).forEach(function (r) {
+        if (r.b) { tb += r.b; tm += r.mt; }
+        L.push(r.b ? (r.mt < r.b * S.frac * 0.95 ? '🔴 ' : '🟢 ') + r.name + ' ' + f1(r.mt) + ' / ' + f1(r.b) + ' · ' + Math.round(r.mt / r.b * 100) + '% · baki ' + f1(r.b - r.mt) + ' · perlu ' + f1(perDay(r, S)) + ' sehari' : '⚪ ' + r.name + ' ' + f1(r.mt) + ' · bajet belum dimuat');
+      });
+    });
+    L.push('', '*JUMLAH* ' + f1(tm) + ' / ' + f1(tb) + (tb ? ' · ' + Math.round(tm / tb * 100) + '%' : ''), '', 'Sumber: tiket kilang dalam E-Book' + (G.some(function (r) { return r.rec; }) ? ' · Kawananan: buku Kawananan' : ''));
+    return L.join('\n');
+  }
+  function palmHtml(es, m) {
+    var any = false, x = es.map(function (e) {
+      var p = EA.local.get('fh.prog.' + e + '.' + m, null); if (!p || !p.programme) return '<tr><td>' + name(e) + '</td><td colspan="2">' + t('Belum dimuat', 'Not loaded yet') + '</td></tr>';
+      var plan = 0, did = 0; p.programme.forEach(function (r) { if (r.task === 'AP' && r.month === m) plan += Number(r.ha) || 0; });
+      Object.keys(p.done || {}).forEach(function (k) { var q = k.split('|'); if (q[0] === 'AP' && q[2] === m) did += Number(p.done[k]) || 0; });
+      if (plan || did) any = true;
+      return '<tr><td>' + name(e) + '</td><td>' + (plan ? n0(plan) : t('belum', 'not yet')) + '</td><td>' + n0(did) + '</td></tr>';
+    }).join('');
+    return h2('Cantas pokok terbiar', 'Abandoned palm pruning') + card('pm-ap', '<div class="pm-tw"><table><tr><th>' + t('Ladang', 'Estate') + '</th><th>' + t('Program bulan ini', 'This month\'s programme') + '</th><th>' + t('Siap bulan ini', 'Done this month') + '</th></tr>' + x + '</table></div>' +
+      '<p class="hint">' + t('Baki awal pokok terbiar belum ada dalam E-Book, jadi baki tidak dikira. Ibu Pejabat beri senarai baki awal; selepas itu baki dikira sendiri.', 'The opening balance of abandoned palms is not in E-Book yet, so no balance is worked out. HQ gives the opening list; after that the balance works itself out.') + '</p>');
+  }
+  function groupHtml(es, m, S) {
+    if (!G.length) return '';
+    return h2('Untuk kumpulan', 'For the group') + card('pm-grp', (tbl ? tableHtml(S) : '') +
+      '<button type="button" class="btn btn-ghost" id="pm-tb">' + (tbl ? 'HIDE THE TABLE<small>SOROK JADUAL</small>' : 'TABLE LIKE HQ\'S<small>JADUAL SEPERTI IBU PEJABAT</small>') + '</button>' +
+      (canSend ? '<button type="button" class="btn" id="pm-wa">SEND TO WHATSAPP<small>HANTAR KE WHATSAPP</small></button><p class="hint">' + t('Baca dahulu, kemudian hantar sendiri. App tidak menghantar tanpa anda.', 'Read it first, then send it yourself. The app never sends without you.') + '</p>' : '')) + palmHtml(es, m);
+  }
+  P.wireMonth = function (box, redraw) {
+    var a = box.querySelector('#pm-tb'); if (a) a.onclick = function () { tbl = !tbl; redraw(); };
+    var w = box.querySelector('#pm-wa'); if (w) w.onclick = function () {
+      var m = EA.today().slice(0, 7), text = groupText(m, EA.fh.workShare(m));
+      EA.ui.openSheet('<h2 id="sheet-title">' + t('Mesej untuk kumpulan', 'Message for the group') + '</h2><pre class="pm-pre" id="pm-txt"></pre><div class="actions"><button type="button" class="btn btn-ghost btn-back" id="pm-no">‹ BACK<small>‹ BALIK</small></button><button type="button" class="btn btn-ok" id="pm-go">WHATSAPP<small>BUKA WHATSAPP</small></button></div>', function (sh) {
+        sh.querySelector('#pm-txt').textContent = text; sh.querySelector('#pm-no').onclick = EA.ui.closeSheet;
+        sh.querySelector('#pm-go').onclick = function () { if (navigator.share) navigator.share({ text: text }).catch(function () {}); else window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener'); };
+      });
+    };
+  };
+  P.groupText = groupText;
+
   // ---------- Bulan ----------
   P.monthPage = function (u, est) {
-    var m = EA.today().slice(0, 7), S = EA.fh.workShare(m), es = keyed(u, est), sum = 0, bmt = 0, B = 0, tap = u.role !== 'HQ';
+    var m = EA.today().slice(0, 7), S = EA.fh.workShare(m), es = keyed(u, est), sum = 0, bmt = 0, B = 0, tap = u.role !== 'HQ'; G = []; canSend = u.role === 'HQ' || u.role === 'Owner';
     var x = each(H.tonEstates(u, est), function (e) {
       var L = lines(e, m); if (!L) return null;
       return L.map(function (l) {
         var c = part(e, m, l.co), mt = ((c.months || []).filter(function (q) { return q.month === m; })[0] || {}).mt || 0, b = budget(e, m, l.co, m), due = b * S.frac, p = due ? Math.round(mt / due * 100) : 0, cl = P.colour(p);
         sum += mt; if (b) { B += b; bmt += mt; }
+        G.push({ name: l.name, grp: l.co || ((EA.lists.estates || []).filter(function (q) { return q.code === e; })[0] || {}).company || '', b: b, mt: mt, rec: (EA.RECORD_ESTATES || []).indexOf(e) >= 0 });
         var r = row('<b>' + esc(l.name) + '</b>', due ? tag(cl, p + '%') : '', f1(mt) + (b ? ' / ' + f1(b) + ' MT · ' + t('patut ', 'due ') + f1(due) : ' MT · ' + t('bajet belum dimuat', 'budget not loaded')) + (S.done ? ' · ' + t('ikut rentak ini ', 'at this pace ') + n0(mt / S.done * S.total) + ' MT' : ''), b ? bar(mt / b * 100, cl, S.frac * 100) : '');
         return tap ? '<button type="button" class="pm-b" data-ton="' + esc(l.key) + '">' + r + '</button>' : r;
       }).join('');
@@ -206,6 +267,6 @@ window.EA = window.EA || {};
       k.push([n0(rej), t('tandan ditolak kilang', 'bunches rejected by the mill'), '']);
       return '<div class="pm-r"><div class="pm-l"><b>' + name(e) + '</b></div><div class="pm-4">' + k.map(function (q) { return '<div class="' + q[2] + '"><b>' + (q[0] === 'belum' ? t('belum', 'not yet') : q[0]) + '</b>' + q[1] + '</div>'; }).join('') + '</div></div>';
     });
-    return '<div class="pp-cols"><div>' + h + '</div><div>' + h2('Empat nombor lain', 'Four other numbers') + card('pm-4n', o) + '</div></div>';
+    return '<div class="pp-cols"><div>' + h + groupHtml(es, m, S) + '</div><div>' + h2('Empat nombor lain', 'Four other numbers') + card('pm-4n', o) + '</div></div>';
   };
 })();

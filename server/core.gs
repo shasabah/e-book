@@ -343,12 +343,12 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { meet: 1, meetAll: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+var READS_ = { tb: 1, meet: 1, meetAll: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
 function readCached_(user, req) {
-  var personal = req.action === 'meet' || req.action === 'meetAll' || req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
+  var personal = req.action === 'tb' || req.action === 'meet' || req.action === 'meetAll' || req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
   var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '') + String(req.week || '') + (req.all ? 'A' : '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
   var c = CacheService.getScriptCache(), hit = null;
   try { hit = c.get(key); } catch (e) {}
@@ -363,6 +363,7 @@ function readCached_(user, req) {
 function doRead_(user, req) {
   if (/^admin/.test(String(req.action))) return adminAction_(user, req);
   if (req.action === 'workers') return workersRead_(user, req);
+  if (req.action === 'tb') return tb_(user, String(req.month || ''));   // Tutup bulan: every estate of the asker
   if (req.action === 'meetAll') {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.week || '')) || meetMonday_(String(req.week)) !== String(req.week)) return { ok: false, error: 'bad_week' };
     return meetAll_(user, String(req.week));
@@ -3095,6 +3096,7 @@ function todo_(user, req) {
         sub: what + ' · ' + days + ' hari · ' + EP_.staff + ' / ' + EP_.mgr, go: '' });
     });
   } catch (e) {}
+  try { tbTodo_(user, est, r, add, today); } catch (e) {}   // Tutup bulan
   // v1.41 (Yu Chen, 26 Oct): Sunday work other than crop, manuring and CPS is approved by SDK (Christy or Wawa,
   // to be named); until they have logins the Owner sees and answers it too.
   // v1.55.1: the Owner can still answer Sunday work himself; SDK (HQ) is told: every ask waiting for the
@@ -3853,9 +3855,95 @@ var FORM_OF_ = (function () {
     'RMF', 'RMM', 'GFR', 'GMR', 'RPC', 'CSR', 'CSC', 'CSB', 'RMR', 'CRP', 'RMPS', 'CPSP'].forEach(function (k) { o[k] = 'F3'; });
   return o;
 })();
+// ---------------- Tutup bulan · the month end check (Brief_Semakan_Harian_Mingguan_Bulanan v1.0, checks M1 and M2; sample "E-Book
+// daily board", YC Lee 29 Dec 2026 10:26 pm "Ok") ----------------
+// M1: every working day has its chit, its work and its day close. M2: the tonnes by block, the mill tickets and HQ's own file agree.
+// HQ keys one figure (her file's total) and signs; the office refuses the sign until both are clear. Rows in FH_FORMCHECK, form TB:
+// kind wawa (result = her figure) and kind signed (result = the month's tonnes, note = what was checked). Nothing is deleted: a later
+// record shows as "changed since signed" and the month is signed again. The office holds no holiday list, so the phone names the
+// holidays it left out; they are kept in the signed row's note. Behind Ciri baru "Tutup bulan" (baru:tutupbulan).
+function tbOn_(user, est) { return PRACTICE_ || (!!user && user.role === 'Owner') || ((switches_().live || {})['baru:tutupbulan'] || []).indexOf(est) >= 0; }
+function tbLast_(month) { return dayAdd_(dayAdd_(month + '-28', 4).slice(0, 8) + '01', -1); }
+function tbOne_(est, month, rest) {
+  CLOSED_MEMO_ = null;
+  var today = todayKL_(), last = tbLast_(month), end = last < today ? last : dayAdd_(today, -1), R = {}, chit = {}, work = {}, first = '', cl = dayCloses_(est), from = dayCloseFrom_();
+  (rest || []).forEach(function (d) { R[String(d)] = 1; });
+  standingRows_('FH_CHIT', est).forEach(function (r) { var d = String(r.date).slice(0, 10); if (!live_(r)) return; if (!first || d < first) first = d; if (d.slice(0, 7) === month) chit[d] = 1; });
+  ['FH_WORK', 'FH_JOBDAY'].forEach(function (t) { standingRows_(t, est).forEach(function (r) { var d = String(r.date).slice(0, 10); if (live_(r) && d.slice(0, 7) === month) work[d] = 1; }); });
+  var days = [], miss = [];
+  for (var d = month + '-01'; first && d <= end; d = dayAdd_(d, 1)) {
+    if (d < first) continue;                                   // before the estate keyed its first chit
+    var sun = new Date(d + 'T00:00:00Z').getUTCDay() === 0, c = !!chit[d], closed = !!(cl[d] && cl[d].closed) || d < from;
+    if (!c && (sun || R[d])) continue;                         // a rest day with no chit owes nothing
+    var o = { d: d, chit: c, work: c && (!!work[d] || closed), close: c && closed };
+    days.push(o);
+    if (!o.chit) miss.push({ d: d, s: 'chit' }); else { if (!o.work) miss.push({ d: d, s: 'work' }); if (!o.close) miss.push({ d: d, s: 'close' }); }
+  }
+  var T = standingRows_('FH_TICKET', est).filter(function (r) { return String(r.date).slice(0, 7) === month; }), has = {}, mb = 0, mt = 0, noBlock = [];
+  standingRows_('FH_TICKET_BLOCK', est).forEach(function (r) { if (String(r.date).slice(0, 7) !== month) return; has[String(r.ticket_no)] = 1; mb += Number(r.mt) || 0; });
+  T.forEach(function (r) { var v = Number(r.nett_mt) || 0; mt += v; if (!has[String(r.ticket_no)]) noBlock.push({ no: String(r.ticket_no), mt: v, dn: String(r.do_no || '') }); });
+  mb = Math.round(mb * 100) / 100; mt = Math.round(mt * 100) / 100;
+  var un = {}, wawa = null, signed = null, ver = 0;
+  try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}
+  standingRows_('FH_FORMCHECK', est).filter(function (r) { return String(r.form) === 'TB' && String(r.month) === month; })
+    .sort(function (a, b) { return String(a.received_at || a.keyed_at) < String(b.received_at || b.keyed_at) ? -1 : 1; })
+    .forEach(function (r) { var o = { v: Number(r.result) || 0, at: minAt_(r), by: un[r.keyed_by] || String(r.keyed_by) }; if (r.kind === 'wawa') wawa = o; else if (r.kind === 'signed') { signed = o; ver++; } });
+  if (signed) signed.ver = ver;
+  return { e: est, first: first, days: days, miss: miss, mtBlock: mb, mtTicket: mt, n: T.length, noBlock: noBlock.slice(0, 20), same: Math.abs(mb - mt) < 0.006,
+           wawa: wawa, signed: signed, changed: !!signed && Math.abs(signed.v - mt) >= 0.006 };
+}
+// A row of form TB before it is written. A refusal starts with bad_, so the phone never tries the same row again.
+function tbErr_(user, row) {
+  var est = String(row.estate), month = String(row.month);
+  if (!/^\d{4}-\d{2}$/.test(month) || month > todayKL_().slice(0, 7)) return 'bad_form';
+  if (!tbOn_(user, est)) return 'not_allowed';
+  if (row.kind === 'wawa') return /^\d+(\.\d+)?$/.test(String(row.result)) ? '' : 'bad_form';
+  if (row.kind !== 'signed') return 'bad_form';
+  if (tbLast_(month) >= todayKL_()) return 'bad_tb_early';
+  var rest = []; try { rest = JSON.parse(String(row.note || '[]')); } catch (e) { return 'bad_form'; }
+  if (!Array.isArray(rest) || rest.some(function (d) { return !/^\d{4}-\d{2}-\d{2}$/.test(String(d)) || String(d).slice(0, 7) !== month; })) return 'bad_form';
+  var s = tbOne_(est, month, rest);
+  if (!s.first || !s.days.length) return 'bad_form';
+  if (s.miss.length) return 'bad_tb_days';
+  if (!s.same) return 'bad_tb_tonnes';
+  if (!s.wawa || Math.abs(s.wawa.v - s.mtTicket) >= 0.006) return 'bad_tb_wawa';
+  if (s.signed && !s.changed) return 'bad_tb_done';
+  row.result = String(s.mtTicket); row.note = JSON.stringify({ rest: rest, block: s.mtBlock, tickets: s.n, days: s.days.length });   // the office writes what it checked, never the phone
+  return '';
+}
+function tb_(user, month) {
+  if (['HQ', 'Owner', 'Manager'].indexOf(String(user.role)) < 0) return { ok: false, error: 'not_allowed' };
+  if (!/^\d{4}-\d{2}$/.test(month)) return { ok: false, error: 'bad_month' };
+  var live = (switches_().live || {})['field-harvest'] || [], users = [];
+  try { users = readUsers_().list.filter(function (u) { return u.status === 'active' && !isTestCode_(u.user_code) && !isPracticeCode_(u.user_code); }); } catch (e) {}
+  function who(est, role) { var n = users.filter(function (u) { return String(u.role) === role && estatesNow_(u).indexOf(est) >= 0; }).map(function (u) { return String(u.name).replace(/^'/, ''); }); return n.join(', '); }
+  var es = (user.estates || []).filter(function (e) { return tbOn_(user, e) && (PRACTICE_ || live.indexOf(e) >= 0); })
+    .map(function (e) { var s = tbOne_(e, month, []); delete s.miss; s.staff = who(e, 'Staff'); s.clerk = who(e, 'Clerk'); return s; }).filter(function (s) { return !!s.first; });
+  return { ok: true, month: month, today: todayKL_(), over: tbLast_(month) < todayKL_(), can: user.role !== 'Manager', estates: es,
+           at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm') };
+}
+// Perlu tindakan: one line an estate, for HQ from the 1st, for the Owner only once the limit has passed (12 noon on the 2nd working day,
+// Monday to Saturday). It goes when the month is signed.
+function tbTodo_(user, est, r, add, today) {
+  if ((r !== 'HQ' && r !== 'Owner') || !tbOn_(user, est)) return;
+  var pm = dayAdd_(today.slice(0, 8) + '01', -1).slice(0, 7), s = tbOne_(est, pm, []);
+  if (!s.first || !s.days.length || (s.signed && !s.changed)) return;
+  var n = 0, d = today.slice(0, 8) + '01', lim = '';
+  for (; !lim; d = dayAdd_(d, 1)) if (new Date(d + 'T00:00:00Z').getUTCDay() !== 0 && ++n === 2) lim = d;
+  var late = today > lim || (today === lim && Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'HH:mm') >= '12:00');
+  if (r === 'Owner' && !late) return;
+  var open = s.days.filter(function (x) { return x.chit && !x.close; }).length, why = [];
+  if (s.changed) why.push('rekod berubah selepas disahkan');
+  if (open) why.push(open + ' hari belum ditutup');
+  if (!s.same) why.push('tan tidak sama');
+  if (!s.wawa) why.push('angka fail Ibu Pejabat belum diisi');
+  add({ id: 'TB:' + pm, p: late ? 1 : 2, ic: 'TB', bm: 'Tutup bulan ' + pm.slice(5) + '/' + pm.slice(0, 4) + ' belum disahkan', en: 'Month ' + pm.slice(5) + '/' + pm.slice(0, 4) + ' not signed yet',
+    sub: (why.join(' · ') || 'sedia untuk disahkan') + ' · had 12:00, ' + shortD_(lim), go: '#field-harvest/monthend' });
+}
 var FORM_CLEAN_FROM = '2027-01-04';   // the clean weeks count from this Monday; before it is practice (YC Lee 25 Dec 2026)
 // Who may check: the clerk ticks and signs DISEMAK; the manager approves, or the staff where the clerk keys the work (Meliau).
 function formMay_(user, row, kk) {
+  if (row && String(row.form) === 'TB') return user.role === 'HQ' || user.role === 'Owner';   // Tutup bulan: HQ keys her figure and signs
   if (user.role === 'Owner') return true;
   if (!row) return ['Clerk', 'Manager', 'Staff'].indexOf(user.role) >= 0;
   if (row.kind === 'approved') return user.role === 'Manager' || (user.role === 'Staff' && ((kk || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0 || (isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0)));
@@ -3863,6 +3951,7 @@ function formMay_(user, row, kk) {
 }
 function formCheckErr_(user, tab, row) {
   if (tab !== 'FH_FORMCHECK') return '';
+  if (String(row.form) === 'TB') return tbErr_(user, row);   // Tutup bulan
   if (String(row.form).slice(0, 2) === 'KU') return kadarCheckErr_(user, row);   // 1.148: the piece rate form keeps its checks here too (Rule 5)
   if (!FORM_OF_[row.form] || !/^\d{4}-\d{2}$/.test(String(row.month)) || String(row.date).slice(0, 7) !== String(row.month)) return 'bad_form';
   if (row.kind === 'tick') return /^(same|diff|none)$/.test(String(row.result)) ? '' : 'bad_form';

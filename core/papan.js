@@ -188,7 +188,7 @@ window.EA = window.EA || {};
     var S = P.who(u, est) ? sort_(u, est) : null;
     if (S) h = h.replace(/<h1[\s\S]*?<\/h1>/, '<h1 class="pp-h1">' + (S.mine.length || !unread.length ? S.mine.length + t(' perlu keputusan anda', S.mine.length === 1 ? ' needs your decision' : ' need your decision') : t('Hari ini', 'Today')) + '</h1>');
     if (tab === 'cal') { box.innerHTML = h + calHtml(list); wire(box, u, est, null, rows); return; }
-    if (tab === 'week' || tab === 'month') { box.innerHTML = h + (tab === 'week' ? P.weekPage(u, est) : P.monthPage(u, est)); wire(box, u, est, null, []); P.wireWeek(box, function () { P.render(box, u, est); P.load(u, est); }); return; }
+    if (tab === 'week' || tab === 'month') { box.innerHTML = h + (tab === 'week' ? P.weekPage(u, est) : P.monthPage(u, est)); wire(box, u, est, null, []); P.wireWeek(box, function () { P.render(box, u, est); P.load(u, est); }); if (P.wireMonth) P.wireMonth(box, function () { P.render(box, u, est); }); return; }
     if (S) {
       var all = [], W = whoHtml(S, unread, all), U = unread.length ? '<p class="hint pp-un">' + t('Belum dapat senarai: ', 'List not received yet: ') + names(unread) + '. ' + t('Perlu isyarat.', 'Needs signal.') + '</p>' : '';
       box.innerHTML = h + '<div class="pp-cols"><div>' + U + W + '</div><div>' + tonnesHtml(u, est) + estatesHtml(u, est) + followHtml(u, true) + '</div></div>';

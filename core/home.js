@@ -814,6 +814,7 @@
           '<button type="button" class="btn" data-rec="">OPEN DAY BY DAY<small>BUKA HARI DEMI HARI</small></button></div>' +
           '<div class="card"><h2><span class="bm">Bulanan</span><span class="en">Monthly</span></h2><p class="hint">' + EA.t('Laporan bulan (2 muka A4, ditandatangani Kerani, Staf, Pengurus). Cetak di komputer pejabat.', 'The month report (2 A4 pages, signed by Clerk, Staff, Manager). Print on the office computer.') + '</p>' +
           '<button type="button" class="btn" data-rec="">MONTH REPORT<small>LAPORAN BULAN</small></button></div>' : '') +
+        (EA.fh && EA.fh.monthend && EA.fh.monthend.on(u) ? '<div class="card"><h2><span class="bm">Tutup bulan</span><span class="en">Month end</span></h2><p class="hint">' + EA.t('Hari lengkap dan tan sama, sebelum Ibu Pejabat sahkan bulan. Semua ladang anda.', 'Days complete and tonnes matching, before HQ signs the month. All your estates.') + '</p><button type="button" class="btn" id="lp-tb">MONTH END<small>TUTUP BULAN</small></button></div>' : '') +
         (fh && EA.fh && EA.fh.meet && EA.fh.meet.on(estate) ? '<div class="card"><h2><span class="bm">Mingguan</span><span class="en">Weekly</span></h2><p class="hint">' + EA.t('Mesyuarat mingguan: agenda dibina oleh E-Book, tindakan dengan nama dan tarikh, ditutup dengan bukti.', 'The weekly meeting: the agenda is built by E-Book, actions carry a name and a date, and close on proof.') + '</p>' +
           '<button type="button" class="btn" id="lp-meet">WEEKLY MEETING<small>MESYUARAT MINGGUAN</small></button></div>' : '') +
         (isHQ(u) && senaraiOn(u, estate) ? '<div class="card"><h2><span class="bm">Ringkasan ladang</span><span class="en">Estate summary</span></h2><p class="hint">' + EA.t('Semua ladang: chit, kerja, tandan, MT, ABW, lori tanpa tiket, amaran. Dipindah dari Senarai.', 'All estates: chit, work, bunches, MT, ABW, lorries without a ticket, alerts. Moved here from Lists.') + '</p>' +
@@ -823,6 +824,7 @@
           soon('Laporan Kemajuan Bulanan', 'Monthly Progress Report', '19 muka, diisi dari rekod', '19 pages, filled from the records') +
           soon('Pek gaji', 'Pay pack', 'Bila bilik Gaji dibuka', 'When the Pay room opens') + '</ul></div>';
       if ($('lp-sum')) $('lp-sum').onclick = function () { location.hash = 'admin'; };
+      if ($('lp-tb')) $('lp-tb').onclick = function () { location.hash = 'field-harvest/monthend'; };
       if ($('lp-meet')) $('lp-meet').onclick = function () { location.hash = 'field-harvest/meet'; };
       $('pane-laporan').querySelectorAll('[data-rec]').forEach(function (b) {
         b.onclick = function () { if (EA.fh && EA.fh.recView) EA.fh.recView(''); if (EA.fh && EA.fh.history && EA.fh.history.reset) EA.fh.history.reset(); location.hash = 'field-harvest/history'; };
@@ -1051,6 +1053,7 @@
       if (k === 'on_chit') return c + EA.t(' orang ditolak: sudah dalam chit ', ' refused: already on the chit of ') +
         xs.map(function (x) { return String(x.error).split(':')[1]; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(', ') +
         EA.t(' hari itu. Seorang, satu chit sehari.', ' that day. One man, one chit a day.');
+      if (/^bad_tb_/.test(k)) return EA.t('Tutup bulan tidak disahkan: rekod berubah. Buka Tutup bulan semula.', 'The month was not signed: a record changed. Open Month end again.');
       if (k === 'ticketed') return c + EA.t(' pembetulan DN ditolak: lori sudah ada tiket. Hubungi kerani.', ' DN correction refused: the lorry already has a ticket. Call the clerk.');
       return c + EA.t(' rekod ditolak', ' records refused') + (dd ? ' (' + dd + ')' : '') + ': ' +
         (k ? refusalText(k) : EA.t('Pejabat menolak. Hantar tangkapan skrin kepada Yu Chen.', 'The office refused. Send a screenshot to Yu Chen.'));

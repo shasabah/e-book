@@ -841,6 +841,7 @@
   render.cm = {};
   function render(container, c) {
     // v1.12: the clerk opens on Tiket and otherwise sees Operasi; the manager sees only Operasi.
+    if (c.screen === 'monthend' && EA.fh.monthend && EA.fh.monthend.on(c.user)) return EA.fh.monthend.render(container, c);   // Tutup bulan (Laporan › Bulanan)
     if (c.screen === 'meet' && EA.fh.meet && EA.fh.meet.on(c.estate)) return EA.fh.meet.render(container, c);   // 1.152 Mesyuarat mingguan (Laporan)
     if (c.user.role === 'Clerk' && (c.screen === '' || c.screen === 'ticket') && EA.fh.ticket) return EA.fh.ticket.render(container, Object.assign({}, c, { screen: 'ticket' }));
     // v1.112 (Brief_Kerani_DN_Meliau): at an estate with "Kerani isi DN" on, the clerk keys Ramp & lorry and the DN.

@@ -190,6 +190,10 @@ window.EA = window.EA || {};
     nbm: 'Muka pertama baru ikut jawatan: Buat ini dahulu, Selepas itu, butang + Kunci. Skrin kunci masuk tidak berubah.',
     nen: 'A new first page by position: Do this first, After that, a + Key in button. The key-in screens do not change.' },
     // 1.153 (Brief_Mesyuarat_Mingguan v1.0, signed 25 Dec 2026; Brief_Mesyuarat_Mingguan_Tambahan_Prestasi v1.0, signed 28 Dec 2026): Part A
+    // Brief_Semakan_Harian_Mingguan_Bulanan v1.0, M1 and M2 (YC Lee 29 Dec 2026 10:26 pm, sample "E-Book daily board")
+    { key: 'tutupbulan', bm: 'Tutup bulan', en: 'Month end check',
+    nbm: 'Laporan › Bulanan › Tutup bulan, untuk Ibu Pejabat dan Pemilik. Setiap hari kerja mesti ada chit, Kerja dan Tutup hari. Tan ikut blok, tiket kilang dan fail Ibu Pejabat mesti sama. Ibu Pejabat sahkan bulan bila semua hijau; gaji tunggu ini. Perlu kemas kini pejabat.',
+    nen: 'Reports › Monthly › Month end, for HQ and the Owner. Every working day needs its chit, work and day close. Tonnes by block, mill tickets and HQ\'s file must agree. HQ signs the month when all is green; pay waits for it. Needs the office update.' },
     { key: 'mesyuarat', bm: 'Mesyuarat mingguan', en: 'Weekly meeting',
     nbm: 'Laporan › Mingguan: kerani mulakan dan tulis mesyuarat dalam empat langkah. Agenda dibina oleh E-Book dari rekod. Setiap tindakan ada nama dan tarikh. Pengurus sahkan minit. Tindakan ditutup hanya dengan bukti: foto, rekod E-Book, atau Pengurus sudah lihat. Kunci harian dan gaji tidak berubah.',
     nen: 'Reports › Weekly: the clerk starts and writes the meeting in four steps. The agenda is built by E-Book from the records. Every action has a name and a date. The manager confirms the minutes. An action closes only on its proof: a photo, an E-Book record, or seen by the manager. Daily key-in and pay do not change.' },
@@ -377,6 +381,7 @@ window.EA = window.EA || {};
           // 1.130 Pekerja estet lain: the man is already present on another estate's chit that day (one man, one chit; the first
           // saved wins). It can never be accepted: kept apart with the reason, like a closed day.
           else if (/^on_chit:/.test(String(r.error))) { done[r.id] = true; refused.push(r.id); }
+          else if (/^bad_tb_/.test(String(r.error))) { done[r.id] = true; refused.push(r.id); }   // Tutup bulan: the office did not sign; the page says why
           else if (!firstErr) firstErr = r.error;
         });
         if (refused.length) {

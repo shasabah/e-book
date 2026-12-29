@@ -40,8 +40,16 @@
 
   // ---------- the lots, with what is in the field and at the ramp ----------
   function fixing() { return !!draft.dispatch.replacing; }
+  // ---------- Kawasan dulu (Brief_Kawasan_Dulu_Di_Ramp v1.0): one lorry, one area ----------
+  function areas() { return EA.fh.areas(ctx.estate); }
+  function areaNow() {   // the area picked; on a DN being corrected, the area of its blocks until he changes it
+    var L = areas(); if (!L) return null;
+    return L.filter(function (a) { return a.piece === draft.area; })[0] || null;
+  }
+  function inArea(a, r) { return a.blocks.indexOf(String(r.block)) >= 0; }
   function lorryOn() { return fixing() || !!draft.dispatch.on; }
-  function rows() {
+  function rows() { var L = areas(), a = areaNow(); return L ? allRows().filter(function (r) { return !!a && inArea(a, r); }) : allRows(); }   // only the picked area's lots
+  function allRows() {
     var fl = EA.fh.harvest.fieldLeft(ctx.estate);
     return EA.fh.harvest.openLots(ctx.estate, { trip: draft.dispatch.replacing }).map(function (l) {
       var field = Math.max(0, Math.min(fl[l.lot] || 0, l.open));
@@ -130,9 +138,10 @@
       return;
     }
     draft = loadDraft();
-    var d = draft.dispatch;
+    var d = draft.dispatch, A = areas(), an = areaNow();
+    if (A && !an) return askArea(head, A);
     el.innerHTML = head + EA.fh.tabs('collect', ctx.user) +
-      EA.fh.backlogCard(ctx.estate) +
+      (an ? '<div class="kd-band" style="--kd:' + an.col + '"><b>' + esc(an.name) + ' · ' + esc(an.company) + '</b><button type="button" id="cl-area">' + EA.t('TUKAR', 'CHANGE') + '</button></div>' : EA.fh.backlogCard(ctx.estate)) +
       (fixing() ? '<p class="warn"><span class="bm">Membetulkan nota hantar DN ' + esc(d.dn) + '. Yang lama kekal; yang baru menggantikannya.</span><span class="en">Correcting a delivery note. The old one stays on record; this one replaces it.</span> <button type="button" class="btn btn-ghost" id="cl-fixstop">STOP<small>Batal betulkan</small></button></p>' : '') +
 
       // v1.33.1 (Yu Chen, 23 Oct): step 1 is the tractor and loader bringing the FFB to the ramp, with its own
@@ -147,7 +156,7 @@
           '<button type="button" class="btn ' + (d.on ? 'btn-ghost' : 'btn-main') + '" id="cl-lorry-no" aria-pressed="' + (d.on ? 'false' : 'true') + '">NO LORRY<small>Tiada lori</small></button>' +
         '</div>') +
       (lorryOn() ? '<details class="card-sub" id="cl-extra"' + (sumOf(d.extra) ? ' open' : '') + '><summary><span class="bm">Tandan tanpa rekod tuai, ikut blok</span> · <span class="en">Bunches with no harvest record, by block</span></summary>' +
-        '<div class="blk-in">' + EA.lists.blocksFor(ctx.estate).map(function (b) {
+        '<div class="blk-in">' + EA.lists.blocksFor(ctx.estate).filter(function (b) { return !an || inArea(an, b); }).map(function (b) {
           return '<div class="field"><label for="cl-db-' + esc(b.block) + '"><span class="bm">Blok ' + esc(b.block) + '</span><span class="en">' + EA.t('tandan', 'bunches') + '</span></label>' +
             '<input id="cl-db-' + esc(b.block) + '" class="text-input" inputmode="numeric" data-dblock="' + esc(b.block) + '" value="' + esc(d.extra[b.block] || '') + '" placeholder=""></div>';
         }).join('') + '</div></details>' : '') +
@@ -161,14 +170,15 @@
         '<div class="field"><label for="cl-ml"><span class="bm">Kilang</span><span class="en">Mill or collecting centre</span></label><select id="cl-ml" class="text-input">' +
           EA.lists.millsFor(ctx.estate).concat(['Lain-lain · Other']).map(function (m) { return '<option' + (m === d.mill ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></div>' +
       '</div>' +
-      '<label class="inline-check"><input type="checkbox" id="cl-rc"' + (d.ramp_cleared === 'Y' ? ' checked' : '') + '> ' + EA.t('Ramp kosong selepas lori ini', 'Ramp empty after this lorry') + '</label>' +
+      '<label class="inline-check"><input type="checkbox" id="cl-rc"' + (d.ramp_cleared === 'Y' ? ' checked' : '') + '> ' + (an ? EA.t('Ramp ' + esc(an.name) + ' kosong selepas lori ini', esc(an.name) + ' ramp empty after this lorry') : EA.t('Ramp kosong selepas lori ini', 'Ramp empty after this lorry')) + '</label>' +
       '</section>' : '') +
 
-      '<div class="bottom-bar"><button type="button" class="btn btn-main" id="cl-save">' + (lorryOn() ? 'SAVE<small>Simpan</small>' : 'SAVE TO THE RAMP<small>Simpan ke ramp</small>') + '</button></div>' +
+      '<div class="bottom-bar"><button type="button" class="btn btn-main" id="cl-save">' + (an ? (lorryOn() ? 'SAVE · ' : 'SAVE TO THE RAMP · ') + esc(an.name) + '<small>' + (lorryOn() ? 'Simpan · ' : 'Simpan ke ramp · ') + esc(an.name) + '</small>' : lorryOn() ? 'SAVE<small>Simpan</small>' : 'SAVE TO THE RAMP<small>Simpan ke ramp</small>') + '</button></div>' +
       todayCard();
 
     $('#cl-back').onclick = function () { location.hash = ''; };
-    if ($('#cl-fixstop')) $('#cl-fixstop').onclick = function () { draft.dispatch = blankDis(); keepDraft(); render(el, ctx); };
+    if ($('#cl-area')) $('#cl-area').onclick = function () { draft.area = ''; keepDraft(); render(el, ctx); };
+    if ($('#cl-fixstop')) $('#cl-fixstop').onclick = function () { draft.dispatch = blankDis(); draft.area = ''; keepDraft(); render(el, ctx); };
     if ($('#cl-lorry-yes')) {
       $('#cl-lorry-yes').onclick = function () { draft.dispatch.on = true; keepDraft(); render(el, ctx); };
       $('#cl-lorry-no').onclick = function () { draft.dispatch.on = false; keepDraft(); render(el, ctx); };
@@ -200,6 +210,25 @@
       }
     });
   }
+
+  // The first question at the Paitan group. A tap on another area takes off what was ticked for the lorry: no mixed load.
+  function askArea(head, L) {
+    var all = allRows(), left = L.filter(function (a) { return doneArea && a.piece !== doneArea && all.some(function (r) { return inArea(a, r) && r.ramp > 0; }); });
+    function sum(a, k) { return all.reduce(function (n, r) { return n + (inArea(a, r) ? r[k] : 0); }, 0); }
+    el.innerHTML = head + EA.fh.tabs('collect', ctx.user) +
+      (left.length ? '<p class="warn" id="cl-left"><span class="bm">Masih ada buah di ramp: ' + left.map(function (a) { return esc(a.name) + ' ' + sum(a, 'ramp') + ' tandan'; }).join(', ') + '. Perlu lori dan DN sendiri.</span><span class="en">Fruit is still at the ramp: ' + left.map(function (a) { return esc(a.name) + ' ' + sum(a, 'ramp') + ' bunches'; }).join(', ') + '. It needs its own lorry and its own DN.</span></p>' : '') +
+      '<section class="card" id="cl-ask"><h2>' + EA.t('Lori ini dari kawasan mana?', 'Which area is this lorry from?') + '</h2><p class="hint">' + EA.t('Satu lori, satu kawasan. Buah tidak dicampur. Hantar ke ramp pun pilih kawasan dahulu.', 'One lorry, one area. Fruit is never mixed. For fruit to the ramp, pick the area first too.') + '</p>' +
+      EA.fh.areaPick(L, '', function (a) { return ' · ' + EA.t('ramp ', 'ramp ') + sum(a, 'ramp') + EA.t(' tandan', ' bunches') + (sum(a, 'field') ? ' · ' + EA.t('ladang ', 'field ') + sum(a, 'field') : ''); }) + '</section>' +
+      EA.fh.backlogCard(ctx.estate) + todayCard();
+    $('#cl-back').onclick = function () { location.hash = ''; };
+    el.querySelectorAll('[data-kd]').forEach(function (b) { b.onclick = function () {
+      if (draft.areaWas && draft.areaWas !== b.dataset.kd) { draft.dispatch.lot = {}; draft.dispatch.extra = {}; draft.dispatch.ramp_cleared = ''; }
+      draft.area = draft.areaWas = b.dataset.kd; doneArea = ''; keepDraft(); render(el, ctx); }; });
+    wireToday(); EA.fh.wireBacklog(el, ctx.estate);
+    if (askedFor !== ctx.estate + EA.today()) { askedFor = ctx.estate + EA.today(); refreshAsk(); }
+  }
+  var doneArea = '', askedFor = '';
+  function refreshAsk() { Promise.all([EA.fh.refreshBacklog(ctx.estate), EA.fh.harvest.refreshOpen(ctx.estate)]).then(function () { if (el && document.body.contains(el) && !el.hidden && $('#cl-ask')) render(el, ctx); }); }
 
   function drawRows() {
     var list = rows(), on = lorryOn();
@@ -285,7 +314,8 @@
       .map(function (r) { return { lot: r.lot, block: r.block, bunches: String(dik(r)), cleared: habis(r) }; });
     var sel = lorrySel(list), extra = lorryOn() ? dis.extra : {};
     var total = sumOf(sel) + sumOf(extra), hasDis = lorryOn() && (total > 0 || dis.ramp_cleared === 'Y');
-    var p = [];
+    var p = [], an = areaNow();
+    if (areas() && !an) p.push(['Pilih kawasan dahulu.', 'Pick the area first.']);
     if (!lines.length && !hasDis) p.push(['Tiada apa untuk disimpan.', 'Nothing to save yet.']);
     if (lorryOn() && total > 0 && !dis.dn) p.push(['Isi no. nota hantar (DN).', 'Fill in the delivery note number.']);
     if (lorryOn() && total > 0 && !dis.lorry.trim()) p.push(['Isi no. lori.', 'Fill in the lorry number.']);
@@ -312,6 +342,10 @@
       Object.keys(extra).forEach(function (b) { if (num(extra[b])) blocks[b] = (blocks[b] || 0) + num(extra[b]); });
       dcopy = { trip: trip, dn: dis.dn, driver: dis.driver.trim(), lorry: dis.lorry.trim(), mill: dis.mill, ramp_cleared: dis.ramp_cleared,
                 blocks: blocks, parts: parts, sel: sel, extra: JSON.parse(JSON.stringify(extra)), bunches: String(sumOf(blocks)) };
+      if (an) {
+        dcopy.area = an.piece;
+        if (Object.keys(blocks).some(function (b) { return an.blocks.indexOf(b) < 0; })) return problemSheet([['Lori ini ' + an.name + ' sahaja. Buah tidak dicampur.', 'This lorry is ' + an.name + ' only. Fruit is never mixed.']]);
+      }
     }
     var rec = { date: old ? old.date : EA.today(), estate: ctx.estate, at: EA.ui.hhmm(now), tractor: '', loader: '', lines: lines, dispatch: dcopy, ids: [], disIds: {}, lotIds: {} };
     try {
@@ -326,14 +360,14 @@
     var all = EA.local.get(K.saved, []);
     if (old) all.forEach(function (s) { if (s.dispatch && s.dispatch.trip === trip && !s.dispatch.replacedBy) s.dispatch.replacedBy = rec.at; });
     all.push(rec); EA.local.set(K.saved, all);
-    dropDraft();
+    dropDraft(); if (an) doneArea = an.piece;
     ui().toast(old ? EA.t('Nota hantar dibetulkan', 'Delivery note corrected') : EA.t('Disimpan', 'Saved'));
     render(el, ctx);
     // v1.46 TUTUP HARI: the lorry is often the last thing keyed; when the day is now complete, ask to close it.
     if (EA.fh.offerClose && ctx.user) { try { EA.fh.offerClose(ctx.estate, ctx.user, rec.date || EA.today()); } catch (e) {} }
     if (navigator.onLine && EA.sendLink()) EA.send().then(function () {
       return Promise.all([EA.fh.refreshBacklog(ctx.estate), EA.fh.harvest.refreshOpen(ctx.estate)]);
-    }).then(function () { if (el && document.body.contains(el) && !el.hidden && $('#cl-rows')) render(el, ctx); });
+    }).then(function () { if (el && document.body.contains(el) && !el.hidden && ($('#cl-rows') || $('#cl-ask'))) render(el, ctx); });
   }
 
   function todayCard() {
@@ -371,6 +405,7 @@
         draft.dispatch = { on: true, lot: lot, extra: JSON.parse(JSON.stringify(d.extra || {})), lorry: d.lorry || '', mill: d.mill, dn: d.dn || '', driver: d.driver || '',
                            ramp_cleared: d.ramp_cleared || '', replacing: d.trip };
         draft.lots = {};
+        if (areas()) draft.area = draft.areaWas = d.area || EA.lists.pieceOf(ctx.estate, Object.keys(d.blocks || {})[0]).piece;
         keepDraft(); render(el, ctx);
         var sec = $('#cl-s1'); if (sec && sec.scrollIntoView) sec.scrollIntoView();
       };

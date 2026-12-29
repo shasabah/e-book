@@ -69,7 +69,9 @@
       why: [by.on_chit.length + ' orang sudah dalam chit estet lain hari itu', by.on_chit.length + ' people are already on another estate\'s chit that day'], who: 'Staff', btn: ['UNDERSTOOD', 'Faham'] });
     if (by.ticketed) out.push({ key: 'ticketed', ids: by.ticketed.map(function (x) { return x.id; }),
       why: ['Pembetulan DN ditolak: lori sudah ada tiket', 'DN correction refused: the lorry already has a ticket'], who: 'Clerk', btn: ['UNDERSTOOD', 'Faham'] });
-    var other = []; Object.keys(by).forEach(function (k) { if (['day_closed', 'already_closed', 'no_chit', 'on_chit', 'ticketed'].indexOf(k) < 0) other = other.concat(by[k]); });
+    if (by.area_mixed) out.push({ key: 'ticketed', ids: by.area_mixed.map(function (x) { return x.id; }),
+      why: ['DN ditolak: satu lori, satu kawasan. Isi satu DN untuk setiap kawasan', 'Delivery note refused: one lorry, one area. Key one DN for each area'], who: 'Staff', btn: ['UNDERSTOOD', 'Faham'] });
+    var other = []; Object.keys(by).forEach(function (k) { if (['day_closed', 'already_closed', 'no_chit', 'on_chit', 'ticketed', 'area_mixed'].indexOf(k) < 0) other = other.concat(by[k]); });
     if (other.length) out.push({ key: 'unsure', ids: other.map(function (x) { return x.id; }),
       why: ['App tidak pasti kenapa pejabat menolak ' + other.length + ' rekod', 'The app is not sure why the office refused ' + other.length + ' records'], who: 'HQ', btn: ['REPORT A PROBLEM', 'Laporkan masalah'] });
     var q = EA.local.get('ea.queue', []).filter(function (it) { return it && it.row && (!u || it.row.keyed_by === u.code); });

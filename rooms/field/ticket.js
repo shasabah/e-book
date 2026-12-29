@@ -55,7 +55,7 @@
   function keepGrading(g) { var list = EA.local.get(K.grades, []).filter(function (x) { return !(x.estate === g.estate && x.ticket_no === g.ticket_no); }); list.push(g); EA.local.set(K.grades, list); }
   function blank() {
     return { date: EA.today(), estate: ctx.estate, trip: '', lorryBunches: 0, ticket_no: '', time: '', mill: mills()[0], do_no: '', lorry: '', driver: '',
-             w1: '', w2: '', ded: '', nett: '', blocks: {}, note: '', replacing: '', dnLots: [], tripDn: '' };
+             w1: '', w2: '', ded: '', nett: '', blocks: {}, note: '', replacing: '', dnLots: [], tripDn: '', area: '' };
   }
   function loadDraft() {
     var all = EA.local.get(K.draft, {}), d = all[ctx.estate];
@@ -126,6 +126,39 @@
   }
 
   // ---------- sums ----------
+  // Kawasan dulu (Brief_Kawasan_Dulu_Di_Ramp v1.0, rules 6, 7 and 9): the DN says the area; with no DN yet, the clerk picks it.
+  function areas() { return EA.fh.areas(ctx.estate); }
+  function areaKey() {
+    var L = areas(); if (!L) return '';
+    var b = Object.keys(draft.blocks || {}).filter(function (x) { return num(draft.blocks[x]) > 0; })[0];
+    return draft.trip && b ? EA.lists.pieceOf(ctx.estate, b).piece : draft.area || '';
+  }
+  function areaOne(k) { return (areas() || []).filter(function (a) { return a.piece === k; })[0] || null; }
+  // The area's usual bunch weight: this month's average once it has 3 other tickets, last month's until then; 0 = not known.
+  function areaAbw(k) {
+    var a = areaOne(k); if (!a) return 0;
+    var m = draft.date.slice(0, 7), d = new Date(m + '-01T00:00:00'); d.setDate(0);
+    var ms = [m, d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')], v = 0;
+    ms.some(function (x) {
+      var c = EA.local.get('fh.crop.' + ctx.estate + '.' + x, null), q = c && c.areas && c.areas[a.company], kg = 0, b = 0, n = 0;
+      ((q && q.tickets) || []).forEach(function (t) { if (t.no === draft.ticket_no || !(num(t.bunches) > 0) || !(num(t.nett) > 0)) return; kg += num(t.nett) * 1000; b += num(t.bunches); n++; });
+      if (n >= 3) v = kg / b; return n >= 3;
+    });
+    return v;
+  }
+  function weightFlag(c) {
+    var k = areaKey(), a = areaOne(k), v = a && c.bunches && c.nett ? areaAbw(k) : 0;
+    return v && (c.abw < v * 0.75 || c.abw > v * 1.25) ? ['Berat setandan ' + c.abw.toFixed(1) + ' kg. ' + a.name + ' biasanya ' + v.toFixed(1) + ' kg. Semak berat dan tandan. Tiket masih boleh disimpan.', 'Bunch weight ' + c.abw.toFixed(1) + ' kg. ' + a.name + ' is usually ' + v.toFixed(1) + ' kg. Check the weight and the bunches. The ticket can still be saved.'] : null;
+  }
+  var cropAt = {};
+  function loadCrop() {   // the month's tickets by area, for the check above; asked at most every 30 minutes
+    if (!areas() || !EA.sendLink() || !navigator.onLine) return;
+    var m = EA.today().slice(0, 7), d = new Date(m + '-01T00:00:00'); d.setDate(0);
+    [m, d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')].forEach(function (x) {
+      var k = ctx.estate + '.' + x; if (cropAt[k] && Date.now() - cropAt[k] < 30 * 60000) return; cropAt[k] = Date.now();
+      EA.ask('crop', { estate: ctx.estate, month: x }).then(function (r) { if (!r || !r.harvesters) { cropAt[k] = 0; return; } EA.local.set('fh.crop.' + k, r); if (el && document.body.contains(el) && !el.hidden && $('#tk-sum')) drawSums(); }, function () { cropAt[k] = 0; });
+    });
+  }
   function waitOk() { return !!(EA.baru && EA.baru('tiketdulu', ctx.estate)); }   // 1.140: Ciri baru "Tiket dulu"
   function calc(d) {
     var w1 = kg(d.w1), w2 = kg(d.w2), ded = num(d.ded);
@@ -236,6 +269,7 @@
     $('#tk-mill').onchange = function () { draft.mill = this.value; keepDraft(); };
     $('#tk-save').onclick = save;
     drawTrip(); drawLots(); drawSums(); wireList(); drawGradeList();
+    loadCrop();
     if (!noRefresh) refreshOffice();   // v1.19: a redraw from the office answer does not ask again
   }
   var noRefresh = false;
@@ -276,6 +310,15 @@
     };
   }
   function drawLots() {
+    drawLots0();
+    var L = areas(); if (!L) return;
+    var one = areaOne(areaKey()), box = $('#tk-lots');
+    if (draft.trip) { if (one) box.insertAdjacentHTML('afterbegin', '<div class="kd-band" id="tk-band" style="--kd:' + one.col + '"><b>' + esc(one.name) + ' · ' + esc(one.company) + '</b><span>' + EA.t('dari DN', 'from the DN') + '</span></div>'); return; }
+    if (!waitOk()) return;
+    box.insertAdjacentHTML('afterbegin', '<p class="kd-q" id="tk-askarea"><b>' + EA.t('DN belum ada. Lori ini dari kawasan mana?', 'No DN yet. Which area is this lorry from?') + '</b></p>' + EA.fh.areaPick(L, draft.area));
+    box.querySelectorAll('[data-kd]').forEach(function (b) { b.onclick = function () { draft.area = b.dataset.kd; keepDraft(); drawLots(); drawSums(); }; });
+  }
+  function drawLots0() {
     if (fromDn()) {
       var c = calc(draft), inLots = {};
       draft.dnLots.forEach(function (h) { inLots[h.block] = (inLots[h.block] || 0) + num(h.bunches); });
@@ -302,9 +345,10 @@
   function drawSums() {
     var c = calc(draft);
     if (num(draft.w1) && num(draft.w2) && $('#tk-nett') && document.activeElement !== $('#tk-nett')) { var nv = /[.,]/.test(String(draft.w1)) ? (c.nettKg / 1000).toFixed(2) : String(c.nettKg); $('#tk-nett').value = nv; draft.nett = nv; }
-    var f = flags(draft, c);
+    var f = flags(draft, c), wf = weightFlag(c);
     $('#tk-sum').innerHTML = EA.t('Tiket ini: <b>', 'This ticket: <b>') + c.bunches + '</b> ' + EA.t('tandan', 'bunches') + ' · <b>' + c.nett.toFixed(2) + '</b> MT · ABW <b>' + (c.abw || 0) + '</b> ' + EA.t('kg/tandan', 'kg/bunch') +
       (c.blocks.length ? '<br>' + c.blocks.map(function (b) { return 'Blk ' + esc(b) + ': ' + c.split[b].bunches + EA.t(' tandan, ', ' bunches, ') + c.split[b].mt.toFixed(2) + ' MT'; }).join(' · ') : '') +
+      (wf ? '<span class="msg" id="tk-abwarea" role="alert" style="display:block;margin-top:6px">' + EA.t(esc(wf[0]), esc(wf[1])) + '</span>' : '') +
       f.map(function (x) { return '<span class="warn" style="display:block;margin-top:6px">' + EA.t(esc(x[0]), esc(x[1])) + '</span>'; }).join('');
     var bal = Object.keys(c.balance).filter(function (b) { return c.balance[b] > 0; }).sort();
     $('#tk-bal').innerHTML = bal.length ? '<p class="hint"><b>' + EA.t('Baki blok selepas tiket ini:', 'Block balance after this ticket:') + '</b> ' +
@@ -331,6 +375,7 @@
     if (!draft.trip && !early && !(waitOk() && String(draft.do_no || '').trim())) p.push(waitOk()
       ? ['Isi No. DO dari tiket.', 'Fill in the DO no. from the ticket.']
       : ['Taip No. DO untuk cari nota hantar staf.', 'Type the DO no. to find the staff\'s delivery note.']);
+    else if (areas() && waitOk() && !draft.trip && !early && !areaKey()) p.push(['Pilih kawasan lori ini.', 'Pick the area of this lorry.']);
     else if (draft.trip && !c.bunches) p.push(['Pilih petak dalam lori ini.', 'Choose the lots on this lorry.']);
     var twice = saved().find(function (t) { return t.estate === ctx.estate && t.ticket_no === draft.ticket_no && t.key !== draft.replacing; });
     if (draft.ticket_no && twice) p.push(['Tiket ' + draft.ticket_no + ' sudah disimpan (' + sd(twice.date) + ').', 'Ticket ' + draft.ticket_no + ' is already saved. Use CORRECT on it instead.']);
@@ -351,13 +396,13 @@
               ticket_no: draft.ticket_no, trip: draft.trip, lorryBunches: draft.lorryBunches, time: draft.time, mill: draft.mill, do_no: draft.do_no,
               lorry: draft.lorry.trim(), driver: draft.driver.trim(), w1: draft.w1, w2: draft.w2, ded: draft.ded, nettKg: c.nettKg, nett: c.nett,
               bunches: c.bunches, abw: c.abw, split: c.split, harv: c.harv, balance: c.balance, note: draft.note.trim(),
-              source: c.source, dnLots: JSON.parse(JSON.stringify(draft.dnLots || [])), blocks: JSON.parse(JSON.stringify(draft.blocks || {})), tripDn: draft.tripDn || '',
+              source: c.source, dnLots: JSON.parse(JSON.stringify(draft.dnLots || [])), blocks: JSON.parse(JSON.stringify(draft.blocks || {})), tripDn: draft.tripDn || '', area: areaKey(),
               keyedName: ctx.user.name, rev: old ? (old.rev || 1) + 1 : 1, ids: { blocks: {}, harv: {} } };
     try {
       EA.batchStart();
-      t.ids.ticket = EA.save(TAB, ROOM, ctx.estate, { date: t.date, ticket_no: t.ticket_no, trip: t.trip, mill: t.mill, do_no: t.do_no, lorry: t.lorry, driver: t.driver, time: t.time,
+      t.ids.ticket = EA.save(TAB, ROOM, ctx.estate, Object.assign(t.area ? { area: t.area } : {}, { date: t.date, ticket_no: t.ticket_no, trip: t.trip, mill: t.mill, do_no: t.do_no, lorry: t.lorry, driver: t.driver, time: t.time,
         first_kg: String(kg(t.w1) || ''), second_kg: String(kg(t.w2) || ''), deduct_kg: String(num(t.ded)), nett_kg: String(t.nettKg), nett_mt: String(t.nett),
-        bunches: String(t.bunches), lorry_bunches: String(t.lorryBunches || ''), abw_kg: String(t.abw), note: t.note }, old ? old.ids.ticket : '').id;
+        bunches: String(t.bunches), lorry_bunches: String(t.lorryBunches || ''), abw_kg: String(t.abw), note: t.note }), old ? old.ids.ticket : '').id;
       var oldB = old ? Object.assign({}, old.ids.blocks) : {};
       c.blocks.forEach(function (b) {
         t.ids.blocks[b] = EA.save(TAB_BLK, ROOM, ctx.estate, { date: t.date, ticket_no: t.ticket_no, block: b, bunches: String(c.split[b].bunches), mt: String(c.split[b].mt) },

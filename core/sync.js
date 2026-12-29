@@ -173,6 +173,10 @@ window.EA = window.EA || {};
     { key: 'tiketdulu', bm: 'Tiket dulu, DN kemudian', en: 'Ticket first, DN later',
     nbm: 'Kerani simpan tiket dengan No. DO walaupun staf belum isi DN. Bila DN masuk, pejabat padankan ikut No. DO, tarikh DN ikut tiket, blok dan tan penuai diisi sendiri. Tiket tanpa DN merah di Hari ini staf dan senarai Pengurus.',
     nen: 'The clerk saves the ticket with its DO no. even before the staff keys the DN. When the DN comes in, the office matches it by DO no., dates it on the ticket, and fills the block and harvester tonnes. A ticket with no DN shows red on the staff\'s Hari ini and the Pengurus\'s list.' },
+    // Brief_Kawasan_Dulu_Di_Ramp v1.0 (signed by YC Lee 25 Dec 2026 2:32 pm): one lorry, one area, at the Paitan group
+    { key: 'kawasandulu', bm: 'Kawasan dulu', en: 'Area first',
+    nbm: 'Kumpulan Paitan sahaja. Ke ramp & lori tanya dahulu: Paitan, TKRS atau 43 Acres; hanya blok kawasan itu ditunjuk. Satu lori, satu kawasan, satu DN, satu tiket. Tiket sebelum DN: kerani pilih kawasan. DN dan tiket kawasan lain: merah sehingga dibetulkan. Perlu kemas kini pejabat.',
+    nen: 'The Paitan group only. The ramp asks first: Paitan, TKRS or 43 Acres; only that area\'s blocks show. One lorry, one area, one DN, one ticket. A ticket before its DN: the clerk picks the area. A DN and a ticket of different areas stay red until corrected. Needs the office update.' },
     // 1.144 (Brief_Servis_Kenderaan v1.0, signed by YC Lee 25 Dec 2026 11:27 am): vehicle service and status, Part A
     { key: 'servis', bm: 'Servis kenderaan', en: 'Vehicle service',
     nbm: 'Jubin Kenderaan & Jentera di Hari ini. Penjaga kenderaan kunci servis (tarikh, meter, bahan, gambar), meter seminggu sekali dan status bila berubah. Liew sahkan atau pulangkan. Sampai masa ikut jam atau bulan, mana dahulu. Namakan Penjaga dan Pengesah di Pengguna & PIN.',
@@ -254,6 +258,7 @@ window.EA = window.EA || {};
     // worker. A record with no block (a general job, a ticket, a user change) keeps the estate's own company.
     var own = est ? est.company : '';
     if (fields && fields.block && EA.lists.pieceOf) own = EA.lists.pieceOf(estate, fields.block).company || own;
+    else if (fields && fields.area && EA.lists.areasOf) own = (EA.lists.areasOf(estate).filter(function (a) { return a.piece === fields.area; })[0] || {}).company || own;   // Kawasan dulu: the area the clerk or the staff picked
     var row = {
       id: nextId(roomCode, estate),
       date: (fields && fields.date) || today(),
@@ -370,7 +375,7 @@ window.EA = window.EA || {};
           if (r.ok) done[r.id] = true;
           // A delivery note correction refused because the lorry already has a ticket: it can never be
           // accepted, so it leaves the waiting list and is kept apart (shown on Collect & dispatch).
-          else if (r.error === 'ticketed') { done[r.id] = true; refused.push(r.id); }
+          else if (r.error === 'ticketed' || r.error === 'area_mixed') { done[r.id] = true; refused.push(r.id); }   // area_mixed: Kawasan dulu, one lorry one area
           // v1.43 TUTUP HARI: an entry for a day already closed (or a close for a day with no chit, or closed twice)
           // can never be accepted either: it leaves the waiting list and is kept apart, with the reason shown.
           else if (/^(day_closed|already_closed|no_chit)$/.test(String(r.error))) { done[r.id] = true; refused.push(r.id); }

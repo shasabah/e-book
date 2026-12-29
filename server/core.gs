@@ -91,11 +91,11 @@ var ROOM_TABS = {
   // of work; loader Y/N for a tractor carrying fruit. A correction is a new row replacing the old one (Rule 4).
   FH_MACHDAY: ['chit', 'reg_no', 'kind', 'state', 'worker_id', 'work', 'task_code', 'block', 'loader', 'why', 'driver_do', 'note'],
   FH_COLLECT: ['block', 'lot', 'bunches', 'cleared', 'tractor', 'loader', 'note'],
-  FH_DISPATCH: ['bunches', 'lorry', 'mill', 'ramp_cleared', 'note', 'block', 'trip', 'dn_no', 'driver'],
+  FH_DISPATCH: ['bunches', 'lorry', 'mill', 'ramp_cleared', 'note', 'block', 'trip', 'dn_no', 'driver', 'area'],   // area: Kawasan dulu (Brief_Kawasan_Dulu_Di_Ramp)
   // The lots ticked on a delivery note: one row per harvester line on the lorry (v19).
   FH_DISPATCH_LOT: ['trip', 'dn_no', 'block', 'lot', 'work_id', 'date_cut', 'worker_id', 'bunches'],
   FH_TICKET: ['ticket_no', 'trip', 'mill', 'do_no', 'lorry', 'driver', 'time', 'first_kg', 'second_kg', 'deduct_kg', 'nett_kg', 'nett_mt',
-              'bunches', 'abw_kg', 'note', 'lorry_bunches', 'mill_bunches', 'rej_ur', 'rej_emp', 'rej_rott', 'rej_mt'],
+              'bunches', 'abw_kg', 'note', 'lorry_bunches', 'mill_bunches', 'rej_ur', 'rej_emp', 'rej_rott', 'rej_mt', 'area'],
   // The mill's grading sheet, one row per ticket, keyed by the estate clerk (v16).
   FH_GRADING: ['ticket_no', 'sample', 'mill_bunches', 'g_ur', 'g_udr', 'g_or', 'g_r', 'g_eb', 'g_rt', 'g_ls', 'g_pd', 'g_pf', 'g_ds', 'g_dt', 'g_dr',
                'rej_ur', 'rej_eb', 'rej_rt', 'loose_kg', 'penalty_pct', 'grade_flag'],
@@ -569,6 +569,7 @@ function saveRow(user, tab, row) {
   CLOSED_MEMO_ = null;
   if (dayLocked_(user, tab, row)) return { ok: false, error: 'day_closed' };
   var dc = dayCloseCheck_(user, tab, row) || formCheckErr_(user, tab, row) || svcErr_(user, tab, row) || meetErr_(user, tab, row); if (dc) return { ok: false, error: dc };
+  var ae = dnAreaErr_(dnAreas_([{ tab: tab, row: row }]), tab, row); if (ae) return { ok: false, error: ae };
   if (tab === 'FH_MUSTER') { CLASH_ = null; var cl = chitClash_(row); if (cl) return { ok: false, error: cl }; }   // 1.130
   row.keyed_by = user.user_code;                 // always the person whose key it is
   row.received_at = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
@@ -629,6 +630,76 @@ function ticketed_(estate) {
 //   the tonnes by block (FH_TICKET_BLOCK) and by harvester (FH_TICKET_HARV), shared by bunches as the phone does;
 //   the DN on the ticket's day, when the DN was keyed with a later date (a lorry cannot leave after it is weighed).
 // Built once here, so it does not depend on which phone keyed what (Rule 5). Nothing is deleted.
+// ---------- Kawasan dulu di Ramp (Brief_Kawasan_Dulu_Di_Ramp v1.0, signed by YC Lee 25 Dec 2026 2:32 pm) ----------
+// The Paitan group's land has three areas, each with its own company. One lorry carries one area: one DN, one ticket.
+// company -> area, the same pieces as the phone's block list. Behind Ciri baru "Kawasan dulu"; off = exactly as before.
+var AREAS_ = { PTAN: { SPLT: 'PTAN', PJSB: 'TKRS', '43AC': '43AC' } };
+var AREA_NAME_ = { PTAN: 'Paitan', TKRS: 'TKRS', '43AC': '43 Acres' };
+var AREA_ABW = { low: 0.75, high: 1.25, min: 3, days: 3 };   // rule 9: 75% to 125% of the area's own average, once it has 3 tickets
+function areaOn_(est) { return !!AREAS_[est] && (PRACTICE_ || ((switches_().live || {})['baru:kawasandulu'] || []).indexOf(est) >= 0); }
+function areaCo_(est, area) { var A = AREAS_[est] || {}; return Object.keys(A).filter(function (c) { return A[c] === String(area); })[0] || ''; }
+function areaOf_(est, r) { return String(r.area || '') || (AREAS_[est] || {})[String(r.company)] || ''; }
+// Before a batch is written: a DN with two areas is refused whole, so no half of it is kept. A DN from an older phone,
+// with one area only, gets its area here. Returns { trip: error }. A ticket's company follows the area the clerk picked.
+function dnAreas_(items) {
+  var bad = {}, co = {}, rep = {}, est = {};
+  (items || []).forEach(function (it) {
+    var row = it && it.row, tab = String((it && it.tab) || '');
+    if (!row || typeof row !== 'object' || !AREAS_[row.estate]) return;
+    if (tab === 'FH_TICKET') { if (row.area) { var c = areaCo_(row.estate, row.area); if (c) row.company = c; else bad['T:' + row.id] = 'bad_area'; } return; }
+    if ((tab !== 'FH_DISPATCH' && tab !== 'FH_DISPATCH_LOT') || !row.trip) return;
+    if (row.replaces) rep[row.replaces] = 1;
+    if (!row.area && !areaOn_(row.estate)) return;
+    est[row.trip] = row.estate;
+    if (String(row.status) !== 'active' || !row.block) return;
+    (co[row.trip] = co[row.trip] || {})[AREAS_[row.estate][row.company] || '?'] = 1;
+    if (row.area && AREAS_[row.estate][row.company] !== String(row.area)) bad[row.trip] = 'area_mixed';
+    if (tab === 'FH_DISPATCH' && !row.area) row.area = AREAS_[row.estate][row.company] || '';
+  });
+  var trips = Object.keys(est);
+  if (trips.length) {
+    var D = readTab_('FH_DISPATCH');
+    D.rows.forEach(function (r) { if (est[r.trip] && r.status === 'active' && !D.replaced[r.id] && !rep[r.id] && r.block) (co[r.trip] = co[r.trip] || {})[AREAS_[r.estate] && AREAS_[r.estate][r.company] || '?'] = 1; });
+  }
+  trips.forEach(function (t) { if (Object.keys(co[t] || {}).length > 1) bad[t] = 'area_mixed'; });
+  return bad;
+}
+function dnAreaErr_(bad, tab, row) { return /^FH_DISPATCH/.test(String(tab)) ? bad[row.trip] || '' : tab === 'FH_TICKET' ? bad['T:' + row.id] || '' : ''; }
+// The ramp of each area is its own: a lorry that empties TKRS's ramp says nothing about Paitan's.
+function backlogBy_(estate, cut, col, dis, d) {
+  if (!areaOn_(estate)) return calcBacklog(cut, col, dis, d);
+  var A = AREAS_[estate], own = ESTATE_COMPANY[estate], out = { field: [], fieldTotal: 0, ramp: { bunches: 0, since: '', blocks: [], areas: [] }, checks: [] };
+  Object.keys(A).forEach(function (c) {
+    function mine(r) { return (A[r.company] ? String(r.company) : own) === c; }
+    var b = calcBacklog(cut.filter(mine), col.filter(mine), dis.filter(mine), d);
+    out.field = out.field.concat(b.field); out.fieldTotal += b.fieldTotal; out.checks = out.checks.concat(b.checks);
+    out.ramp.bunches += b.ramp.bunches; out.ramp.blocks = out.ramp.blocks.concat(b.ramp.blocks);
+    if (b.ramp.since && (!out.ramp.since || b.ramp.since < out.ramp.since)) out.ramp.since = b.ramp.since;
+    out.ramp.areas.push({ area: A[c], bunches: b.ramp.bunches, since: b.ramp.since });
+  });
+  return out;
+}
+// Perlu tindakan: fruit left at one area's ramp, and a ticket whose bunch weight is outside the area's own range.
+function areaTodo_(est, r, add, today) {
+  if (!areaOn_(est) || ['Staff', 'Clerk', 'Manager'].indexOf(r) < 0) return;
+  if (r !== 'Clerk') (backlog(est).ramp.areas || []).forEach(function (a) {
+    if (!a.bunches || !a.since || a.since >= today) return;
+    add({ id: 'KR:' + a.area, p: r === 'Staff' ? 2 : 3, ic: 'RP', bm: 'Buah di ramp ' + AREA_NAME_[a.area] + ': ' + a.bunches + ' tandan', en: 'Fruit at the ' + AREA_NAME_[a.area] + ' ramp: ' + a.bunches + ' bunches',
+      sub: 'sejak ' + shortD_(a.since) + ' · perlu lori dan DN sendiri', go: r === 'Staff' ? '#field-harvest/collect' : '' });
+  });
+  if (r === 'Manager') return;
+  var dn = {}, T = standingRows_('FH_TICKET', est).filter(function (t) { return live_(t) && Number(t.bunches) > 0 && Number(t.nett_mt) > 0; });
+  standingRows_('FH_DISPATCH', est).forEach(function (x) { if (x.trip && !dn[x.trip]) dn[x.trip] = areaOf_(est, x); });
+  T = T.map(function (t) { return { no: String(t.ticket_no), d: String(t.date).slice(0, 10), a: String(t.area || '') || dn[t.trip] || areaOf_(est, t), kg: Number(t.nett_mt) * 1000, b: Number(t.bunches) }; });
+  T.filter(function (t) { return t.d >= daysAgo_(AREA_ABW.days); }).forEach(function (t) {
+    var m = t.d.slice(0, 7), pm = dayAdd_(m + '-01', -1).slice(0, 7);
+    function avg(mo) { var k = 0, b = 0, n = 0; T.forEach(function (x) { if (x.a === t.a && x.no !== t.no && x.d.slice(0, 7) === mo) { k += x.kg; b += x.b; n++; } }); return { n: n, v: b ? k / b : 0 }; }
+    var A = avg(m); if (A.n < AREA_ABW.min) A = avg(pm); if (A.n < AREA_ABW.min) return;
+    var w = t.kg / t.b; if (w >= A.v * AREA_ABW.low && w <= A.v * AREA_ABW.high) return;
+    add({ id: 'BA:' + t.no, p: r === 'Clerk' ? 1 : 2, ic: 'KG', bm: 'Tiket ' + t.no + ' · ' + (AREA_NAME_[t.a] || t.a) + ' · ' + w.toFixed(1) + ' kg setandan', en: 'Ticket ' + t.no + ' · ' + (AREA_NAME_[t.a] || t.a) + ' · ' + w.toFixed(1) + ' kg a bunch',
+      sub: 'biasa ' + A.v.toFixed(1) + ' kg · semak berat dan tandan', go: r === 'Clerk' ? '#field-harvest/ticket' : '' });
+  });
+}
 var LINK_BY = 'OFFICE-LINK';
 function waitingTicket_(t) {
   return !String(t.trip || '') && !!digits_(t.do_no) && live_(t) && !/^(OWNER|IMPORT)/.test(String(t.keyed_by)) && String(t.keyed_by) !== LINK_BY;
@@ -666,7 +737,8 @@ function linkTickets_(ss, estates, now) {
       var trips = byDn[digits_(t.do_no)]; if (!trips) return;
       var keys = Object.keys(trips).filter(function (k) { return !ticketed[k]; });
       if (keys.length !== 1) return;            // no free lorry with that DO no., or two: left for a person
-      var trip = keys[0], drows = trips[trip], lots = lotsAll.filter(function (r) { return r.trip === trip; });
+      if (areaOn_(est) && String(t.area || '') && areaOf_(est, trips[keys[0]][0]) !== String(t.area)) return;   // kawasan tidak sama: a person settles it, nothing changes by itself
+      var trip = keys[0], drows = trips[trip], lco = areaOn_(est) ? String(drows[0].company) : t.company, lar = areaOn_(est) ? areaOf_(est, drows[0]) : String(t.area || ''), lots = lotsAll.filter(function (r) { return r.trip === trip; });
       var byBlock = {};
       drows.forEach(function (r) { var b = String(r.block || ''); byBlock[b] = (byBlock[b] || 0) + (Number(r.bunches) || 0); });
       var blocks = Object.keys(byBlock).filter(function (b) { return byBlock[b] > 0; }).sort();
@@ -676,19 +748,19 @@ function linkTickets_(ss, estates, now) {
       var abw = Math.round(nett * 1000 / bunches * 100) / 100;
       ticketed[trip] = true;
       var dn = String(drows[0].dn_no), tag = est + '-' + t.ticket_no;
-      add.FH_TICKET.push(Object.assign({}, t, { id: t.id + '-L', replaces: t.id, trip: trip, bunches: String(bunches), abw_kg: String(abw),
+      add.FH_TICKET.push(Object.assign({}, t, { id: t.id + '-L', replaces: t.id, company: lco, area: lar, trip: trip, bunches: String(bunches), abw_kg: String(abw),
         keyed_by: LINK_BY, keyed_at: now, received_at: now, phone: 'OFFICE',
         note: (String(t.note || '') + ' · DN ' + dn + ' dipadankan pejabat ' + now).replace(/^ · /, '') }));
       var left = nett;
       blocks.forEach(function (b, i) {
         var mt = i === blocks.length - 1 ? r3_(left) : r3_(nett * byBlock[b] / bunches); left = r3_(left - mt);
-        add.FH_TICKET_BLOCK.push({ id: 'LNK-' + tag + '-B' + b, date: t.date, company: t.company, estate: est, keyed_by: LINK_BY, keyed_at: now, phone: 'OFFICE',
+        add.FH_TICKET_BLOCK.push({ id: 'LNK-' + tag + '-B' + b, date: t.date, company: lco, estate: est, keyed_by: LINK_BY, keyed_at: now, phone: 'OFFICE',
           status: 'active', replaces: '', ticket_no: t.ticket_no, block: b, bunches: String(byBlock[b]), mt: String(mt), received_at: now });
       });
       var inLots = lots.reduce(function (a, h) { return a + (Number(h.bunches) || 0); }, 0), hl = nett;
       lots.forEach(function (h, i) {
         var mt = (inLots === bunches && i === lots.length - 1) ? r3_(hl) : r3_(nett * (Number(h.bunches) || 0) / bunches); hl = r3_(hl - mt);
-        add.FH_TICKET_HARV.push({ id: 'LNK-' + tag + '-H' + (i + 1), date: t.date, company: t.company, estate: est, keyed_by: LINK_BY, keyed_at: now, phone: 'OFFICE',
+        add.FH_TICKET_HARV.push({ id: 'LNK-' + tag + '-H' + (i + 1), date: t.date, company: lco, estate: est, keyed_by: LINK_BY, keyed_at: now, phone: 'OFFICE',
           status: 'active', replaces: '', ticket_no: t.ticket_no, work_id: String(h.work_id || ''), date_cut: String(h.date_cut || ''), block: String(h.block || ''),
           lot: String(h.lot || ''), worker_id: String(h.worker_id || ''), bunches: String(h.bunches || ''), abw_kg: String(abw), mt: String(mt), received_at: now, source: 'dn' });
       });
@@ -745,6 +817,7 @@ function saveBatch(user, items) {
       }
       return (tabs[name] = { sh: sh, head: head, missing: missing, seen: seen, older: older, add: [], last: last });
     }
+    var badArea = dnAreas_(items);
     var sw0 = switches_(), keraniDn = sw0.keraniDn || [], keraniKerja = sw0.keraniKerja || [];
     CLASH_ = null;   // 1.130
     items.forEach(function (it) {
@@ -755,6 +828,7 @@ function saveBatch(user, items) {
       if (!canWrite_(user, String(tab), row, keraniDn, keraniKerja)) return fail('not_allowed');
       // v1.3: a lorry's delivery note cannot be changed once its mill ticket is keyed.
       if ((tab === 'FH_DISPATCH' || tab === 'FH_DISPATCH_LOT') && row.replaces && row.trip && ticketed_(row.estate)[row.trip]) return fail('ticketed');
+      if (dnAreaErr_(badArea, tab, row)) return fail(dnAreaErr_(badArea, tab, row));   // Kawasan dulu: one lorry, one area
       var t = tabInfo(String(tab));
       if (!t) return fail('no_tab:' + tab);
       if (t.missing.length) return fail('tab_missing_col:' + t.missing[0]);
@@ -1032,7 +1106,7 @@ function backlog(estate) {
   var col = standingRows_('FH_COLLECT', estate).filter(function (r) { return live_(r) && open(r); });
   var dis = standingRows_('FH_DISPATCH', estate).filter(function (r) { return live_(r) && open(r); });
   var now = new Date();
-  var b = calcBacklog(cut, col, dis, Utilities.formatDate(now, 'Asia/Kuala_Lumpur', 'yyyy-MM-dd'));
+  var b = backlogBy_(estate, cut, col, dis, Utilities.formatDate(now, 'Asia/Kuala_Lumpur', 'yyyy-MM-dd'));
   return { ok: true, estate: estate, at: Utilities.formatDate(now, 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
            field: b.field, fieldTotal: b.fieldTotal, ramp: b.ramp, checks: b.checks, grading: gradingAlerts_(estate, now), tonnage: tonnageMtd_(estate, now),
            rain: dmsRain_(estate, now), machines: machines_(estate, now), ownLorries: ownLorries_(estate), fleet: fleet_(estate, now) };
@@ -3085,6 +3159,12 @@ function todo_(user, req) {
     standingRows_('FH_TICKET', est).filter(function (t) { return waitingTicket_(t) && String(t.date) >= daysAgo_(40); }).forEach(function (t) {
       var d = String(t.date).slice(0, 10), days = dayDiff_(d, today), mt = (Number(t.nett_mt) || (Number(t.nett_kg) || 0) / 1000).toFixed(2);
       var what = 'Lori ' + shortD_(d) + ' · tiket ' + t.ticket_no + ' · ' + mt + ' MT sudah di kilang', dn = String(t.do_no).trim();
+      var ka = areaOn_(est) && t.area ? standingRows_('FH_DISPATCH', est).filter(function (x) { return x.block && digits_(x.dn_no) === digits_(t.do_no) && !ticketed_(est)[x.trip] && areaOf_(est, x) !== String(t.area); })[0] : null;
+      if (ka) {   // Kawasan dulu, rule 8
+        if (r !== 'HQ' && (r !== 'Owner' || days >= 1)) add({ id: 'KT:' + t.ticket_no, p: 1, ic: '!', bm: 'Kawasan tidak sama · DN ' + dn, en: 'Areas do not match · DN ' + dn,
+          sub: 'tiket ' + t.ticket_no + ': ' + (AREA_NAME_[t.area] || t.area) + ' · DN: ' + (AREA_NAME_[areaOf_(est, ka)] || '?') + ' · betulkan salah satu' + (days > 0 ? ' · ' + days + ' hari' : ''), go: r === 'Staff' ? '#field-harvest/collect' : r === 'Clerk' ? '#field-harvest/ticket' : '' });
+        return;
+      }
       if (r === 'Staff' || (r === 'Clerk' && kdw)) add({ id: 'WD:' + t.ticket_no, p: 1, ic: '!', bm: 'DN ' + dn + ' belum diisi', en: 'DN ' + dn + ' not keyed yet',
         sub: what + ' · isi DN supaya tan dibahagi ikut blok', go: '#field-harvest/collect' });
       else if (r === 'Clerk') add({ id: 'WD:' + t.ticket_no, p: 3, ic: 'DN', bm: 'Tiket ' + t.ticket_no + ' menunggu DN ' + dn, en: 'Ticket ' + t.ticket_no + ' waiting for DN ' + dn,
@@ -3095,6 +3175,7 @@ function todo_(user, req) {
         sub: what + ' · ' + days + ' hari · ' + EP_.staff + ' / ' + EP_.mgr, go: '' });
     });
   } catch (e) {}
+  try { areaTodo_(est, r, add, today); } catch (e) {}   // Kawasan dulu
   // v1.41 (Yu Chen, 26 Oct): Sunday work other than crop, manuring and CPS is approved by SDK (Christy or Wawa,
   // to be named); until they have logins the Owner sees and answers it too.
   // v1.55.1: the Owner can still answer Sunday work himself; SDK (HQ) is told: every ask waiting for the
@@ -3591,7 +3672,7 @@ function crop_(estate, month) {
   standingRows_('FH_TICKET', estate).forEach(function (r) {
     var d = String(r.date);
     if (d.slice(0, 4) !== year || d.slice(0, 7) > month) return;
-    var co = (dn[r.trip] && dn[r.trip].co) || String(r.company || '') || own; cos[co] = true;
+    var co = areaCo_(estate, r.area) || (dn[r.trip] && dn[r.trip].co) || String(r.company || '') || own; cos[co] = true;
     tick.push({ r: r, d: d, co: co });
   });
   function build(only) {
@@ -4379,7 +4460,7 @@ function program_(estate, month) {
     var o = days[d], c = cl[d];
     if (d >= from) o.closed = c && c.closed ? 'Y' : 'N';
     o.same = !!first[d] && first[d].slice(0, 10) === d;
-    var rp = calcBacklog(upTo(cut, d), upTo(col, d), upTo(dis, d), d).ramp;
+    var rp = backlogBy_(estate, upTo(cut, d), upTo(col, d), upTo(dis, d), d).ramp;
     o.ramp = !rp.bunches || !rp.since || rp.since >= d;     // at the end of the day, no fruit left from an earlier day
   });
   var rain = [];

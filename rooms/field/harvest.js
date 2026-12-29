@@ -11,6 +11,17 @@
   EA.fh = EA.fh || {};
 
   var K = { harv: 'fh.harv.', trips: 'fh.trips.' };
+  // Kawasan dulu (Brief_Kawasan_Dulu_Di_Ramp v1.0): the areas of an estate with more than one, in the block list's order, with
+  // the colours of the crop by area page. null where there is one area (Sugut, Meliau) or the switch is off.
+  var COL = ['#2F6B3A', '#1d4e89', '#a35a0c', '#6b3a8f'];
+  EA.fh.areas = function (est) {
+    if (!(EA.baru && EA.baru('kawasandulu', est)) || !EA.lists.areasOf) return null;
+    var L = EA.lists.areasOf(est); return L.length > 1 ? L.map(function (a, i) { return Object.assign({ col: COL[i % COL.length] }, a); }) : null;
+  };
+  EA.fh.areaPick = function (L, picked, more) {   // the three buttons, the same on the Ramp and on the ticket
+    return '<div class="kd-pick" role="group">' + L.map(function (a) {
+      return '<button type="button" class="kd-b" data-kd="' + EA.ui.esc(a.piece) + '" aria-pressed="' + (picked === a.piece) + '" style="--kd:' + a.col + '"><b>' + EA.ui.esc(a.name) + '</b><span>' + EA.ui.esc(a.company) + (more ? more(a) : '') + '</span></button>'; }).join('') + '</div>';
+  };
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; }
   function byLot(a, b) { return String(a).localeCompare(String(b), undefined, { numeric: true }); }
   function waiting(ids) { return (ids || []).some(function (i) { return EA.isWaiting(i); }); }
@@ -131,7 +142,7 @@
     var bl = Object.keys(d.blocks).sort();
     if (!bl.length) bl = [''];   // ramp emptied with no load
     bl.forEach(function (b) {
-      var id = EA.save('FH_DISPATCH', 'FH', estate, { date: rec.date, block: b, trip: trip, dn_no: d.dn, driver: d.driver, bunches: String(num(d.blocks[b])), lorry: d.lorry, mill: d.mill, ramp_cleared: d.ramp_cleared || '', note: '' }, oldB[b] || '').id;
+      var id = EA.save('FH_DISPATCH', 'FH', estate, Object.assign({ date: rec.date, block: b, trip: trip, dn_no: d.dn, driver: d.driver, bunches: String(num(d.blocks[b])), lorry: d.lorry, mill: d.mill, ramp_cleared: d.ramp_cleared || '', note: '' }, d.area ? { area: d.area } : {}), oldB[b] || '').id;
       rec.ids.push(id); rec.disIds[b] = id; delete oldB[b];
     });
     d.parts.forEach(function (h) {

@@ -1050,6 +1050,7 @@
       if (k === 'on_chit') return c + EA.t(' orang ditolak: sudah dalam chit ', ' refused: already on the chit of ') +
         xs.map(function (x) { return String(x.error).split(':')[1]; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(', ') +
         EA.t(' hari itu. Seorang, satu chit sehari.', ' that day. One man, one chit a day.');
+      if (k === 'area_mixed') return EA.t('DN ditolak: satu lori, satu kawasan. Isi satu DN untuk setiap kawasan.', 'Delivery note refused: one lorry, one area. Key one DN for each area.');
       if (k === 'ticketed') return c + EA.t(' pembetulan DN ditolak: lori sudah ada tiket. Hubungi kerani.', ' DN correction refused: the lorry already has a ticket. Call the clerk.');
       return c + EA.t(' rekod ditolak', ' records refused') + (dd ? ' (' + dd + ')' : '') + ': ' +
         (k ? refusalText(k) : EA.t('Pejabat menolak. Hantar tangkapan skrin kepada Yu Chen.', 'The office refused. Send a screenshot to Yu Chen.'));

@@ -815,6 +815,8 @@
           '<button type="button" class="btn" data-rec="">MONTH REPORT<small>LAPORAN BULAN</small></button></div>' : '') +
         (fh && EA.fh && EA.fh.meet && EA.fh.meet.on(estate) ? '<div class="card"><h2><span class="bm">Mingguan</span><span class="en">Weekly</span></h2><p class="hint">' + EA.t('Mesyuarat mingguan: agenda dibina oleh E-Book, tindakan dengan nama dan tarikh, ditutup dengan bukti.', 'The weekly meeting: the agenda is built by E-Book, actions carry a name and a date, and close on proof.') + '</p>' +
           '<button type="button" class="btn" id="lp-meet">WEEKLY MEETING<small>MESYUARAT MINGGUAN</small></button></div>' : '') +
+        (fh && EA.fh && EA.fh.progress && EA.fh.progress.on(estate) ? '<div class="card"><h2><span class="bm">Laporan kemajuan bulanan</span><span class="en">Monthly progress report</span></h2><p class="hint">' + EA.t('Titik lemah, fokus dengan sasaran, dan arah bulan depan. Diisi dari rekod. Perlu sampai SDK sebelum 8hb.', 'The weak points, a focus with a target, and the direction for next month. Filled from the records. Due at SDK by the 8th.') + '</p>' +
+          '<button type="button" class="btn" id="lp-prog">PROGRESS REPORT<small>LAPORAN KEMAJUAN</small></button></div>' : '') +
         (isHQ(u) && senaraiOn(u, estate) ? '<div class="card"><h2><span class="bm">Ringkasan ladang</span><span class="en">Estate summary</span></h2><p class="hint">' + EA.t('Semua ladang: chit, kerja, tandan, MT, ABW, lori tanpa tiket, amaran. Dipindah dari Senarai.', 'All estates: chit, work, bunches, MT, ABW, lorries without a ticket, alerts. Moved here from Lists.') + '</p>' +
           '<button type="button" class="btn" id="lp-sum">OPEN ESTATE SUMMARY<small>BUKA RINGKASAN LADANG</small></button></div>' : '') +
         '<div class="card"><h2><span class="bm">Akan datang</span><span class="en">Coming</span></h2><ul class="lp-list">' +
@@ -822,6 +824,7 @@
           soon('Laporan Kemajuan Bulanan', 'Monthly Progress Report', '19 muka, diisi dari rekod', '19 pages, filled from the records') +
           soon('Pek gaji', 'Pay pack', 'Bila bilik Gaji dibuka', 'When the Pay room opens') + '</ul></div>';
       if ($('lp-sum')) $('lp-sum').onclick = function () { location.hash = 'admin'; };
+      if ($('lp-prog')) $('lp-prog').onclick = function () { location.hash = 'field-harvest/progress'; };
       if ($('lp-meet')) $('lp-meet').onclick = function () { location.hash = 'field-harvest/meet'; };
       $('pane-laporan').querySelectorAll('[data-rec]').forEach(function (b) {
         b.onclick = function () { if (EA.fh && EA.fh.recView) EA.fh.recView(''); if (EA.fh && EA.fh.history && EA.fh.history.reset) EA.fh.history.reset(); location.hash = 'field-harvest/history'; };
@@ -961,7 +964,7 @@
     $('home-main').hidden = !!room;
     document.body.classList.toggle('papan-on', !room && !!(EA.papan && EA.papan.on(u, estate)));   // the new look, on the home page only
     // v1.62: the same four tabs inside a room; the tab lit is where the screen belongs
-    renderBar(room ? (LIST_ROOMS.indexOf(room.id) >= 0 ? 'lists' : room.id === 'field-harvest' && screen === 'history' ? 'rekod' : room.id === 'field-harvest' && screen === 'meet' ? 'laporan' : 'today') : pane());
+    renderBar(room ? (LIST_ROOMS.indexOf(room.id) >= 0 ? 'lists' : room.id === 'field-harvest' && screen === 'history' ? 'rekod' : room.id === 'field-harvest' && (screen === 'meet' || screen === 'progress') ? 'laporan' : 'today') : pane());
     $('room').hidden = !room;
     if (room) {
       try { EA.roomViews[room.id].render($('room'), { user: u, estate: estate, room: room, screen: screen }); }

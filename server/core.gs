@@ -169,7 +169,8 @@ var ROOM_TABS = {
   // 1.147 Borang penyelenggaraan (Brief_Borang_Penyelenggaraan v1.0, signed 25 Dec 2026): the maintenance forms are filled from
   // FH_WORK; only the checks are kept here, one row a check, newest stands. form = the job code. kind tick (date = the work day,
   // result same / diff / none), checked (the clerk's DISEMAK for the month), approved (the manager's LULUS).
-  FH_FORMCHECK: ['month', 'form', 'kind', 'result', 'note'],
+  // Laporan kemajuan (Brief_Laporan_Kemajuan_Bulanan v1.0): forms LK… ; who and due = a focus line; snap = the approved month's figures.
+  FH_FORMCHECK: ['month', 'form', 'kind', 'result', 'note', 'who', 'due', 'snap'],
   // 1.152 Mesyuarat mingguan, Part A (Brief_Mesyuarat_Mingguan v1.0, signed 25 Dec 2026; Brief_Mesyuarat_Mingguan_Tambahan_Prestasi
   // v1.0, signed 28 Dec 2026). One row per thing said or done about a week's meeting; week = the Monday of the week the
   // meeting covers. kind: agenda (an own agenda item), arahan (the Owner's direction), start, promise (an earlier action
@@ -343,12 +344,12 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { meet: 1, meetAll: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+var READS_ = { lkb: 1, lkbAll: 1, meet: 1, meetAll: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
 function readCached_(user, req) {
-  var personal = req.action === 'meet' || req.action === 'meetAll' || req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
+  var personal = req.action === 'lkb' || req.action === 'lkbAll' || req.action === 'meet' || req.action === 'meetAll' || req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
   var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '') + String(req.week || '') + (req.all ? 'A' : '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
   var c = CacheService.getScriptCache(), hit = null;
   try { hit = c.get(key); } catch (e) {}
@@ -367,6 +368,7 @@ function doRead_(user, req) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.week || '')) || meetMonday_(String(req.week)) !== String(req.week)) return { ok: false, error: 'bad_week' };
     return meetAll_(user, String(req.week));
   }   // 1.152: every estate of the asker, so no single estate is checked here
+  if (req.action === 'lkbAll') return /^\d{4}-\d{2}$/.test(String(req.month)) ? lkbAll_(user, String(req.month)) : { ok: false, error: 'bad_month' };   // Laporan kemajuan: the group page
   if (req.action === 'listMarks') return listMarks_(user, req);     // 1.128 Senarai
   if (req.action === 'myReports') return myReports_(user, req);     // 1.128 Laporkan masalah
   if (req.action === 'mills') return millsRead_(user, req);
@@ -381,6 +383,7 @@ function doRead_(user, req) {
     return chitMen_(String(req.date || ''));
   }
   if (user.estates.indexOf(req.estate) < 0) return { ok: false, error: 'not_your_estate' };
+  if (req.action === 'lkb') return /^\d{4}-\d{2}$/.test(String(req.month)) ? lkb_(user, req.estate, String(req.month)) : { ok: false, error: 'bad_month' };   // Laporan kemajuan
   if (req.action === 'servis') return servis_(user, req.estate, !!req.all);   // 1.144
   if (req.action === 'rates') return rates_(user, req.estate);
   if (req.action === 'ungraded') return ungraded_(req.estate);
@@ -444,6 +447,7 @@ function doWrite_(user, req) {
   // phones or switches (those live in the real book and the script) is done from Latihan.
   if (req.action === 'foto') return reply(fotoSave_(user, req));       // 1.146 Gambar servis
   if (req.action === 'fotoGet') return reply(fotoGet_(user, req));
+  if (req.action === 'lkbApprove') return reply(lkbApprove_(user, req));   // Laporan kemajuan: LULUS keeps the month's figures
   if (req.action === 'latihanReset') return reply(latihanReset_(user));   // v1.97: only ever the practice book
   if (PRACTICE_ && (/^(admin|user)/.test(String(req.action)) || req.action === 'myPin' || req.action === 'testOff')) return reply({ ok: false, error: 'not_in_practice' });
   // Pentadbir (v1.16): the Owner's admin page; its reading parts are answered above.
@@ -2977,6 +2981,7 @@ function todo_(user, req) {
   try { tuaiTodo_(est, r, add, today); } catch (e) {}   // v1.95 Tuai & kutip
   try { machTodo_(est, r, add, today); } catch (e) {}   // v1.113 Jentera: rosak, tiada pemandu, meter rosak
   try { meetTodo_(est, user, add, today); } catch (e) {}   // 1.152 Mesyuarat mingguan
+  try { lkbTodo_(est, user, add, today); } catch (e) {}   // Laporan kemajuan bulanan
   try { listTodo_(est, r, add, today); } catch (e) {}   // 1.128 Senarai: the Lists marks, to the position that fixes them
   var fixes = chitFixes_(est);
   if (r === 'Staff') {
@@ -3856,6 +3861,7 @@ var FORM_OF_ = (function () {
 var FORM_CLEAN_FROM = '2027-01-04';   // the clean weeks count from this Monday; before it is practice (YC Lee 25 Dec 2026)
 // Who may check: the clerk ticks and signs DISEMAK; the manager approves, or the staff where the clerk keys the work (Meliau).
 function formMay_(user, row, kk) {
+  if (row && String(row.form).slice(0, 2) === 'LK') return lkbMay_(user, row, kk);   // Laporan kemajuan
   if (user.role === 'Owner') return true;
   if (!row) return ['Clerk', 'Manager', 'Staff'].indexOf(user.role) >= 0;
   if (row.kind === 'approved') return user.role === 'Manager' || (user.role === 'Staff' && ((kk || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0 || (isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0)));
@@ -3863,6 +3869,7 @@ function formMay_(user, row, kk) {
 }
 function formCheckErr_(user, tab, row) {
   if (tab !== 'FH_FORMCHECK') return '';
+  if (String(row.form).slice(0, 2) === 'LK') return lkbErr_(user, row);
   if (String(row.form).slice(0, 2) === 'KU') return kadarCheckErr_(user, row);   // 1.148: the piece rate form keeps its checks here too (Rule 5)
   if (!FORM_OF_[row.form] || !/^\d{4}-\d{2}$/.test(String(row.month)) || String(row.date).slice(0, 7) !== String(row.month)) return 'bad_form';
   if (row.kind === 'tick') return /^(same|diff|none)$/.test(String(row.result)) ? '' : 'bad_form';
@@ -4027,6 +4034,264 @@ function kadarCheckErr_(user, row) {
     if (user.role !== 'Owner' && a.checked.code === user.user_code) return 'bad_form_same';
   }
   return '';
+}
+
+// ---------------- Laporan kemajuan bulanan · monthly progress report, new style (Brief_Laporan_Kemajuan_Bulanan v1.0, signed 25 Dec 2026 1:53 pm) ----------------
+// Nothing is keyed twice: every figure is added up here from the records. What people say about the month (the forecast, the
+// clerk's check of each page, the focus with its target, last month's promises, the comment, the targets) is kept in
+// FH_FORMCHECK, forms "LK…", one row a tap, the newest stands (Rule 5). The approval is written by the office with the month's
+// figures as they were (snap): a closed month does not change by itself; a later correction shows as a change, and a new
+// approval is a new version. A figure E-Book does not hold is sent as null and prints "belum"; it is never guessed.
+var LKB_PAGES_ = [1, 2, 3, 4, 5, 6];            // the pages the clerk checks; 7 Stor and 8 Durian wait for their rooms
+var LKB_ROUND_ = 12;                            // rounds of 10 to 12 days (brief rule 6)
+var LKB_MD_ = 1.5;                              // MT a harvester a day: the same figure the weekly meeting uses for its need
+var LKB_LINE_ = { crop: 2, round: 3, quality: 3, left: 3, need: 4, attend: 4, close: 4, upkeep: 5, mach: 6, svc: 6 };   // the meeting's lines, by page
+var LKB_TARGETS_ = { HA: ['Manager'], CPS: ['Manager'], PR: ['Manager'], MAN: ['Manager'], REJ: ['HQ'], AVAIL: ['HQ'], USE: ['HQ'], WAGE: ['HQ'] };
+function lkbOn_(est) { return PRACTICE_ || ((switches_().live || {})['baru:kemajuan'] || []).indexOf(est) >= 0; }
+function lkbAdd_(m, n) { var y = Number(m.slice(0, 4)), k = Number(m.slice(5, 7)) - 1 + n; y += Math.floor(k / 12); k = ((k % 12) + 12) % 12; return y + '-' + ('0' + (k + 1)).slice(-2); }
+function lkbMgr_(user, est, kk) { return user.role === 'Owner' || user.role === 'Manager' || isPractice_(user) || (user.role === 'Staff' && (kk || switches_().keraniKerja || []).indexOf(est) >= 0); }   // Meliau: the staff in charge is its manager
+function lkbMay_(user, row, kk) {
+  if (user.role === 'Owner' || isPractice_(user)) return row.kind !== 'approved';
+  if (row.kind === 'forecast') return user.role === 'Staff';
+  if (row.kind === 'tick') return user.role === 'Clerk';
+  if (row.kind === 'focus' || row.kind === 'comment' || row.kind === 'promise') return lkbMgr_(user, String(row.estate), kk);
+  if (row.kind === 'target') { var t = LKB_TARGETS_[String(row.form).slice(5)] || []; return t.indexOf(user.role) >= 0 || (t[0] === 'Manager' && lkbMgr_(user, String(row.estate), kk)); }
+  return false;   // approved: only lkbApprove_ writes it
+}
+function lkbErr_(user, row) {
+  var f = String(row.form), k = String(row.kind), m = String(row.month), r = String(row.result == null ? '' : row.result), t = String(row.note || '').trim(), today = todayKL_();
+  if (!/^\d{4}-\d{2}$/.test(m)) return 'bad_form';
+  if (k === 'forecast') {   // the last week of the month before, to the 5th; how he got it is said
+    if (!/^LK\|F\|.+/.test(f) || !(Number(r) > 0 && Number(r) < 10000) || r === '' || (t !== 'tandan' && t !== 'anggaran')) return 'lk_forecast';
+    return today >= dayAdd_(m + '-01', -7) && today <= m + '-05' ? '' : 'lk_when';
+  }
+  if (k === 'tick') { var p = Number(f.slice(4)); if (!/^LK\|P\d$/.test(f) || LKB_PAGES_.indexOf(p) < 0 || !/^(same|diff|none)$/.test(r)) return 'bad_form'; return r === 'diff' && !t ? 'lk_note' : ''; }
+  if (k === 'focus') return !/^LK\|K[2-6]$/.test(f) ? 'bad_form' : !t || !String(row.who || '').trim() || !/^\d{4}-\d{2}-\d{2}$/.test(dstr_(row.due)) ? 'lk_focus' : /\d/.test(r) ? '' : 'lk_target';   // a focus with no figure is not taken
+  if (k === 'promise') return /^LK\|J[2-6]$/.test(f) && /^(met|not)$/.test(r) ? '' : 'bad_form';
+  if (k === 'comment') return f === 'LK' && t ? '' : 'lk_comment';
+  if (k === 'target') return /^LK\|T\|/.test(f) && LKB_TARGETS_[f.slice(5)] && Number(r) > 0 ? '' : 'bad_form';
+  return 'bad_form';
+}
+// One month of one estate. "full" also works out the ramp day by day and each list; without it only what the ten figures need.
+function lkbCore_(est, m, full) {
+  var today = todayKL_(), yr = m.slice(0, 4), ly = (Number(yr) - 1) + m.slice(4), r1 = function (n) { return Math.round(n * 10) / 10; }, r2 = function (n) { return Math.round(n * 100) / 100; };
+  var end = monthEnd_(m), upto = end < today ? end : today, dim = Number(end.slice(8, 10)), day = Number(upto.slice(8, 10)), N = function (v) { return Number(v) || 0; };
+  var o = { month: m, open: end >= today, upto: upto };
+  // crop: tickets, the budget of every area of the estate, the same month last year, by block
+  var mt = {}, tno = {}, bun = 0, rej = [0, 0, 0], rejOn = 0, bud = {}, days = 0;
+  standingRows_('FH_TICKET', est).forEach(function (t) {
+    var d = String(t.date), k = d.slice(0, 7); if ((k.slice(0, 4) !== yr || k > m) && k !== ly) return;
+    mt[k] = (mt[k] || 0) + N(t.nett_mt); if (k.slice(0, 4) === yr) tno[t.ticket_no] = k;
+    if (k !== m) return;
+    var b = N(t.bunches); bun += b; if (String(t.rej_ur) !== '' || String(t.rej_emp) !== '' || String(t.rej_rott) !== '') { rejOn += b; rej[0] += N(t.rej_ur); rej[1] += N(t.rej_emp); rej[2] += N(t.rej_rott); }
+  });
+  standingRows_('LIST_BUDGET', est).forEach(function (r) { var k = String(r.month).slice(0, 7); if (k.slice(0, 4) === yr) (bud[k] = bud[k] || {})[String(r.company || '')] = r; });
+  function bsum(k) { var x = bud[k]; return x ? Object.keys(x).reduce(function (a, c) { return a + N(x[c].budget_mt); }, 0) : 0; }
+  if (bud[m]) Object.keys(bud[m]).forEach(function (c) { days = Math.max(days, N(bud[m][c].work_days)); });
+  o.mt = r2(mt[m] || 0); o.bud = bsum(m) || null; o.ly = mt[ly] ? r1(mt[ly]) : null; o.bunches = bun; o.abw = bun ? r2(o.mt * 1000 / bun) : 0;
+  o.year = []; var ys = 0, yb = 0;
+  for (var i = 1; i <= 12; i++) { var k = yr + '-' + ('0' + i).slice(-2), b0 = bsum(k); o.year.push([k <= m ? r1(mt[k] || 0) : null, b0 || null]); if (k <= m) { ys += mt[k] || 0; yb += b0; } }
+  o.ytd = r1(ys); o.ytdBud = yb ? r1(yb) : null;
+  var bm = {}, by = {};
+  standingRows_('FH_TICKET_BLOCK', est).forEach(function (r) { var k = tno[r.ticket_no]; if (!k || !r.block) return; by[r.block] = (by[r.block] || 0) + N(r.mt); if (k === m) bm[r.block] = (bm[r.block] || 0) + N(r.mt); });
+  // harvest: man-days, and the gap between two passes of each lot (days next to each other are one pass)
+  var lots = {}, md = {}, hb = {}, lf = 0, lfb = 0, out = {}, mh = {}, W = standingRows_('FH_WORK', est);
+  W.forEach(function (r) {
+    var d = String(r.date).slice(0, 10); if (d.slice(0, 4) !== yr && d < dayAdd_(m + '-01', -60) || d > end) return;
+    var t = String(r.task_code), inM = d.slice(0, 7) === m;
+    if (t === HARVEST_CODE) {
+      String(r.lot || '').split(/[\s,]+/).forEach(function (l) { if (l) (lots[l] = lots[l] || {})[d] = 1; });
+      if (inM && r.worker_id) { md[r.worker_id + '|' + d] = 1; hb[d] = hb[d] || {}; hb[d][r.worker_id] = 1; }
+      return;
+    }
+    if (!inM) return;
+    if (t === 'LF') { if (/^kg$/i.test(String(r.unit))) lf += N(r.qty); else if (/^bag$/i.test(String(r.unit))) lfb += N(r.qty); }
+    if (r.worker_id && (N(r.qty) || N(r.bags))) {
+      var u = t === 'MAN' && N(r.bags) ? 'bag' : String(r.unit || 'day'), q = u === 'bag' && N(r.bags) ? N(r.bags) : N(r.qty);
+      if (q && u !== 'day') { var x = out[t + '|' + u] = out[t + '|' + u] || { q: 0, d: {} }; x.q += q; x.d[r.worker_id + '|' + d] = 1; }
+    }
+    if (r.machine) { var g = String(r.machine).toUpperCase().replace(/\s+/g, ''); mh[g] = mh[g] || { h: 0, trips: 0 }; mh[g].h += N(r.hours); mh[g].trips += N(r.trips); }
+  });
+  var R = {}, gaps = [];
+  Object.keys(lots).forEach(function (l) {
+    var b = ('0' + l.split('-')[0]).slice(-2), ds = Object.keys(lots[l]).sort(), last = '', pass = 0, x = R[b] = R[b] || { g: [], n: 0, lots: 0 };
+    ds.forEach(function (d) { var gap = last ? dayDiff_(last, d) : 0; if (d.slice(0, 7) === m && (!last || gap > 2)) pass++; if (last && gap > 2 && d.slice(0, 7) === m) { x.g.push(gap); gaps.push(gap); } last = d; });
+    x.n += pass; x.lots++;
+  });
+  function avg(a) { return a.length ? r1(a.reduce(function (p, c) { return p + c; }, 0) / a.length) : null; }
+  o.round = avg(gaps); o.md = Object.keys(md).length; o.mtmd = o.md && o.mt ? r2(o.mt / o.md) : null;
+  var hd = Object.keys(hb); o.gang = hd.length ? r1(hd.reduce(function (a, d) { return a + Object.keys(hb[d]).length; }, 0) / hd.length) : null;
+  o.need = o.bud && days ? Math.ceil(o.bud / days / LKB_MD_) : null;
+  o.rej = rejOn ? r1((rej[0] + rej[1] + rej[2]) * 100 / rejOn) : null;
+  // attendance
+  var hh = 0, ha = 0, seen = {};
+  standingRows_('FH_MUSTER', est).forEach(function (r) { if (String(r.date).slice(0, 7) !== m || !r.worker_id) return; ha++; if (String(r.muster) === 'H') { hh++; seen[r.worker_id] = 1; } });
+  o.attend = ha ? Math.round(hh * 100 / ha) : null; o.seen = Object.keys(seen).length;
+  // upkeep against the programme of the month, by job; never more than 100% of a job counts for the estate
+  var plan = {}, did = {}, manP = {}, manD = {}, manB = {};
+  standingRows_('LIST_PROGRAMME', est).forEach(function (r) { var k = String(r.month).slice(0, 7), t = String(r.task_code), h = N(r.ha); if (String(r.year) !== yr || !h || t === HARVEST_CODE) return; if (k === m) plan[t] = (plan[t] || 0) + h; if (t === 'MAN' && k <= m) manP[r.block] = (manP[r.block] || 0) + h; });
+  standingRows_('FH_JOBDAY', est).forEach(function (r) {
+    var k = String(r.date).slice(0, 7), t = String(r.task_code); if (k.slice(0, 4) !== yr || k > m) return;
+    var h = /^ha$/i.test(String(r.unit)) ? N(r.qty) : N(r.plan_ha);
+    if (k === m) did[t] = (did[t] || 0) + h; if (t === 'MAN' && r.block) { manD[r.block] = (manD[r.block] || 0) + h; manB[r.block] = (manB[r.block] || 0) + N(r.bags); }
+  });
+  var ps = 0, ds2 = 0; Object.keys(plan).forEach(function (t) { ps += plan[t]; ds2 += Math.min(plan[t], did[t] || 0); });
+  o.upkeep = ps ? Math.round(ds2 * 100 / ps) : null;
+  // machines: the day's state from the chit; the hours from Kerja
+  var M = {};
+  standingRows_('FH_MACHDAY', est).forEach(function (r) { var d = machDay_(r.date), g = String(r.reg_no).toUpperCase().replace(/\s+/g, ''); if (!g || d > end || d < dayAdd_(m + '-01', -62)) return; var x = M[g] = M[g] || { kind: String(r.kind), d: {} }; if (!x.d[d] || String(r.keyed_at) > x.d[d].k) x.d[d] = { k: String(r.keyed_at), s: String(r.state) }; });
+  var mach = Object.keys(M).sort().map(function (g) {
+    var ds = Object.keys(M[g].d).sort(), n = 0, w = 0, b = 0, runs = 0, old = 0, prev = '';
+    ds.forEach(function (d) { var s = M[g].d[d].s, inM = d.slice(0, 7) === m; if (s === 'B' && prev !== 'B') { if (inM) runs++; else old++; } if (inM) { n++; if (s === 'W') w++; if (s === 'B') b++; } prev = s; });
+    var h = mh[g] || { h: 0, trips: 0 };
+    return { reg: g, kind: M[g].kind, n: n, w: w, b: b, runs: runs, again: runs > 0 && runs + old > 1, avail: n ? Math.round((n - b) * 100 / n) : null, hrs: r1(h.h), trips: h.trips, use: h.h && n > b ? Math.min(100, Math.round(h.h * 100 / ((n - b) * 8))) : null };
+  }).filter(function (x) { return x.n; });
+  var tn = 0, tb = 0, th = 0, tc = 0; mach.forEach(function (x) { tn += x.n; tb += x.b; if (x.hrs) { th += x.hrs; tc += (x.n - x.b) * 8; } });
+  o.avail = tn ? Math.round((tn - tb) * 100 / tn) : null; o.use = tc ? Math.min(100, Math.round(th * 100 / tc)) : null;
+  if (!full) return o;
+  o.days = days; o.dim = dim; o.day = day;
+  o.blocks = Object.keys(bm).concat(Object.keys(by)).concat(Object.keys(R)).filter(function (b, i, a) { return b && a.indexOf(b) === i; }).sort().map(function (b) {
+    var x = R[b]; return { b: b, mt: r2(bm[b] || 0), ytd: r1(by[b] || 0), pass: x && x.lots ? r1(x.n / x.lots) : null, avg: x ? avg(x.g) : null, max: x && x.g.length ? Math.max.apply(null, x.g) : null };
+  });
+  o.noblock = r2(o.mt - Object.keys(bm).reduce(function (a, b) { return a + bm[b]; }, 0));
+  o.rejs = rejOn ? { on: rejOn, ur: rej[0], emp: rej[1], rott: rej[2] } : null;
+  o.lf = lf ? r1(lf) : null; o.lfb = lfb || null;
+  try { var pd = program_(est, m).days || []; o.night = pd.length ? pd.filter(function (d) { return d.ramp === false; }).length : null; } catch (e) { o.night = null; }
+  var P = {}, act = 0; readRows_('LIST_PEOPLE', est).standing.forEach(function (r) { if (String(r.active).toUpperCase() === 'N') return; act++; var j = String(r.job || '—'); P[j] = (P[j] || 0) + 1; });
+  o.people = act; o.jobs = Object.keys(P).sort(function (a, b) { return P[b] - P[a] || (a < b ? -1 : 1); }).map(function (j) { return [j, P[j]]; });
+  var L = { 'new': 0, resigned: 0, absconded: 0 };
+  standingRows_('WORKER_LOG', est).forEach(function (r) { var k = String(r.kind), d = dstr_(r.day); if (L[k] === undefined || d.slice(0, 7) !== m) return; L[k]++; }); o.log = L;
+  o.out = Object.keys(out).sort().map(function (k) { var p = k.split('|'), n = Object.keys(out[k].d).length; return { task: p[0], unit: p[1], q: r2(out[k].q), md: n, per: r2(out[k].q / n) }; });
+  o.jobsPlan = Object.keys(plan).sort().map(function (t) { return { task: t, plan: r2(plan[t]), did: r2(did[t] || 0), pct: Math.round((did[t] || 0) * 100 / plan[t]) }; });
+  o.man = Object.keys(manP).concat(Object.keys(manD)).filter(function (b, i, a) { return b && a.indexOf(b) === i; }).sort().map(function (b) { return { b: b, plan: r2(manP[b] || 0), did: r2(manD[b] || 0), bags: manB[b] || 0 }; });
+  var sv = {}; try { svcUnits_(est).forEach(function (u) { sv[u.reg] = u.stage; }); } catch (e) {}
+  o.mach = mach.map(function (x) { x.svc = sv[x.reg] || ''; return x; });
+  return o;
+}
+// Latihan: a made-up month when the practice book has no ticket in it, so the clerk and the manager can practise the whole report.
+function lkbDemo_(m, o) {
+  return Object.assign(o, { mt: 199.4, bud: 232.6, ly: 193.6, bunches: 11510, abw: 17.32, ytd: 1935.8, ytdBud: 2089, year: o.year.map(function (x, i) { return x[0] === null ? [null, 200] : [180 + i, 200]; }), round: 12.3, md: 156, mtmd: 1.28, gang: 6, need: 8, rej: 4.2, attend: 91, seen: 22, upkeep: 84, avail: 88, use: 71, days: 26,
+    blocks: [{ b: '01', mt: 57.2, ytd: 512.4, pass: 3, avg: 9.7, max: 11 }, { b: '02', mt: 52.8, ytd: 498.1, pass: 3, avg: 10.3, max: 12 }, { b: '03', mt: 41.5, ytd: 455, pass: 2, avg: 14.5, max: 16 }, { b: '04', mt: 47.9, ytd: 470.3, pass: 3, avg: 10, max: 11 }], noblock: 0,
+    rejs: { on: 11510, ur: 31, emp: 12, rott: 440 }, lf: 3370, lfb: null, night: 5, people: 22, jobs: [['Penuai', 6], ['Rawatan', 11], ['Pemandu', 3], ['Mandor', 2]], log: { 'new': 2, resigned: 0, absconded: 4 },
+    out: [{ task: 'CPS', unit: 'Ha', q: 118.9, md: 63, per: 1.89 }, { task: 'MAN', unit: 'bag', q: 446, md: 41, per: 10.88 }], jobsPlan: [{ task: 'CPS', plan: 130.65, did: 118.9, pct: 91 }, { task: 'MAN', plan: 130.65, did: 81, pct: 62 }],
+    man: [{ b: '01', plan: 132.8, did: 132.8, bags: 870 }, { b: '03', plan: 124.72, did: 93.54, bags: 680 }],
+    mach: [{ reg: 'TR8008', kind: 'tractor', n: 24, w: 24, b: 0, runs: 0, again: false, avail: 100, hrs: 157, trips: 0, use: 82, svc: 'none' }, { reg: 'BH8020', kind: 'backhoe', n: 25, w: 13, b: 7, runs: 1, again: true, avail: 72, hrs: 69, trips: 0, use: 48, svc: 'due' }] });
+}
+// The weak point of each page, by rule, from the four areas rated first; cost is never picked (brief rules 4 and 5).
+function lkbWeak_(o, T) {
+  var w = {}, r1 = function (n) { return Math.round(n * 10) / 10; }, f = o.open && o.dim ? o.day / o.dim : 1;   // a month still running is compared with its share so far
+  function put(p, s, x) { if (s > 0 && (!w[p] || s > w[p].s)) w[p] = Object.assign({ p: p, s: r1(s) }, x); }
+  if (o.bud) { var bd = o.bud * f, low = (o.blocks || []).filter(function (b) { return b.mt > 0; }).sort(function (a, b) { return a.mt - b.mt; })[0]; if (o.mt < bd) put(2, (bd - o.mt) * 100 / bd, { k: 'crop', short: r1(bd - o.mt), pct: Math.round(o.mt * 100 / bd), b: low ? low.b : '' }); }
+  (o.blocks || []).forEach(function (b) { if (b.avg > LKB_ROUND_) put(3, (b.avg - LKB_ROUND_) * 100 / LKB_ROUND_, { k: 'round', b: b.b, v: b.avg, max: b.max }); });
+  if (o.rej != null && T.REJ && o.rej > T.REJ.v) put(3, (o.rej - T.REJ.v) * 100 / T.REJ.v, { k: 'rej', v: o.rej, t: T.REJ.v });
+  if (o.need && o.gang != null && o.gang < o.need) put(4, (o.need - o.gang) * 100 / o.need, { k: 'need', v: o.gang, t: o.need });
+  if (o.mtmd && T.HA && o.mtmd < T.HA.v) put(4, (T.HA.v - o.mtmd) * 100 / T.HA.v, { k: 'out', task: 'HA', v: o.mtmd, t: T.HA.v });
+  (o.out || []).forEach(function (x) { var t = T[x.task]; if (t && x.per < t.v) put(4, (t.v - x.per) * 100 / t.v, { k: 'out', task: x.task, v: x.per, t: t.v, unit: x.unit }); });
+  (o.jobsPlan || []).forEach(function (j) { var ex = 100 * f; if (j.pct < ex) put(5, (ex - j.pct) * 100 / ex, { k: 'upkeep', task: j.task, v: j.pct, left: r1(j.plan - j.did) }); });
+  (o.mach || []).forEach(function (x) { if (x.b) put(6, T.AVAIL ? (T.AVAIL.v - x.avail) * 100 / T.AVAIL.v : 100 - x.avail, { k: 'mach', reg: x.reg, v: x.avail, days: x.b, again: x.again }); });
+  return w;
+}
+function lkbSaid_(est, m, un) {
+  var S = { tick: {}, focus: {}, promise: {}, fc: {}, comment: null, T: {}, vers: [] };
+  function nm(c) { return un[c] || String(c); }
+  standingRows_('FH_FORMCHECK', est).forEach(function (r) {
+    var f = String(r.form), k = String(r.kind), rm = String(r.month).slice(0, 7), at = minAt_(r); if (f.slice(0, 2) !== 'LK') return;
+    var x = { r: String(r.result), note: String(r.note || ''), by: nm(r.keyed_by), code: String(r.keyed_by), at: at };
+    function set(o, key) { if (!o[key] || at >= o[key].at) o[key] = x; }
+    if (k === 'target') { if (rm <= m) { x.v = Number(r.result); x.from = rm; var t = f.slice(5); if (!S.T[t] || rm > S.T[t].from || (rm === S.T[t].from && at >= S.T[t].at)) S.T[t] = x; } return; }
+    if (rm !== m) return;
+    if (k === 'tick') set(S.tick, f.slice(3)); else if (k === 'forecast') { x.v = Number(r.result); set(S.fc, f.slice(5)); }
+    else if (k === 'focus') { x.who = String(r.who || ''); x.whoN = nm(r.who); x.due = dstr_(r.due); set(S.focus, f.slice(3)); }
+    else if (k === 'promise') set(S.promise, f.slice(3)); else if (k === 'comment') { if (!S.comment || at >= S.comment.at) S.comment = x; }
+    else if (k === 'approved') { x.snap = String(r.snap || ''); S.vers.push(x); }
+  });
+  Object.keys(S.tick).forEach(function (p) { if (S.tick[p].r === 'none') delete S.tick[p]; });
+  S.vers.sort(function (a, b) { return Number(a.r) - Number(b.r); });
+  return S;
+}
+// What the weekly meetings of the month decided on a page's lines: the newest action, and the Owner's direction. Never invented.
+function lkbMeet_(est, m, un) {
+  var o = {}, from = meetMonday_(m + '-01'), to = monthEnd_(m), rows = []; try { rows = meetRows_(est); } catch (e) { return o; }
+  rows.forEach(function (r) {
+    if (r.kind !== 'act' || r.week < from || r.week > to) return;
+    var q = /^L:(\w+)$/.exec(r.ref), p = q && LKB_LINE_[q[1]]; if (!p) return;
+    if (r.result === 'none') { if (!o[p]) o[p] = { none: r.note }; } else o[p] = { text: r.text, who: r.who, whoN: un[r.who] || r.who, due: r.due, week: r.week };
+  });
+  return o;
+}
+function lkbKpi_(o) { return { mt: o.mt, bud: o.bud, round: o.round, upkeep: o.upkeep, attend: o.attend, gang: o.gang, need: o.need, mtmd: o.mtmd, avail: o.avail, use: o.use, rej: o.rej, ly: o.ly }; }
+function lkb_(user, est, m) {
+  if (['Owner', 'HQ', 'Manager', 'Clerk', 'Staff'].indexOf(user.role) < 0 && !isPractice_(user)) return { ok: false, error: 'not_allowed' };
+  var un = {}, names = []; try { readUsers_().list.forEach(function (u) { var c = String(u.user_code), n = String(u.name).replace(/^'/, ''); un[c] = n; if (u.status === 'active' && !isTestCode_(c) && (u.role === 'HQ' || (/^(Staff|Clerk|Manager)$/.test(u.role) && String(u.estates || '').split(',').map(function (e) { return e.trim(); }).indexOf(est) >= 0))) names.push({ code: c, name: n }); }); } catch (e) {}
+  var o = lkbCore_(est, m, true), demo = PRACTICE_ && !o.mt; if (demo) o = lkbDemo_(m, o);
+  var p1 = lkbAdd_(m, -1), S = lkbSaid_(est, m, un), P = lkbSaid_(est, p1, un), W = lkbWeak_(o, S.T), nx = lkbSaid_(est, lkbAdd_(m, 1), un);
+  var top = Object.keys(W).map(function (k) { return W[k]; }).sort(function (a, b) { return b.s - a.s || a.p - b.p; }).slice(0, 3).map(function (x) { return x.p; });
+  var out = { ok: true, estate: est, month: m, demo: demo, today: todayKL_(), at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), fig: o, prev: [-2, -1].map(function (n) { return demo ? lkbKpi_(Object.assign({}, o, n === -2 ? { mt: 189.2, bud: 196, round: 12.4, upkeep: 78, attend: 88, mtmd: 1.15, avail: 85, use: 66, rej: 3.1 } : { mt: 201.5, bud: 204, round: 12.1, upkeep: 81, attend: 90, mtmd: 1.22, avail: 91, use: 70, rej: 3.5 })) : lkbKpi_(lkbCore_(est, lkbAdd_(m, n), false)); }), weak: W, top: top,
+    tick: S.tick, focus: S.focus, comment: S.comment, targets: S.T, meet: lkbMeet_(est, m, un), promises: P.vers.length ? P.focus : {}, promise: S.promise, fc: S.fc, fcNext: nx.fc, names: names.sort(function (a, b) { return a.name < b.name ? -1 : 1; }),
+    can: { tick: lkbMay_(user, { kind: 'tick' }), mgr: lkbMgr_(user, est), fc: lkbMay_(user, { kind: 'forecast' }), T: Object.keys(LKB_TARGETS_).filter(function (t) { return lkbMay_(user, { kind: 'target', form: 'LK|T|' + t, estate: est }); }) }, ver: 0 };
+  // the minimum wage line is money: only those who may see ringgit are sent it
+  if (!KADAR_SEE_[user.role]) delete out.targets.WAGE;
+  var v = S.vers[S.vers.length - 1];
+  if (v) {
+    out.ver = Number(v.r); out.approved = { by: v.by, at: v.at };
+    try { var z = JSON.parse(v.snap); out.snap = z; var a = lkbKpi_(z.fig), b = lkbKpi_(o); out.changed = Object.keys(b).filter(function (k) { return JSON.stringify(a[k]) !== JSON.stringify(b[k]); }).map(function (k) { return [k, a[k], b[k]]; }); } catch (e) { out.changed = []; }
+  }
+  out.gap = lkbGap_(out);
+  return out;
+}
+// What still stops LULUS, in the order the page shows it.
+function lkbGap_(a) {
+  if (a.fig.open) return 'lk_open';
+  if (LKB_PAGES_.some(function (p) { return !a.tick['P' + p]; })) return 'lk_ticks';
+  if (a.top.some(function (p) { return !a.focus['K' + p]; })) return 'lk_need_focus';
+  if (Object.keys(a.promises).some(function (k) { return !a.promise['J' + k.slice(1)]; })) return 'lk_promise';
+  return a.comment ? '' : 'lk_comment';
+}
+function lkbApprove_(user, req) {
+  var est = String(req.estate || ''), m = String(req.month || '');
+  if (user.estates.indexOf(est) < 0) return { ok: false, error: 'not_your_estate' };
+  if (!/^\d{4}-\d{2}$/.test(m) || !lkbMgr_(user, est)) return { ok: false, error: 'not_allowed' };
+  var lock = LockService.getScriptLock(); try { lock.waitLock(15000); } catch (e) { return { ok: false, error: 'busy' }; }
+  try {
+    ROWS_MEMO_ = {};
+    var a = lkb_(user, est, m); if (!a.ok) return a; if (a.gap) return { ok: false, error: a.gap };
+    if (user.role !== 'Owner' && !isPractice_(user) && Object.keys(a.tick).some(function (p) { return a.tick[p].code === String(user.user_code); })) return { ok: false, error: 'bad_form_same' };
+    if (a.ver && !a.changed.length && req.again !== true) return { ok: false, error: 'lk_done' };
+    var keep = {}; ['fig', 'prev', 'weak', 'top', 'focus', 'comment', 'targets', 'promises', 'promise', 'fc', 'tick'].forEach(function (k) { keep[k] = a[k]; });
+    delete keep.targets.WAGE;
+    var s = JSON.stringify(keep); if (s.length > 48000) return { ok: false, error: 'lk_big' };
+    var sh = roomTab_(book_(), 'FH_FORMCHECK'), head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], now = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm');
+    var row = { id: 'LK-' + est + '-' + m + '-V' + (a.ver + 1), date: monthEnd_(m), company: ESTATE_COMPANY[est] || '', estate: est, keyed_by: user.user_code, keyed_at: now, phone: String(req.phone || ''), status: 'active', replaces: '', received_at: now, month: m, form: 'LK', kind: 'approved', result: a.ver + 1, note: '', snap: s };
+    sh.appendRow(head.map(function (c) { return plain(row[c] === undefined ? '' : row[c]); }));
+    newGen_(); ROWS_MEMO_ = {}; return Object.assign(lkb_(user, est, m), { done: 'approved' });
+  } finally { ROWS_MEMO_ = null; lock.releaseLock(); }
+}
+// The group page: every estate of the asker on the same figures, ranked on the four areas (Owner, HQ and the managers).
+function lkbAll_(user, m) {
+  if (['Owner', 'HQ', 'Manager'].indexOf(user.role) < 0 && !isPractice_(user)) return { ok: false, error: 'not_allowed' };
+  var L = ESTATES_LIVE.filter(function (e) { return e !== 'SDK'; }).map(function (e) { var k = lkbKpi_(lkbCore_(e, m, false)); k.e = e; k.pct = k.bud ? Math.round(k.mt * 100 / k.bud) : null; return k; });
+  var A = [[['pct', 1]], [['round', -1], ['upkeep', 1]], [['attend', 1]], [['avail', 1]]], pts = {}, cnt = {};
+  A.forEach(function (area) {
+    var s = {}, n = {};
+    area.forEach(function (q) { var v = L.filter(function (x) { return x[q[0]] != null; }); if (v.length < 2) return; v.forEach(function (x) { var better = v.filter(function (y) { return (y[q[0]] - x[q[0]]) * q[1] > 0; }).length; s[x.e] = (s[x.e] || 0) + better / (v.length - 1); n[x.e] = (n[x.e] || 0) + 1; }); });
+    Object.keys(s).forEach(function (e) { pts[e] = (pts[e] || 0) + s[e] / n[e]; cnt[e] = (cnt[e] || 0) + 1; });
+  });
+  L.forEach(function (x) { x.areas = cnt[x.e] || 0; x.score = x.areas ? pts[x.e] / x.areas : null; });
+  var rk = L.filter(function (x) { return x.areas >= 3; });   // an estate with fewer than three areas keyed is shown, not ranked
+  rk.forEach(function (x) { x.rank = 1 + rk.filter(function (y) { return y.score < x.score - 1e-9; }).length; });
+  return { ok: true, month: m, open: monthEnd_(m) >= todayKL_(), at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), list: L };
+}
+// Perlu tindakan: the forecast (last week of the month), the clerk's check and the manager's approval (by the 8th), late to the Owner.
+function lkbTodo_(est, user, add, today) {
+  if (!lkbOn_(est) || PRACTICE_) return;
+  var r = user.role, d = Number(today.slice(8, 10)), tm = today.slice(0, 7), pm = lkbAdd_(tm, -1), nm = lkbAdd_(tm, 1), mgr = r === 'Manager' || (r === 'Staff' && lkbMgr_(user, est));
+  if (r === 'Staff' && today >= dayAdd_(nm + '-01', -7) && !Object.keys(lkbSaid_(est, nm, {}).fc).length) add({ id: 'KF:' + nm, p: 3, ic: 'LP', bm: 'Ramalan hasil bulan depan belum dikunci', en: 'Next month\'s crop forecast is not keyed', sub: 'Satu angka setiap blok · sebelum hujung bulan', go: '#field-harvest/progress' });
+  if (r !== 'Clerk' && r !== 'Owner' && !mgr) return;
+  var S = lkbSaid_(est, pm, {}); if (S.vers.length) return;
+  var n = LKB_PAGES_.filter(function (p) { return S.tick['P' + p]; }).length, sub = n + ' / ' + LKB_PAGES_.length + ' muka disemak · perlu sampai SDK 8/' + Number(tm.slice(5));
+  if (r === 'Clerk' && n < LKB_PAGES_.length) add({ id: 'KC:' + pm, p: d > 5 ? 1 : 2, ic: 'LP', bm: 'Semak laporan kemajuan ' + pm.slice(5) + '/' + pm.slice(0, 4), en: 'Check the progress report of ' + pm.slice(5) + '/' + pm.slice(0, 4), sub: sub, go: '#field-harvest/progress' });
+  if (mgr) add({ id: 'KM:' + pm, p: d > 6 ? 1 : 2, ic: 'LP', bm: 'Fokus, ulasan dan LULUS laporan ' + pm.slice(5) + '/' + pm.slice(0, 4), en: 'Focus, comment and approve the report of ' + pm.slice(5) + '/' + pm.slice(0, 4), sub: sub, go: '#field-harvest/progress' });
+  if (r === 'Owner' && d > 8) add({ id: 'KO:' + pm, p: 2, ic: '!', bm: 'Laporan kemajuan ' + pm.slice(5) + '/' + pm.slice(0, 4) + ' lewat', en: 'The progress report of ' + pm.slice(5) + '/' + pm.slice(0, 4) + ' is late', sub: est + ' · ' + sub, go: '#field-harvest/progress' });
 }
 
 // ---------------- v1.47 Rancangan vs sebenar · plan vs actual (read only) ----------------

@@ -193,6 +193,10 @@ window.EA = window.EA || {};
     { key: 'mesyuarat', bm: 'Mesyuarat mingguan', en: 'Weekly meeting',
     nbm: 'Laporan › Mingguan: kerani mulakan dan tulis mesyuarat dalam empat langkah. Agenda dibina oleh E-Book dari rekod. Setiap tindakan ada nama dan tarikh. Pengurus sahkan minit. Tindakan ditutup hanya dengan bukti: foto, rekod E-Book, atau Pengurus sudah lihat. Kunci harian dan gaji tidak berubah.',
     nen: 'Reports › Weekly: the clerk starts and writes the meeting in four steps. The agenda is built by E-Book from the records. Every action has a name and a date. The manager confirms the minutes. An action closes only on its proof: a photo, an E-Book record, or seen by the manager. Daily key-in and pay do not change.' },
+    // Brief_Laporan_Kemajuan_Bulanan v1.0 (signed by YC Lee 25 Dec 2026 1:53 pm): the new style; the old 19 pages follow
+    { key: 'kemajuan', bm: 'Laporan kemajuan', en: 'Monthly progress report',
+    nbm: 'Laporan › Bulanan: muka yang dibaca (Ringkasan, Hasil, Tuai, Pekerja, Rawatan, Jentera) dan muka Kumpulan, diisi dari rekod. Setiap muka ada titik lemah ikut peraturan dan fokus dengan angka sasaran. Kerani tanda sama atau beza dengan Excel; Pengurus lulus sebelum 8hb. Tiada apa dikunci dua kali.',
+    nen: 'Reports › Monthly: reading pages (Summary, Crop, Harvesting, Workers, Upkeep, Vehicles) and the group page, filled from the records. Each page has a weak point picked by rule and a focus with a target figure. The clerk marks same as Excel or different; the manager approves by the 8th. Nothing is keyed twice.' },
     // Brief_Muka_Depan_Pemilik v1.0 (signed by YC Lee 28 Dec 2026 10:40 pm): the Owner's own first page, by person
     { key: 'muka', bm: 'Muka depan Pemilik · ikut orang', en: 'Owner\'s first page · by person',
     nbm: 'Hanya untuk Pemilik: nombor besar mengira yang perlu keputusannya sahaja. Kerja lewat di bawah nama orang yang perlu membuatnya. Tiada baris dibuang.',

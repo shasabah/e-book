@@ -187,8 +187,8 @@ window.EA = window.EA || {};
     nen: 'Records › Piece rate: one box per work and block, one line per worker: quantity and man-days from Kerja, the rate from the approved rate list. No rate, no amount. Ringgit shows only for the clerk, the manager, HQ and the Owner. The clerk marks same as paper or different; the manager approves the month. Pay is still in Ekklesia.' },
     // Brief_Papan_Pemuka v1.0 (signed by YC Lee 24 Dec 2026 7:01 pm), Part A: the first page by position
     { key: 'papan', bm: 'Papan pemuka', en: 'Dashboard by position',
-    nbm: 'Muka pertama baru untuk Pemilik, Pengurus dan Ibu Pejabat: Buat ini dahulu, Selepas itu, butang + Kunci. Skrin kunci masuk tidak berubah.',
-    nen: 'A new first page for the Owner, Manager and HQ: Do this first, After that, a + Key in button. The key-in screens do not change.' },
+    nbm: 'Muka pertama baru ikut jawatan: Buat ini dahulu, Selepas itu, butang + Kunci. Skrin kunci masuk tidak berubah.',
+    nen: 'A new first page by position: Do this first, After that, a + Key in button. The key-in screens do not change.' },
     // 1.153 (Brief_Mesyuarat_Mingguan v1.0, signed 25 Dec 2026; Brief_Mesyuarat_Mingguan_Tambahan_Prestasi v1.0, signed 28 Dec 2026): Part A
     { key: 'mesyuarat', bm: 'Mesyuarat mingguan', en: 'Weekly meeting',
     nbm: 'Laporan › Mingguan: kerani mulakan dan tulis mesyuarat dalam empat langkah. Agenda dibina oleh E-Book dari rekod. Setiap tindakan ada nama dan tarikh. Pengurus sahkan minit. Tindakan ditutup hanya dengan bukti: foto, rekod E-Book, atau Pengurus sudah lihat. Kunci harian dan gaji tidak berubah.',
@@ -212,10 +212,16 @@ window.EA = window.EA || {};
   // 1.156 (Brief_Kawananan_Hari_Penuai v1.0): estates that do not key E-Book but are loaded every day as a record from their
   // Drive books. The Owner and HQ may read their crop in Rekod, and nothing else of the room opens there.
   EA.RECORD_ESTATES = ['KWNN'];
+  // It is NOT asked of the Live list (KWNN stands in it on the Owner's own login, found 29 Dec 2026): an estate stays a record
+  // estate until the office holds a muster chit of its own for it.
+  EA.isRecord = function (estate) {
+    if (EA.RECORD_ESTATES.indexOf(estate) < 0) return false;
+    var m = EA.today().slice(0, 7), p = new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 2, 1), pm = p.getFullYear() + '-' + ('0' + (p.getMonth() + 1)).slice(-2);
+    return ![m, pm].some(function (k) { var c = EA.local.get('fh.hist.' + estate + '.' + k, null); return !!(c && c.days) && c.days.some(function (d) { return (d.chits || []).some(function (x) { return !x.imp; }); }); });
+  };
   EA.recordOnly = function (u, estate) {
-    if (!u || (u.role !== 'Owner' && u.role !== 'HQ') || EA.RECORD_ESTATES.indexOf(estate) < 0 || u.estates.indexOf(estate) < 0) return false;
-    var r = EA.rooms.find(function (x) { return x.id === 'field-harvest'; });
-    return !EA.roomLive(r, estate) && !EA.testMode() && !(EA.practice && EA.practice());
+    if (!u || (u.role !== 'Owner' && u.role !== 'HQ') || u.estates.indexOf(estate) < 0) return false;
+    return EA.isRecord(estate) && !EA.testMode() && !(EA.practice && EA.practice());
   };
   EA.roomLive = function (r, estate) { if (!r) return false; if (r.state === 'live') return true; var l = (EA.switches().live || {})[r.id] || []; return l.indexOf(estate) >= 0; };
 

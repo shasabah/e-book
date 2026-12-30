@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
     });
     await p.clock.install({ time: new Date('2026-11-12T' + (o.time || '10:30') + ':00+08:00') });
     await p.goto('http://localhost:8765/index.html');
-    await p.evaluate(() => { localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P21')); localStorage.setItem('ea.sendLink', JSON.stringify('https://script.google.com/macros/s/X/exec')); localStorage.setItem('ea.estate', JSON.stringify('SSGT')); });
+    await p.evaluate(est0 => { localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P21')); localStorage.setItem('ea.sendLink', JSON.stringify('https://script.google.com/macros/s/X/exec')); localStorage.setItem('ea.estate', JSON.stringify(est0)); }, o.est || 'SSGT');
     await p.reload(); await p.fill('#key', '123456'); await p.waitForSelector('#home:not([hidden])'); await p.waitForTimeout(4000);
     return { p, cx, errs, reads, asked };
   }
@@ -55,7 +55,7 @@ const { chromium } = require('playwright');
   check('Pengurus: no Kawananan line, nothing asked for it', !(await s.p.$('[data-rec]')) && !s.reads.includes('crop KWNN'), s.reads.join()); await s.cx.close();
   s = await session('HQ', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: DATA });
   check('Ibu Pejabat: her page is as before (complete days), no Kawananan line', !(await s.p.$('[data-rec]')) && !(await s.p.$('#pp-mt')) && !s.reads.includes('crop KWNN')); await s.cx.close();
-  s = await session('Owner', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: est(50, 100) }), live: ['SSGT', 'PTAN', 'KWNN'] });
+  s = await session('Owner', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: Object.assign(est(50, 100), { history: { ok: true, at: '2026-11-12 10:30', days: [{ date: '2026-11-11', harvest: 9, chits: [{ id: 'C1', at: '06:10', rows: [] }], work: [], lorries: [], tickets: [] }] } }) }), est: 'KWNN', live: ['SSGT', 'PTAN', 'KWNN'] });
   t = await s.p.textContent('#pp-mt');
   check('the day Kawananan keys E-Book itself it is an estate like the others: in the total, no record line', !(await s.p.$('[data-rec]')) && /160\.0/.test(t) && s.reads.includes('history KWNN'), t); await s.cx.close();
   // ---- the target and the "up to date" alert (YC Lee 29 Dec 7:31 am) ----
@@ -78,5 +78,33 @@ const { chromium } = require('playwright');
   check('with the month\'s target it is in the % too: 833.3 of 637.6 due = 131%', /723\.3 \/ 1,244\.0/.test(f.txt) && /637\.6/.test(f.txt) && /131%/.test(f.txt), f.txt);
   f = await fr('2026-11-10', '10:30');
   check('no target loaded: it says so, and the only % is of the estates with a target', /(Bajet belum dimuat|Budget not loaded): Kawananan/.test(f.txt) && (f.txt.match(/%/g) || []).length === 2 && /79%/.test(f.txt), f.txt);
+  // ---- Kawananan chosen as the estate: no false red (it keys no chit, work, DN or close) ----
+  const KW2 = Object.assign({}, kw(723.34, 1244), { history: { ok: true, at: '2026-11-12 10:30', days: [{ date: '2026-11-11', harvest: 900, tickets: [{ no: '9' }] }] }, backlog: { ok: true, field: [], fieldTotal: 0, ramp: { bunches: 0 } } });
+  for (const muka of [false, true]) {
+    s = await session('Owner', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: KW2 }), est: 'KWNN', muka });
+    const row = await s.p.$('#pp-est [data-es="KWNN"]'), rt = row ? await row.textContent() : '', tag = muka ? 'by person' : 'first page';
+    check(tag + ': Kawananan chosen: its line shows no chit, work, DN or close mark', !!row && !(await row.$('.pp-ch')) && !/✗|Chit|Kerja|Tutup/.test(rt), rt);
+    check(tag + ': it shows its newest lorry (12.0, 10/11) and that the record is up to date', /10\/11/.test(rt) && /12\.0/.test(rt) && /Rekod terkini|Record up to date/.test(rt), rt);
+    check(tag + ': Sugut, which keys, still has its five marks', !!(await s.p.$('#pp-est [data-es="SSGT"] .pp-ch')));
+    check(tag + ': fits 360 px, no page errors', await wide(s.p) <= 0 && !s.errs.length, s.errs.join());
+    if (process.argv[2]) await (await s.p.$('#pp-est')).screenshot({ path: process.argv[2] + '/kwnn-row-' + (muka ? 2 : 1) + '.png' });
+    await s.cx.close();
+  }
+  s = await session('HQ', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: KW2 }), est: 'KWNN' });
+  check('Ibu Pejabat, Kawananan chosen: not in the complete days, no false red', !/Kawananan/.test(await s.p.textContent('#pp-days')) && !(await s.p.$('#pp-est [data-es="KWNN"] .pp-ch')), await s.p.textContent('#pp-days')); await s.cx.close();
+  // Put right 30 Dec 2026: KWNN stands in the Live list on the Owner's own login, and it still keys nothing.
+  for (const est of ['KWNN', 'SSGT']) {
+    s = await session('Owner', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: KW2 }), est, live: ['SSGT', 'PTAN', 'KWNN'] });
+    const tag = 'in the Live list, ' + (est === 'KWNN' ? 'chosen' : 'not chosen'), pg = await s.p.textContent('#pp-mt');
+    check(tag + ': no chit, work, DN, ticket or close mark for Kawananan', !(await s.p.$('#pp-est [data-es="KWNN"] .pp-ch')) && !!(await s.p.$('#pp-est [data-es="SSGT"] .pp-ch')));
+    check(tag + ': still the record line, in the total once (833.3)', (await s.p.$$('#pp-mt [data-rec="KWNN"]')).length === 1 && /833\.3/.test(pg), pg);
+    if (est === 'SSGT') check(tag + ': its waiting list and day record are not asked', !s.asked.includes('KWNN') && !s.reads.includes('history KWNN') && !s.reads.includes('backlog KWNN'), s.reads.join());
+    await s.cx.close();
+  }
+  s = await session('HQ', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: KW2 }), est: 'KWNN', live: ['SSGT', 'PTAN', 'KWNN'] });
+  check('Ibu Pejabat, in the Live list: no false red either', !/Kawananan/.test(await s.p.textContent('#pp-days')) && !(await s.p.$('#pp-est [data-es="KWNN"] .pp-ch'))); await s.cx.close();
+  const OWN = Object.assign({}, KW2, { history: { ok: true, at: '2026-11-12 10:30', days: [{ date: '2026-11-11', harvest: 900, chits: [{ id: 'C1', at: '06:10', rows: [] }], work: [], lorries: [], tickets: [] }] } });
+  s = await session('Owner', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: OWN }), est: 'KWNN', live: ['SSGT', 'PTAN', 'KWNN'] });
+  check('the day Kawananan keys a chit of its own it gets the five marks like the others, and no record line', !!(await s.p.$('#pp-est [data-es="KWNN"] .pp-ch')) && !(await s.p.$('[data-rec]'))); await s.cx.close();
   await b.close();
 })();

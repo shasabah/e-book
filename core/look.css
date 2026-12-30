@@ -1658,6 +1658,10 @@ button.sv-row { cursor: pointer; } .sv-row.red { border-color: var(--bad); } .sv
 .sv .cd { display: grid; place-items: center; align-content: center; min-height: 40px; border-radius: 9px; font-size: .85rem; line-height: 1.1; } .sv .cd b { font-size: .7rem; }
 .sv .vp { background: var(--ok-soft); color: var(--ok); } .sv .vc { background: var(--wait-soft); color: var(--wait-ink, #7a4a00); font-weight: 700; } .sv .vn { background: var(--bad); color: #fff; } .sv .vb { background: var(--bad-soft); color: var(--bad); } .sv .td { outline: 2px solid var(--ink); outline-offset: -2px; }
 .sv-leg { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: .8rem; color: var(--muted); } .sv-leg span { display: flex; gap: 5px; align-items: center; } .sv-leg .cd { min-height: 16px; width: 16px; border-radius: 5px; }
+/* 1.156 Liew's boxes (servis.js, kotak): four big buttons, two quiet ones, the red line where two problems meet */
+.sv-kot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .sv-kot button { display: grid; align-content: start; gap: 2px; min-height: 104px; padding: 10px 12px; text-align: left; font: inherit; font-weight: 700; color: inherit; background: var(--surface); border: 1px solid rgba(0,0,0,.16); border-radius: 14px; cursor: pointer; }
+.sv-kot small { color: var(--muted); } .sv-n { font-size: 2.2rem; line-height: 1.05; } .sv-kot.sv-q button { display: flex; justify-content: space-between; align-items: center; min-height: 52px; } .sv-kot.sv-q b { font-size: 1.3rem; }
+.sv-allb { min-height: 48px; } .sv-row small.sv-x, .sv-x { color: var(--bad); font-weight: 700; } .sv-list { display: grid; gap: 10px; } .sv-list p { margin: 0; } .sv-card .sv-p { justify-self: start; }
 
 /* Papan pemuka (Brief_Papan_Pemuka v1.0, 24 Dec 2026), the iPhone style YC Lee chose. Home page only, and only where
    Ciri baru "papan" is on (body.papan-on). The key-in screens keep their own look. */

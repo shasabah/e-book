@@ -48,7 +48,7 @@ const ctx = {
   Logger: { log: () => {} }
 };
 const RD = Date, NOW0 = { t: RD.UTC(2027, 0, 15, 6, 0) };   // Fri 15 Jan 2027, 2:00 pm in Sabah
-class FD extends RD { constructor(...a) { if (a.length) super(...a); else super(NOW0.t); } static now() { return NOW0.t; } }
+class FD extends RD { constructor(...a) { if (a.length) super(...a); else super(NOW0.t); } static now() { return NOW0.t + (FD.n = (FD.n || 0) + 1); } }
 ctx.Date = FD;
 vm.createContext(ctx); vm.runInContext(code, ctx);
 ctx.setupTestCopy();

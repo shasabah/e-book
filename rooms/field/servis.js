@@ -46,15 +46,17 @@
   EA.svcSees = function (u, est) {
     u = u || EA.currentUser();
     if (!u || !EA.baru || !EA.baru('servis', est)) return false;
-    return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcKeeper(u) || EA.svcLiew(u) || EA.svcAudit(u);
+    return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcKeeper(u) || EA.svcLiew(u) || EA.svcAudit(u) || EA.svcView(u);
   };
   EA.svcAudit = function (u) { u = u || EA.currentUser(); return !!u && ((EA.switches().svcAudit) || []).indexOf(u.code) >= 0; };
+  // The one who looks on (YC Lee 30 Dec 2026, 7:49 pm: "Asistant need to knw his staff doing the job"; Liew stays the final confirmer).
+  EA.svcView = function (u) { u = u || EA.currentUser(); return !!u && ((EA.switches().svcView) || []).indexOf(u.code) >= 0; };
   function both(u) { return u.role === 'Owner' || !!(EA.practice && EA.practice()) || (EA.svcKeeper(u) && EA.svcLiew(u)); }
   function canKey(u) { return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcKeeper(u); }
   function canConf(u) { return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcLiew(u); }
   function canAud(u) { return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcAudit(u); }
-  function view() { var u = ctx.user; if (both(u)) return who || 'P'; return canKey(u) ? 'P' : EA.svcAudit(u) ? 'A' : 'L'; }
-  function wide() { return view() !== 'P'; }   // Liew, the auditor and the Owner see every estate
+  function view() { var u = ctx.user; if (both(u)) return who || 'P'; return canKey(u) ? 'P' : EA.svcAudit(u) ? 'A' : EA.svcLiew(u) ? 'L' : EA.svcView(u) ? 'V' : 'L'; }
+  function wide() { return view() !== 'P' && view() !== 'V'; }   // Liew, the auditor and the Owner see every estate
 
   function key(e, all) { return 'fl.servis.' + e + (all ? '.all' : ''); }
   // What is left before the next service, and the stage, from the same rule as the office.
@@ -297,6 +299,20 @@
       return '<div class="sv-row"><span><b>' + (t.ok ? '✓' : '○') + ' ' + T(n[0], n[1]) + '</b>' + (more ? '<small>' + esc(more) + '</small>' : '') + (can ? '<button type="button" class="btn btn-ghost sv-tick" data-tick="' + t.k + '" data-on="' + (t.own ? 0 : 1) + '">' + (t.own ? 'TAKE BACK<small>Tarik balik</small>' : t.k === 'meter' ? 'ACCEPT: MONTHS ONLY<small>Terima: ikut bulan sahaja</small>' : 'DONE<small>Sudah dibuat</small>') + '</button>' : '') + '</span><span class="sv-p ' + (t.ok ? 'ok' : '') + '">' + v + '</span></div>';
     }).join('') + '<p id="sv-err" class="sv-err" role="alert"></p>';
   }
+  // What the keepers did this week, by name, and what is still not done. Read only; nothing to tap but the machines.
+  function weekHtml(units, keyed, nMeter) {
+    var t = today(), mon = dAdd(t, -((new Date(t + 'T00:00:00').getDay() + 6) % 7)), P = {};
+    function who1(n) { return P[n] || (P[n] = { s: 0, m: 0, t: 0 }); }
+    units.forEach(function (u) {
+      u.svc.forEach(function (s) { if (String(s.at || s.date).slice(0, 10) >= mon) who1(s.by).s++; });
+      if (u.wby && !fromChit(u)) who1(u.wby).m++;
+      if (u.st.by && u.st.since >= mon && !fromChit(u)) who1(u.st.by).t++;
+    });
+    var n = Object.keys(P).sort(), lt = units.filter(late).length;
+    return '<h2 class="sv-h">' + T('Kerja penjaga minggu ini', 'The keepers this week') + '<small>' + T('sejak Isnin ', 'since Monday ') + dmy(mon) + '</small></h2>' +
+      (n.length ? n.map(function (x) { var p = P[x]; return '<div class="sv-row" data-who="1"><span><b>' + esc(x) + '</b><small>' + p.s + T(' servis · ', p.s === 1 ? ' service · ' : ' services · ') + p.m + T(' meter · ', p.m === 1 ? ' meter · ' : ' meters · ') + p.t + T(' tukar status', p.t === 1 ? ' status change' : ' status changes') + '</small></span></div>'; }).join('') : '<p class="hint">' + T('Belum ada yang dikunci minggu ini.', 'Nothing keyed yet this week.') + '</p>') +
+      (lt || nMeter ? '<div class="sv-box" id="sv-left"><b class="sv-red">' + T('Belum dibuat', 'Not done yet') + '</b><span>' + [lt ? lt + T(' servis sampai masa', lt === 1 ? ' service due' : ' services due') : '', nMeter ? nMeter + T(' meter minggu ini', nMeter === 1 ? ' meter this week' : ' meters this week') : ''].filter(String).join(' · ') + '</span></div>' : '');
+  }
   function listHtml(a) {
     if (view() === 'O') return wrap(whoSeg() + ownerHtml(a), T('Kenderaan · Pemilik', 'Vehicles · Owner'), nm(ctx.estate));
     var L = wide(), units = L ? a.units : a.units.filter(function (u) { return u.est === ctx.estate; });
@@ -306,6 +322,11 @@
     var tb = seg('sv-tabs', TABS.map(function (x) { return x + bdg(B[x]); }), tab, 'data-t'), name = TABS[tab], h = whoSeg() + tb + toastHtml();
     if (!units.length) return wrap(whoSeg() + '<p class="hint">' + T('Tiada kenderaan dalam senarai servis untuk estet ini. Pejabat muatkan senarai sekali.', 'No vehicle on the service list for this estate. The office loads the list once.') + '</p>', T('Servis kenderaan', 'Vehicle service'), nm(ctx.estate));
     if (name === 'Semakan') return wrap(h + auditHtml(a), T('Audit servis · semua estet', 'Service audit · all estates'), units.length + T(' jentera', ' machines'));
+    var V = view() === 'V';
+    if (name === 'Meter' && V) return wrap(h + '<p>' + T('Siapa sudah baca meter minggu ini.', 'Who has read the meter this week.') + '</p>' + units.slice().sort(function (x, z) { return (x.week ? 1 : 0) - (z.week ? 1 : 0); }).map(function (u) {
+      var p = fromChit(u) ? ['gy', T('dari Kerja', 'from Kerja')] : u.bad ? ['bad', T('Meter rosak', 'Meter broken')] : u.week ? ['ok', T('✓ minggu ini', '✓ this week')] : ['bad', T('Belum', 'Not yet')];
+      return '<div class="sv-row">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(kd(u)) + ' · ' + num(u.cur) + ' ' + unitName(u) + (u.week && u.wby && !fromChit(u) ? ' · ' + esc(u.wby) : '') + '</small></span><span class="sv-p ' + p[0] + '">' + p[1] + '</span></div>';
+    }).join(''), T('Bacaan meter mingguan', 'Weekly meter reading'), nm(ctx.estate));
     if (name === 'Meter') {
       var mine = units.filter(fromChit);
       h += '<p>' + T('Satu nombor bagi setiap kenderaan, seminggu sekali.', 'One number per vehicle, once a week.') + '<small class="sv-mut">' + T('Langkau yang tidak bergerak.', 'Skip one that did not move.') + '</small></p>' +
@@ -318,10 +339,10 @@
     }
     if (name === 'Status') {
       h += '<div class="sv-sum">' + [['W', T('Kerja', 'Working'), 'sv-okt'], ['SN', T('Sedia / tiada pemandu', 'Standby / no driver'), ''], ['B', T('Rosak', 'Breakdown'), 'sv-red']].map(function (x) { return '<div><b class="' + x[2] + '">' + units.filter(function (u) { return x[0].indexOf(stOf(u)) >= 0; }).length + '</b>' + x[1] + '</div>'; }).join('') + '</div>' +
-        (L ? '' : '<p>' + T('Tekan hanya bila status berubah.', 'Tap only when the status changes.') + '<small class="sv-mut">' + T('Ia kekal sehingga anda tukar.', 'It stays until you change it.') + '</small></p>') +
+        (L || V ? '' : '<p>' + T('Tekan hanya bila status berubah.', 'Tap only when the status changes.') + '<small class="sv-mut">' + T('Ia kekal sehingga anda tukar.', 'It stays until you change it.') + '</small></p>') +
         units.slice().sort(function (x, z) { return (stOf(z) === 'B') - (stOf(x) === 'B'); }).map(function (u) {
           var can = !L && !fromChit(u) && canKey(ctx.user), s = stOf(u), t = can ? 'button type="button" data-p="' + esc(u.est + '|' + u.reg) + '"' : 'div';
-          return '<' + t + ' class="sv-row">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(kd(u)) + ' · ' + (L ? esc(nm(u.est)) + ' · ' : '') + (u.st.since ? T('sejak ', 'since ') + dmy(u.st.since) + ' · ' + u.st.days + T(' hari', ' days') : T('belum dikunci', 'not keyed yet')) + (s === 'B' && u.st.why ? ' · ' + esc(u.st.why) : '') + (fromChit(u) ? T(' · dari chit pagi', ' · from the morning chit') : '') + '</small></span><span class="sv-p ' + ST[s][2] + '">' + T(ST[s][0], ST[s][1]) + '</span></' + (can ? 'button' : 'div') + '>';
+          return '<' + t + ' class="sv-row">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(kd(u)) + ' · ' + (L ? esc(nm(u.est)) + ' · ' : '') + (u.st.since ? T('sejak ', 'since ') + dmy(u.st.since) + ' · ' + u.st.days + T(' hari', ' days') : T('belum dikunci', 'not keyed yet')) + (s === 'B' && u.st.why ? ' · ' + esc(u.st.why) : '') + (fromChit(u) ? T(' · dari chit pagi', ' · from the morning chit') : V && u.st.by ? ' · ' + esc(u.st.by) : '') + '</small></span><span class="sv-p ' + ST[s][2] + '">' + T(ST[s][0], ST[s][1]) + '</span></' + (can ? 'button' : 'div') + '>';
         }).join('');
       return wrap(h, L ? T('Status kenderaan · semua estet', 'Vehicle status · all estates') : T('Status kenderaan', 'Vehicle status'), L ? units.length + T(' jentera', ' machines') : nm(ctx.estate));
     }
@@ -335,11 +356,12 @@
     }
     // 1.145: To do holds only what needs the keeper now (due, nearly due, sent back); the rest sit under their own heading.
     var need = function (u) { return late(u) || u.stage === 'soon' || (u.back && !u.open); }, todo = due.filter(need), rest = due.filter(function (u) { return !need(u); });
-    if (B.Meter) h += '<button type="button" class="sv-row sv-mon" id="sv-mon" data-t="1"><span><b>🔔 ' + T('Peringatan Isnin', 'Monday reminder') + '</b><small>' + B.Meter + T(' meter belum dikunci minggu ini', B.Meter === 1 ? ' meter not keyed this week' : ' meters not keyed this week') + '</small></span><span class="sv-p">' + T('Buka ›', 'Open ›') + '</span></button>';
+    if (V) h += weekHtml(units, keyed, B.Meter);
+    if (B.Meter && !V) h += '<button type="button" class="sv-row sv-mon" id="sv-mon" data-t="1"><span><b>🔔 ' + T('Peringatan Isnin', 'Monday reminder') + '</b><small>' + B.Meter + T(' meter belum dikunci minggu ini', B.Meter === 1 ? ' meter not keyed this week' : ' meters not keyed this week') + '</small></span><span class="sv-p">' + T('Buka ›', 'Open ›') + '</span></button>';
     h += '<div class="sv-sum"><div><b class="sv-red">' + due.filter(late).length + '</b>' + T('Sampai masa', 'Due') + '</div><div><b class="sv-amb">' + due.filter(function (u) { return u.stage === 'soon'; }).length + '</b>' + T('Hampir', 'Nearly due') + '</div><div><b class="sv-okt">' + wait.length + '</b>' + T('Tunggu Liew', 'With Liew') + '</div></div>' +
-      '<div class="sv-box"><b>' + T('Hari ini · untuk anda', 'Today · for you') + '</b><span>' + B.Servis + T(' servis sampai masa · ', B.Servis === 1 ? ' service due · ' : ' services due · ') + due.filter(function (u) { return u.stage === 'soon'; }).length + T(' hampir · ', ' nearly due · ') + B.Status + T(' rosak', ' down') + (keyed.length ? T(' · meter minggu ini ', ' · meter this week ') + (keyed.length - B.Meter) + ' / ' + keyed.length : '') + '</span>' +
-      '<small class="' + (w ? 'sv-amb' : '') + '" id="sv-wait">' + (w ? w + T(' rekod menunggu dihantar', ' records waiting to be sent') : T('Semua sudah dihantar', 'Everything is sent')) + '</small>' + (EA.foto && EA.foto.waiting() ? '<small class="sv-amb" id="sv-fwait">' + EA.foto.waiting() + T(' gambar menunggu dihantar', ' photos waiting to be sent') + '</small>' : '') + '</div>' +
-      '<h2 class="sv-h">' + T('Perlu dibuat', 'To do') + '<small>' + T('Jam atau bulan, mana dahulu', 'Hours or months, whichever comes first') + '</small></h2>' + (todo.map(function (u) { return row(u); }).join('') || '<p class="hint">' + T('Semua sudah.', 'All done.') + '</p>') +
+      (V ? '' : '<div class="sv-box"><b>' + T('Hari ini · untuk anda', 'Today · for you') + '</b><span>' + B.Servis + T(' servis sampai masa · ', B.Servis === 1 ? ' service due · ' : ' services due · ') + due.filter(function (u) { return u.stage === 'soon'; }).length + T(' hampir · ', ' nearly due · ') + B.Status + T(' rosak', ' down') + (keyed.length ? T(' · meter minggu ini ', ' · meter this week ') + (keyed.length - B.Meter) + ' / ' + keyed.length : '') + '</span>' +
+      '<small class="' + (w ? 'sv-amb' : '') + '" id="sv-wait">' + (w ? w + T(' rekod menunggu dihantar', ' records waiting to be sent') : T('Semua sudah dihantar', 'Everything is sent')) + '</small>' + (EA.foto && EA.foto.waiting() ? '<small class="sv-amb" id="sv-fwait">' + EA.foto.waiting() + T(' gambar menunggu dihantar', ' photos waiting to be sent') + '</small>' : '') + '</div>') +
+      '<h2 class="sv-h">' + (V ? T('Perlu dibuat oleh penjaga', 'For the keepers to do') : T('Perlu dibuat', 'To do')) + '<small>' + T('Jam atau bulan, mana dahulu', 'Hours or months, whichever comes first') + '</small></h2>' + (todo.map(function (u) { return row(u); }).join('') || '<p class="hint">' + T('Semua sudah.', 'All done.') + '</p>') +
       (rest.length ? '<h2 class="sv-h">' + T('Belum sampai masa', 'Not due yet') + '</h2>' + rest.map(function (u) { return row(u); }).join('') : '') +
       (wait.length ? '<h2 class="sv-h">' + T('Tunggu Liew', 'Waiting for Liew') + '</h2>' + wait.map(function (u) { return row(u); }).join('') : '');
     return wrap(h, T('Servis kenderaan', 'Vehicle service'), nm(ctx.estate));

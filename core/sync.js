@@ -68,7 +68,7 @@ window.EA = window.EA || {};
   EA.switches = function () { return get('ea.switches', { testModeOff: false, live: {} }) || { testModeOff: false, live: {} }; };
   EA.setSwitches = function (sw) {
     if (!sw || typeof sw !== 'object') return;
-    set('ea.switches', { testModeOff: !!sw.testModeOff, live: sw.live || {}, rupaBaru: Array.isArray(sw.rupaBaru) ? sw.rupaBaru : [], rupaEstates: Array.isArray(sw.rupaEstates) ? sw.rupaEstates : [], keraniDn: Array.isArray(sw.keraniDn) ? sw.keraniDn : [], keraniKerja: Array.isArray(sw.keraniKerja) ? sw.keraniKerja : [], jentera: Array.isArray(sw.jentera) ? sw.jentera : [], at: Date.now() , userKeeper: Array.isArray(sw.userKeeper) ? sw.userKeeper : [], svcKeeper: Array.isArray(sw.svcKeeper) ? sw.svcKeeper : [], svcLiew: Array.isArray(sw.svcLiew) ? sw.svcLiew : [], svcAudit: Array.isArray(sw.svcAudit) ? sw.svcAudit : [] });
+    set('ea.switches', { testModeOff: !!sw.testModeOff, live: sw.live || {}, rupaBaru: Array.isArray(sw.rupaBaru) ? sw.rupaBaru : [], rupaEstates: Array.isArray(sw.rupaEstates) ? sw.rupaEstates : [], keraniDn: Array.isArray(sw.keraniDn) ? sw.keraniDn : [], keraniKerja: Array.isArray(sw.keraniKerja) ? sw.keraniKerja : [], jentera: Array.isArray(sw.jentera) ? sw.jentera : [], at: Date.now() , userKeeper: Array.isArray(sw.userKeeper) ? sw.userKeeper : [], svcKeeper: Array.isArray(sw.svcKeeper) ? sw.svcKeeper : [], svcLiew: Array.isArray(sw.svcLiew) ? sw.svcLiew : [], svcAudit: Array.isArray(sw.svcAudit) ? sw.svcAudit : [], svcView: Array.isArray(sw.svcView) ? sw.svcView : [] });
     if (sw.cleanFrom && !practiceNow() && get('ea.cleanDone', '') !== sw.cleanFrom) EA.cleanBefore(sw.cleanFrom);
   };
 

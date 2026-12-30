@@ -1840,7 +1840,7 @@ function phoneNames_(u) { try { var o = JSON.parse(String(u.phone_names || '{}')
 // v1.112 keraniDn (Brief_Kerani_DN_Meliau, signed 28 Nov 2026): estates where the Kerani keys Ramp & lorry and the DN.
 // v1.113 jentera (Handoff_Jentera_Peringkat_1 §1): estates where the Jentera lines are live on the chit and in Kerja (new look
 // only). Off: only the Owner sees them, on his own login and in Latihan.
-function switches_() { var w = getJson_('SWITCHES', {}); return { testModeOff: !!w.testModeOff, live: w.live || {}, cleanFrom: liveFrom_(), rupaBaru: w.rupaBaru || [], rupaEstates: w.rupaEstates || [], keraniDn: w.keraniDn || [], keraniKerja: w.keraniKerja || [], jentera: w.jentera || [], userKeeper: w.userKeeper || [], svcKeeper: w.svcKeeper || [], svcLiew: w.svcLiew || [], svcAudit: w.svcAudit || [], svcReady: w.svcReady || {}, closedTo: closedToAll_() }; }
+function switches_() { var w = getJson_('SWITCHES', {}); return { testModeOff: !!w.testModeOff, live: w.live || {}, cleanFrom: liveFrom_(), rupaBaru: w.rupaBaru || [], rupaEstates: w.rupaEstates || [], keraniDn: w.keraniDn || [], keraniKerja: w.keraniKerja || [], jentera: w.jentera || [], userKeeper: w.userKeeper || [], svcKeeper: w.svcKeeper || [], svcLiew: w.svcLiew || [], svcAudit: w.svcAudit || [], svcView: w.svcView || [], svcReady: w.svcReady || {}, closedTo: closedToAll_() }; }
 
 // When each phone last reached the office, with its app version and how many records were waiting.
 // Written at most every 5 minutes per phone (or when the version or waiting count changes).
@@ -2044,7 +2044,7 @@ function adminSwitches_() {
   if (lg && lg.getLastRow() > 1) lg.getRange(2, 1, lg.getLastRow() - 1, USERS_LOG_COLS.length).getValues().forEach(function (r) {
     if (String(r[3]) === 'switch' || String(r[3]) === 'test_off') log.push({ at: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm') : String(r[0]).replace(/^'/, ''), by: String(r[2]), detail: String(r[6]) });
   });
-  return { ok: true, testPinsOn: testOn, testModeOff: sw.testModeOff, live: sw.live, rupaBaru: sw.rupaBaru, rupaEstates: sw.rupaEstates, keraniDn: sw.keraniDn, keraniKerja: sw.keraniKerja, jentera: sw.jentera, userKeeper: sw.userKeeper, svcKeeper: sw.svcKeeper, svcLiew: sw.svcLiew, svcAudit: sw.svcAudit, people: people, log: log.reverse().slice(0, 10) };
+  return { ok: true, testPinsOn: testOn, testModeOff: sw.testModeOff, live: sw.live, rupaBaru: sw.rupaBaru, rupaEstates: sw.rupaEstates, keraniDn: sw.keraniDn, keraniKerja: sw.keraniKerja, jentera: sw.jentera, userKeeper: sw.userKeeper, svcKeeper: sw.svcKeeper, svcLiew: sw.svcLiew, svcAudit: sw.svcAudit, svcView: sw.svcView, people: people, log: log.reverse().slice(0, 10) };
 }
 function adminSwitch_(user, req) {
   var lock = LockService.getScriptLock();
@@ -2110,16 +2110,16 @@ function adminSwitch_(user, req) {
       w.userKeeper = (w.userKeeper || []).filter(function (x) { return x !== kc; });
       if (on) w.userKeeper.push(kc);
       detail = (on ? 'Penjaga pengguna: ' : 'Bukan penjaga pengguna lagi: ') + String(kt.name).replace(/^'/, '') + ' (' + kc + ')';
-    } else if (which === 'svcKeeper' || which === 'svcLiew' || which === 'svcAudit') {
+    } else if (which === 'svcKeeper' || which === 'svcLiew' || which === 'svcAudit' || which === 'svcView') {   // svcView (YC Lee 30 Dec 2026): looks only, at his own estates
       // 1.144 (Brief_Servis_Kenderaan §5): the Owner names a login Penjaga kenderaan (keys service, meter, status) or the
       // one who confirms (Liew). Any real, active login; never a test or practice code.
       var sc = String(req.code || ''), su = readUsers_().list.find(function (u) { return u.user_code === sc; });
       if (!su || su.status !== 'active' || isTestCode_(sc) || isPracticeCode_(sc)) return { ok: false, error: 'bad_keeper' };
       // The auditor only looks and marks her own check: she is never also a keeper or the confirmer, nor the other way round.
-      if (on && (which === 'svcAudit' ? (w.svcKeeper || []).concat(w.svcLiew || []) : (w.svcAudit || [])).indexOf(sc) >= 0) return { ok: false, error: 'audit_both' };
+      if (on && which !== 'svcView' && (which === 'svcAudit' ? (w.svcKeeper || []).concat(w.svcLiew || []) : (w.svcAudit || [])).indexOf(sc) >= 0) return { ok: false, error: 'audit_both' };
       w[which] = (w[which] || []).filter(function (x) { return x !== sc; });
       if (on) w[which].push(sc);
-      detail = (which === 'svcAudit' ? (on ? 'Juruaudit servis: ' : 'Bukan juruaudit servis lagi: ') : which === 'svcKeeper' ? (on ? 'Penjaga kenderaan: ' : 'Bukan penjaga kenderaan lagi: ') : (on ? 'Pengesah servis: ' : 'Bukan pengesah servis lagi: ')) + String(su.name).replace(/^'/, '') + ' (' + sc + ')';
+      detail = (which === 'svcView' ? (on ? 'Pemerhati kenderaan: ' : 'Bukan pemerhati kenderaan lagi: ') : which === 'svcAudit' ? (on ? 'Juruaudit servis: ' : 'Bukan juruaudit servis lagi: ') : which === 'svcKeeper' ? (on ? 'Penjaga kenderaan: ' : 'Bukan penjaga kenderaan lagi: ') : (on ? 'Pengesah servis: ' : 'Bukan pengesah servis lagi: ')) + String(su.name).replace(/^'/, '') + ' (' + sc + ')';
     } else if (which === 'svcReady') {
       // Sedia untuk mula? (Brief_Servis_Kenderaan §7): the two ticks only the Owner can give: broken meters accepted as
       // "months only" (meter) and one practice round done (latihan). The other three are counted from the records.
@@ -3699,12 +3699,12 @@ function svcUnits_(estate) {
   var svc = {}, met = {}, sta = {};
   rows('FL_SVC').forEach(function (r) { (svc[rg(r.reg_no)] = svc[rg(r.reg_no)] || []).push(r); });
   rows('FL_METER').forEach(function (r) { (met[rg(r.reg_no)] = met[rg(r.reg_no)] || []).push(r); });
-  rows('FL_STATUS').forEach(function (r) { if (jen && !far[rg(r.reg_no)]) return; (sta[rg(r.reg_no)] = sta[rg(r.reg_no)] || []).push({ d: String(r.date).slice(0, 10), k: svcAt_(r), st: String(r.state), why: String(r.why || ''), id: String(r.id), est: r.estate }); });
+  rows('FL_STATUS').forEach(function (r) { if (jen && !far[rg(r.reg_no)]) return; (sta[rg(r.reg_no)] = sta[rg(r.reg_no)] || []).push({ d: String(r.date).slice(0, 10), k: svcAt_(r), st: String(r.state), why: String(r.why || ''), id: String(r.id), est: r.estate, by: un[r.keyed_by] || String(r.keyed_by) }); });
   if (jen || any) {
     var day = {};
     try { rows('FH_MACHDAY').forEach(function (r) {
       var g = rg(r.reg_no), d = machDay_(r.date); if (!d || d > today || (!jen && !far[g])) return;
-      var m = day[g] = day[g] || {}; if (!m[d] || String(r.keyed_at) > m[d].k) m[d] = { d: d, k: String(r.keyed_at), st: String(r.state) === 'W' && !String(r.worker_id || '') ? 'N' : String(r.state), why: String(r.why || '') };
+      var m = day[g] = day[g] || {}; if (!m[d] || String(r.keyed_at) > m[d].k) m[d] = { d: d, k: String(r.keyed_at), st: String(r.state) === 'W' && !String(r.worker_id || '') ? 'N' : String(r.state), why: String(r.why || ''), by: un[r.keyed_by] || String(r.keyed_by) };
     }); } catch (e) {}
     Object.keys(day).forEach(function (g) { sta[g] = (sta[g] || []).concat(Object.keys(day[g]).sort().map(function (d) { return day[g][d]; })); });
   }
@@ -3731,6 +3731,8 @@ function svcUnits_(estate) {
     var cur = last.meter, curAt = last.date;
     (met[reg] || []).forEach(function (r) { var v = Number(r.meter) || 0; if (v >= cur) { cur = v; if (String(r.date).slice(0, 10) > curAt) curAt = String(r.date).slice(0, 10); } });
     u.week = (met[reg] || []).some(function (r) { return !r.moved && String(r.date).slice(0, 10) >= dayAdd_(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7)); });
+    // who read the meter this week, for the one who looks on
+    u.wby = ''; if (u.week) { var wk = (met[reg] || []).filter(function (r) { return !r.moved; }).sort(function (a, b) { return svcAt_(a) < svcAt_(b) ? 1 : -1; })[0]; if (wk) u.wby = un[wk.keyed_by] || String(wk.keyed_by); }
     var f = fl[reg];
     if (f) { if (f.meter != null && f.meter >= cur) { cur = f.meter; curAt = f.meterAt || curAt; } if (f.dead) bad = u.bad = true; }
     u.cur = cur; u.curAt = curAt;
@@ -3739,9 +3741,9 @@ function svcUnits_(estate) {
     u.stage = open ? 'wait' : (left !== null && left <= 0) || (days !== null && days <= 0) ? 'due' : (left !== null && left <= SVC_SOON[unit]) || (days !== null && days <= SVC_SOON.days) ? 'soon' : 'none';
     // status: the run it stands in now, and the breakdowns before it
     var ev = (sta[reg] || []).slice().sort(function (a, b) { return a.k < b.k ? -1 : 1; }), runs = [];
-    ev.forEach(function (e) { var r = runs[runs.length - 1]; if (r && r.st === e.st) { if (!r.why && e.why) r.why = e.why; r.to = e.d; } else runs.push({ st: e.st, from: e.d, to: e.d, why: e.why, id: e.id, est: e.est }); });
+    ev.forEach(function (e) { var r = runs[runs.length - 1]; if (r && r.st === e.st) { if (!r.why && e.why) r.why = e.why; r.to = e.d; } else runs.push({ st: e.st, from: e.d, to: e.d, why: e.why, id: e.id, est: e.est, by: e.by }); });
     var now = runs[runs.length - 1];
-    u.st = now ? { st: now.st, since: now.from, why: now.why, days: svcDays_(now.from, today) + 1 } : { st: '', since: '', why: '', days: 0 };
+    u.st = now ? { st: now.st, since: now.from, why: now.why, by: now.by || '', days: svcDays_(now.from, today) + 1 } : { st: '', since: '', why: '', days: 0 };
     u.bd = []; runs.forEach(function (r, i) { if (r.st !== 'B') return; var end = runs[i + 1] ? runs[i + 1].from : ''; u.bd.push({ id: r.id || '', est: r.est && r.est !== estate ? r.est : undefined, from: r.from, to: end, why: r.why, days: end ? Math.max(1, svcDays_(r.from, end)) : svcDays_(r.from, today) + 1 }); });
     u.bd.reverse();
     return u;

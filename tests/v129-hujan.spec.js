@@ -75,7 +75,7 @@ const DEC = [chit('2026-12-01', '0', 'hari=2026-11-30'), chit('2026-12-02', '4',
   const b = await chromium.launch();
   const errs = [];
   async function open(user, live) {
-    const p = await b.newPage({ viewport: { width: 390, height: 844 } }); p.on('pageerror', e => errs.push(e.message));
+    const p = await b.newPage({ viewport: { width: 390, height: 844 } }); p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(() => { window.EA_TEST_NOBARU_rekodbaru = 1; });   /* this test keeps Rekod as before (v167-rekod-susun has the new layout) */
     const asks = { history: [] };
     await p.route('https://script.google.com/**', async rt => {
       const bd = JSON.parse(rt.request().postData() || '{}'); const sw = { testModeOff: true, live: Object.assign({ 'field-harvest': ['SSGT', 'MELU'] }, live || {}), cleanFrom: '' };

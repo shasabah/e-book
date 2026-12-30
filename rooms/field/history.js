@@ -451,7 +451,13 @@
       if (!r) { r = { dn: '', day: '', lorry: '', mill: '', bunches: num(c.bunches), imp: !!c.imp, no: String(c.no), t: { no: c.no, mt: c.nett, abw: c.abw, date: c.date } }; byNo[r.no] = r; out.push(r); }
       r.c = c; r.dn = r.dn || c.dn; r.lorry = r.lorry || c.lorry; r.mill = r.mill || c.mill; r.bunches = r.bunches || num(c.bunches);
     });
-    return out;
+    // a ticket keyed without its lorry, but with the same DN number: it is that lorry's ticket, not a missing one
+    out.forEach(function (r) {
+      if (r.t || !r.dn) return;
+      var k = out.filter(function (q) { return q.t && !q.trip && String(q.dn) === r.dn; })[0];
+      if (k) { r.t = k.t; r.no = k.no; r.c = k.c; k.dup = 1; }
+    });
+    return out.filter(function (r) { return !r.dup; });
   }
   function noTicketLate(day) {   // a ticket is due by 10:00 am on the next working day
     var d = new Date(day + 'T00:00:00'), i = 0, s;
@@ -484,7 +490,7 @@
   function missingCard() {
     var L = recsOf(ctx.estate, month).filter(function (r) { return !r.t && !r.imp && r.day; }).sort(function (a, b) { return a.day < b.day ? -1 : 1; }), late = L.filter(function (r) { return noTicketLate(r.day); });
     if (!late.length) return '';
-    return '<section class="card rk-card rk-miss"><h2>' + EA.t('Lori tiada tiket', 'Lorries with no ticket') + '<small>' + late.length + '</small></h2>' + late.map(function (r) { return row('data-rktrip="' + esc(r.trip) + '"', '<div><b>DN ' + esc(r.dn || '—') + ' · ' + dmy(r.day) + '</b><small>' + esc(r.lorry) + ' · ' + n0(r.bunches) + EA.t(' tandan · ', ' bunches · ') + esc(r.mill) + '</small></div>'); }).join('') + '</section>';
+    return '<section class="card rk-card rk-miss"><h2>' + EA.t('Lori tiada tiket', 'Lorries with no ticket') + '<small>' + late.length + '</small></h2>' + late.map(function (r) { return row('data-rktrip="' + esc(r.trip) + '"', '<div><b>DN ' + esc(r.dn || '—') + ' · ' + dmy(r.day) + '</b><small>' + esc(r.lorry) + ' · ' + n0(r.bunches) + EA.t(' tandan', ' bunches') + (r.mill ? ' · ' + esc(r.mill) : '') + '</small></div>'); }).join('') + '</section>';
   }
   // One listener for every link; the pages draw themselves again and again.
   document.addEventListener('click', function (ev) {
@@ -577,7 +583,7 @@
     if (chit && chit.raw) h += '<button type="button" class="btn btn-ghost rk-wa" data-wa="' + esc(chit.id) + '">WHATSAPP TEXT<small>Lihat teks WhatsApp</small></button>';
     el.innerHTML = h;
     $('#hs-up').onclick = function () { if (pop()) return; openDay = ''; render(el, ctx); };
-    dayNow = lay() ? d : null; remember(EA.t('Rekod harian', 'Daily record') + ' · ' + shortDay(d.date));
+    dayNow = lay() ? d : null; remember(EA.t('Rekod harian', 'Daily record') + ' · ' + dmy(d.date));
     var ak = $('#rk-ask'); if (ak) ak.onclick = function () { askFix(d, chit); };
     var fx = $('#rk-fix'); if (fx) fx.onclick = function () {
       ui().openSheet('<h2 id="sheet-title">' + EA.t('Pembetulan', 'Corrections') + '</h2>' + fixPane(d) + '<div class="actions"><button class="btn btn-ghost" type="button" id="fx-close">CLOSE<small>Tutup</small></button></div>',

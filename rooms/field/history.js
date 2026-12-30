@@ -209,7 +209,7 @@
       (testing ? '<span class="test-badge">' + EA.t('UJIAN', 'TEST') + '</span>' : '') + '</div>' + EA.fh.tabs('history', ctx.user);
   }
   function render(container, c) {
-    el = container; ctx = c;
+    el = container; ctx = c; rainMap = null;
     if (!month) month = ym(new Date());
     if (detail) return renderDetail();
     if (openDay) return renderDay();
@@ -316,7 +316,13 @@
         g.days.map(function (d) { return d.missing ? missLine(d) : dayLine(d); }).join('') + '</div>';
     }).join('');
   }
-  function rainOf(d) { var c = d.chits.length ? d.chits[d.chits.length - 1] : null; return !c || c.rain === '' || c.rain == null ? null : num(c.rain); }
+  // The rain that FELL that day (its reading is keyed on the next morning's chit), from the same reader as the Rain page, so the two never differ.
+  var rainMap = null, rainFor = '';
+  function rainOf(d) {
+    if (!EA.fh.rain) return null;
+    if (!rainMap || rainFor !== ctx.estate + '.' + month) { rainMap = EA.fh.rain.readings(rainDays()); rainFor = ctx.estate + '.' + month; }
+    var x = rainMap[d.date]; return x ? x.mm : null;
+  }
   function dayLine(d) {
     var f = dayFacts(d), today = EA.today();
     var hasChit = d.chits.length > 0, hasWork = d.work.length > 0, hasLorry = d.lorries.length + d.tickets.length > 0;
@@ -328,7 +334,7 @@
     var sub = f.corrected ? EA.t('dibetulkan ', 'corrected ') + f.corrected + '×' : d.imp && !d.chits.some(function (c) { return !c.imp; }) ? '<i class="rk-old">' + EA.t('Data lama', 'Old data') + '</i>' : rest ? EA.t('tiada tuaian', 'no harvest') : f.noTicket ? EA.t('belum ada tiket', 'no ticket yet') : '';
     var rows = f.working + f.away;
     var at = areaTags(curCr, d.date); if (at) sub = at + (sub ? ' · ' + sub : '');   // v1.137: the day's area(s)
-    if (lay() && rainOf(d) > 0) sub = '<i class="rk-rain">' + EA.t('hujan ', 'rain ') + rainOf(d) + ' mm</i>' + (sub ? ' · ' + sub : '');   // the gauge reading of that morning
+    if (lay() && rainOf(d) > 0) sub = '<i class="rk-rain">' + EA.t('hujan ', 'rain ') + rainOf(d) + ' mm</i>' + (sub ? ' · ' + sub : '');
     // v1.43 TUTUP HARI: the day's close from the office (closed · open · reopened for a fix).
     if (d.close === 'closed') sub = (sub ? sub + ' · ' : '') + '<i class="rk-closed">' + EA.t('ditutup', 'closed') + '</i>';
     else if (d.close === 'reopened' || d.close === 'fixing') sub = (sub ? sub + ' · ' : '') + '<i class="rk-open">' + EA.t('dibuka semula', 'reopened') + '</i>';

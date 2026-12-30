@@ -157,7 +157,7 @@ const chit = (date, mm, time) => ({ date, chits: [{ id: 'MC-' + date, at: '06:30
   const fs = require('fs'), src = f => fs.readFileSync(require('path').resolve(__dirname, '..', f), 'utf8');
   const files = ['rooms/field/rain.js', 'rooms/field/people.js', 'rooms/field/history.js'];
   const calls = files.map(f => (src(f).match(/EA\.ui\.printDoc\(/g) || []).length), own = files.filter(f => /window\.print\(/.test(src(f)));
-  check('Rule 5: the 4 print buttons (Hujan, Kedatangan, Laporan ×2) all use EA.ui.printDoc; no room calls print itself', calls.join(',') === '1,1,2' && own.length === 0, calls.join(',') + ' ' + own.join(','));
+  check('Rule 5: the 5 print buttons (Hujan, Kedatangan, Estet lain, Laporan ×2) all use EA.ui.printDoc; no room calls print itself', calls.join(',') === '1,2,2' && own.length === 0, calls.join(',') + ' ' + own.join(','));
 
   check('no page errors', errs.length === 0, errs.join(' | '));
   await b.close();

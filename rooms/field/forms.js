@@ -9,7 +9,7 @@
 (function () {
   window.EA = window.EA || {};
   EA.fh = EA.fh || {};
-  var TAB = 'FH_FORMCHECK', sel = '', busyKey = '', askedAt = {}, bad = {};
+  var TAB = 'FH_FORMCHECK', sel = '', busyKey = '', askedAt = {}, bad = {}, jump = false;
   var FORMS = { F2: ['Form002', 'Buah gugur', 'Loose Fruit Collection'], F3: ['Form003', 'Penyelenggaraan 1', 'Maintenance 1'], F4: ['Form004', 'Penyelenggaraan 2', 'Maintenance 2'] };
   var SPRAY = ['CPS', 'SS', 'BS', 'LS', 'OS', 'VOPS', 'RS'];   // litres are not keyed in E-Book yet: the row stays empty and pink
   var UNIT = { Ha: ['Ha', 'Ha'], day: ['Hari', 'Day'], palm: ['Pokok', 'Palm'], bag: ['Beg', 'Bags'], kg: ['KG', 'KG'], MT: ['MT', 'MT'] };
@@ -179,7 +179,9 @@
   function wire(box, ctx, month, redraw) {
     if (!box) return;
     var e = ctx.estate, k = key(e, month);
-    box.querySelectorAll('[data-ff]').forEach(function (b) { b.onclick = function () { sel = sel === b.dataset.ff ? '' : b.dataset.ff; redraw(); }; });
+    box.querySelectorAll('[data-ff]').forEach(function (b) { b.onclick = function () { sel = sel === b.dataset.ff ? '' : b.dataset.ff; jump = !!sel; redraw(); }; });
+    // Rekod susun baru: a form just opened shows the first day that differs from paper, ringed
+    if (jump) { jump = false; var x1 = EA.baru && EA.baru('rekodbaru', e) ? box.querySelector('.fm-one .fm-cal .c.x') : null; if (x1) { x1.classList.add('first'); if (x1.scrollIntoView) x1.scrollIntoView({ block: 'center' }); } }
     function cur() { var a = data(e, month); return a && a.forms.find(function (x) { return x.task === sel; }); }
     box.querySelectorAll('[data-fd]').forEach(function (b) { b.onclick = function () {
       var f = cur(), d = Number(b.dataset.fd), was = f && f.days[d] ? f.days[d].r : ''; if (!f) return;

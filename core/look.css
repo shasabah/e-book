@@ -1761,3 +1761,17 @@ body.papan-on #home-main > #today { display: none !important; }
 .pp-rp { margin: 4px 0 0; font-size: 15px; } .pp-fr { display: block; margin: 6px 0 0; font-weight: 700; } .pp-fr i { font-style: normal; display: inline-block; min-width: 1.1em; }
 .pp-fr.g { color: var(--ok); } .pp-fr.a { color: var(--wait-ink); } .pp-fr.r { color: var(--bad); }
 .pp-rec b { white-space: nowrap; } .pp-rec > span { min-width: 0; }
+/* Rekod susun baru (core/home.js) */
+.rk2-mon { margin: 0 0 10px; } .rk2-mon > button { height: 44px; min-height: 44px; }
+.rk2-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rk2-t { position: relative; display: flex; flex-direction: column; gap: 1px; min-height: 96px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rk2-t.wide { grid-column: 1 / -1; } .rk2-t.ck { border-color: var(--ok); background: var(--ok-soft); }
+.rk2-t .mk { width: 30px; height: 30px; border-radius: 9px; background: var(--ok-soft); color: var(--ok); font-size: .75rem; font-weight: 800; display: grid; place-items: center; margin-bottom: 2px; } .rk2-t.ck .mk { background: var(--ok); color: #fff; }
+.rk2-t > i, .rk2-lines i { font-style: normal; color: var(--muted); font-size: 1.4rem; line-height: 1; } .rk2-t > i { position: absolute; top: 8px; right: 12px; }
+.rk2-t b { font-size: 1rem; line-height: 1.15; } .rk2-t small { font-size: .8rem; color: var(--muted); line-height: 1.25; } .rk2-t em { font-style: normal; font-weight: 700; font-size: .8rem; margin-top: auto; }
+.rk2-top { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; } .rk2-top h2 { margin: 0; font-size: 1.25rem; } .rk2-top h2 small { display: block; font-size: .875rem; font-weight: 400; color: var(--muted); }
+.rk2-back { flex: none; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ok); font-size: 1.6rem; font-weight: 700; line-height: 1; cursor: pointer; }
+.rk2-lines { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 0 14px; }
+.rk2-lines button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .rk2-lines button:first-child { border-top: 0; }
+.rk2-lines span { flex: 1; min-width: 0; } .rk2-lines b { display: block; } .rk2-lines small { display: block; font-size: .875rem; color: var(--muted); }
+.fm-cal .c.first { outline: 3px solid var(--bad); outline-offset: 2px; }

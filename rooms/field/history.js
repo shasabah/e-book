@@ -12,6 +12,10 @@
   var K = { cache: 'fh.hist.' };
   var el, ctx, month, openDay = '', pane = 'chit';
   var view = '';   // v1.47: '' = HARIAN (days), 'prog' = PROGRAM · Rancangan vs sebenar (rooms/field/program.js)
+  // Rekod susun baru (Brief_Rekod_Susun_Baru v1.0, signed by YC Lee 30 Dec 2026 2:39 pm), Part A. Behind Ciri baru "rekodbaru".
+  // via: 'home' = opened from a Rekod tile or line, 'lapor' = from Laporan › Bulanan (the month report's print), '' = the old ways in.
+  var via = '';
+  function lay() { return !!(EA.baru && ctx && EA.baru('rekodbaru', ctx.estate)); }
   function ui() { return EA.ui; }
   function esc(s) { return EA.ui.esc(s); }
   function $(sel) { return el.querySelector(sel); }
@@ -191,7 +195,10 @@
   // ---------- the screen ----------
   var detail = '';
   // v1.62: the Rekod tab's tiles pick the view, so the screen says which one it is (no second row of buttons)
-  function title() { var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user); if (view === 'borang') return EA.t('Borang', 'Forms'); if (view === 'kadar') return EA.t('Kadar upah', 'Piece rate');   // 1.148: short, so the title stays on one line on a phone
+  function title() { var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user);
+    if (lay() && !view) return via === 'lapor' ? EA.t('Laporan bulan', 'Month report') : EA.t('Rekod harian', 'Daily record');
+    if (lay() && view === 'prog') return EA.t('Rawatan ikut blok', 'Upkeep by block');
+    if (view === 'borang') return EA.t('Borang', 'Forms'); if (view === 'kadar') return EA.t('Kadar upah', 'Piece rate');   // 1.148: short, so the title stays on one line on a phone
     return (vo ? EA.t('Operasi', 'Operations') : EA.t('Rekod', 'Records')) + ' · ' + (view === 'prog' ? EA.t('Program', 'Plan vs actual') : view === 'org' ? EA.t('Orang', 'People') : view === 'hujan' ? EA.t('Hujan', 'Rain') : view === 'borang' ? EA.t('Borang', 'Forms') : view === 'kadar' ? EA.t('Kadar upah', 'Piece rate') : EA.t('Harian', 'Daily')); }
   function head(h1, sub, backId) {
     var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user), testing = !EA.roomLive(ctx.room, ctx.estate);
@@ -225,7 +232,7 @@
         '<button type="button" id="hs-prev" aria-label="' + EA.t('Bulan sebelum', 'Month before') + '"' + (month <= FIRST_MONTH ? ' disabled' : '') + '>‹</button>' +
         '<button type="button" class="m" id="hs-pick"><b>' + esc(monthLong(month)) + ' ▾</b><small>' + list.length + EA.t(' hari ada rekod', ' days with records') + '</small></button>' +
         '<button type="button" id="hs-next" aria-label="' + EA.t('Bulan selepas', 'Month after') + '"' + (month >= thisMonth ? ' disabled' : '') + '>›</button></div>' +
-      (prog ? '<div id="pg-box">' + EA.fh.program.html(ctx.estate, month) + '</div>' :
+      (prog ? '<div id="pg-box">' + EA.fh.program.html(ctx.estate, month, lay() ? { rawat: true, judge: !(EA.papan && EA.papan.on(ctx.user, ctx.estate)) } : null) + '</div>' :
        org ? '<div id="or-box">' + EA.fh.people.html(ctx.estate, month, list, cr, ctx.user) + '</div>' :
        rain ? '<div id="rn-box">' + EA.fh.rain.html(ctx.estate, month, rainDays(), ctx.user) + '</div>' :
        kadar ? '<div id="ku-box">' + EA.fh.kadar.html(ctx.estate, month, ctx.user) + '</div>' :
@@ -235,8 +242,9 @@
   // The gauge reading for the last day of a month is on the chit of the 1st, so the rain page reads both months.
   function rainDays() { return merged(ctx.estate, month).concat(merged(ctx.estate, addMonths(month, 1))); }
   function dayRest(list, t, cache) {
-    return tiles(t, '') +
-      (canPrint(ctx.user) ? '<button type="button" class="rk-print" id="rk-print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg><span>PRINT MONTH REPORT<small>Cetak laporan bulan · PDF</small></span></button>' : '') +
+    // new layout: the boxes are the Hasil tile's lines, and the month report prints from Laporan
+    return (lay() ? '' : tiles(t, '')) +
+      (canPrint(ctx.user) && (!lay() || via === 'lapor') ? '<button type="button" class="rk-print" id="rk-print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg><span>PRINT MONTH REPORT<small>Cetak laporan bulan · PDF</small></span></button>' : '') +
       '<div id="hs-list">' + (list.length || month === ym(new Date()) ? weeks(withMissing(list)) :
         '<p class="hint">' + EA.t('Tiada rekod untuk bulan ini.', 'No records for this month.') + '</p>') + '</div>' +
       '<p class="hint" id="hs-note">' + EA.t('P = chit pagi · K = kerja harian · L = lori/tiket. Hijau ada, kuning patut ada tetapi tiada. ', 'P = morning chit · K = day\'s work · L = lorry/ticket. Green there, yellow should be there but is not. ') +
@@ -535,8 +543,12 @@
     var h = head(esc(names[detail]) + ' · ' + esc(monthLong(month)), esc(ctx.estate) + (cr && cr.area ? ' · ' + esc(areaName(cr0, cr.area)) : ''), 'hs-up') + tiles(t, detail);
     if (!cr) h += '<div class="card"><p class="hint">' + (EA.sendLink() && navigator.onLine ? EA.t('Memuat dari pejabat…', 'Loading from the office…') : EA.t('Perlu isyarat untuk muat dari pejabat.', 'Needs signal to load from the office.')) + '</p></div>';
     else h += detail === 'tandan' ? bunchPage(cr, t) : detail === 'mt' ? mtPage(cr, t) : detail === 'abw' ? abwPage(cr, t) : dayPage(cr, list);
+    // new layout: harvest by lot stands with harvest by block (it was a card of Program)
+    var lots = lay() && detail === 'hari' && EA.fh.program && month === ym(new Date());
+    if (lots) h += '<div id="pg-box">' + EA.fh.program.html(ctx.estate, month, { only: 'tuai' }) + '</div>';
     el.innerHTML = h;
-    $('#hs-up').onclick = function () { detail = ''; render(el, ctx); };
+    if (lots) EA.fh.program.wire($('#pg-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden && detail === 'hari') { quiet = true; try { renderDetail(); } finally { quiet = false; } } });
+    $('#hs-up').onclick = function () { detail = ''; if (lay() && via === 'home') { location.hash = ''; return; } render(el, ctx); };
     el.querySelectorAll('[data-detail]').forEach(function (b) { b.onclick = function () { detail = b.dataset.detail; renderDetail(); }; });
     el.querySelectorAll('[data-by]').forEach(function (b) { b.onclick = function () { byBlock = b.dataset.by === 'b'; renderDetail(); }; });
     var g = el.querySelector('.rk-grid'); if (g) g.scrollLeft = g.scrollWidth;
@@ -814,8 +826,13 @@
 
   // Leaving Rekod closes the day or page that was open, so the tab always opens on the list.
   window.addEventListener('hashchange', function () { if (location.hash.indexOf('history') < 0) { openDay = ''; detail = ''; } });
-  EA.fh.history = { render: render, reset: function () { openDay = ''; detail = ''; } };
-  EA.fh.recView = function (v) { view = v || ''; };
+  EA.fh.history = { render: render, reset: function () { openDay = ''; detail = ''; },
+    // Rekod susun baru: the home page's tiles and lines open one page straight away
+    open: function (o) { o = o || {}; view = o.view || ''; detail = o.detail || ''; openDay = ''; via = o.via || 'home'; if (EA.fh.peopleReset) EA.fh.peopleReset(); },
+    pick: function (go) { if (!month) month = ym(new Date()); pickMonth(Number(month.slice(0, 4)), go); }, monthLong: monthLong, first: FIRST_MONTH,
+    sum: function (estate, m) { try { var list = merged(estate, m), t = totals(list, crop(estate, m)); return { days: list.length, bunches: t.bunches, mt: t.mt }; } catch (e) { return null; } } };
+  EA.fh.recMonth = function (m) { if (m) month = m; if (!month) month = ym(new Date()); return month; };   // one month for every Rekod page
+  EA.fh.recView = function (v) { view = v || ''; via = ''; };
   EA.fh.recNow = function () { return view; };   // v1.65: the laptop side menu lights the record on the screen
   EA.fh.recShow = function (v) { view = v || ''; if (EA.fh.peopleReset) EA.fh.peopleReset(); if (el && ctx) render(el, ctx); };   // the old in-screen switch, kept for the tests   // v1.61: the Rekod tiles on the home page pick HARIAN, PROGRAM or ORANG
 })();

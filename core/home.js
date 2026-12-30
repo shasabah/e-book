@@ -753,7 +753,78 @@
     lists: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>'
   };
   function pane() { var p = EA.local.get(PANE_KEY, 'today'); return /^(today|rekod|laporan|lists)$/.test(p) ? p : 'today'; }
-  EA.homePane = function (p) { EA.local.set(PANE_KEY, p || 'today'); if (location.hash) location.hash = ''; else render(); window.scrollTo(0, 0); };
+  EA.homePane = function (p) { rkG = ''; EA.local.set(PANE_KEY, p || 'today'); if (location.hash) location.hash = ''; else render(); window.scrollTo(0, 0); };
+  // ---------- Rekod susun baru (Brief_Rekod_Susun_Baru v1.0, signed by YC Lee 30 Dec 2026 2:39 pm), Part A ----------
+  // One tile for one question; a tile with several pages opens its lines (layer 2), a tile with one page opens it at once.
+  // One month for every page. Nothing is keyed here; every line opens a page that exists. Behind Ciri baru "rekodbaru".
+  var rkG = '';   // the Durian tile: at Sugut only, where the durian farm is (brief §3)
+  function rekodLay(estate) { return !!(EA.baru && EA.baru('rekodbaru', estate) && EA.fh && EA.fh.history && EA.fh.history.open); }
+  function rekodGroups(u, estate, fh, dur) {
+    var t = EA.t, b = function (k) { return !!(EA.baru && EA.baru(k, estate)); }, G = [];
+    if (fh) {
+      var progOn = !!(EA.fh.program && ((EA.practice && EA.practice()) || u.role === 'Owner' || EA.today() >= (EA.lists.programFrom || '')));
+      G = [
+        { k: 'hari', mk: 'RH', n: t('Rekod harian', 'Daily record'), q: t('Apa jadi hari itu?', 'What happened that day?'), L: [{ k: 'hari', o: { view: '' } }] },
+        { k: 'hasil', mk: 'HS', n: t('Hasil', 'Crop'), q: t('Berapa hasil keluar?', 'How much came out?'), L: [
+          { k: 'tiket', n: t('Ikut tiket', 'By ticket'), s: t('Kilang, lori, ABW ikut bulan', 'Mill, lorry, ABW by month'), o: { detail: 'mt' } },
+          { k: 'penuai', n: t('Ikut penuai', 'By harvester'), s: t('Tandan setiap hari, setiap penuai', 'Bunches each day, each harvester'), o: { detail: 'tandan' } },
+          { k: 'blok', n: t('Ikut blok', 'By block'), s: t('Hari tuai setiap blok; tekan blok untuk petak', 'Harvest days of each block; tap a block for its lots'), o: { detail: 'hari' } }] },
+        { k: 'kerja', mk: 'KJ', n: t('Kerja ladang', 'Field work'), q: t('Bila blok ini dirawat?', 'When was this block done?'), L:
+          (progOn ? [{ k: 'rawat', n: t('Rawatan ikut blok', 'Upkeep by block'), s: t('Baja, racun, pokok terbiar; tekan blok untuk petak', 'Manuring, spraying, abandoned palms; tap a block for its lots'), o: { view: 'prog' } }] : [])
+            .concat(b('hujan') ? [{ k: 'hujan', n: t('Hujan', 'Rain'), s: t('Kalendar dan borang bulan', 'Calendar and month form'), o: { view: 'hujan' } }] : []) },
+        { k: 'orang', mk: 'OR', n: t('Orang', 'People'), q: t('Siapa bekerja?', 'Who worked?'), L: [{ k: 'hadir', n: t('Kehadiran', 'Attendance'), o: { view: 'org' } }] },
+        { k: 'borang', mk: '✓', n: t('Borang', 'Forms'), q: t('Sama dengan kertas?', 'Same as paper?'), L:
+          (b('borang') ? [{ k: 'borang', n: t('Borang penyelenggaraan', 'Maintenance forms'), s: 'Form002 · Form003 · Form004', o: { view: 'borang' } }] : [])
+            .concat(b('kadar') ? [{ k: 'kadar', n: t('Borang upah', 'Piece rate form'), s: t('Kuantiti dari Kerja, kadar yang diluluskan', 'Quantity from Kerja, the approved rate'), o: { view: 'kadar' } }] : []) }];
+    }
+    if (EA.svcSees && EA.svcSees(u, estate) && EA.roomViews && EA.roomViews.fleet) G.push({ k: 'jentera', mk: 'JT', n: t('Jentera', 'Machines'), q: t('Servis sudah buat?', 'Was the service done?'), L: [{ k: 'servis', room: 'fleet' }] });
+    if (fh && dur && estate === 'SSGT') G.push({ k: 'durian', mk: 'DR', n: 'Durian', q: t('Buka DMS', 'Opens the DMS'), L: [{ k: 'durian', room: 'durian' }] });
+    return G.filter(function (g) { return g.L.length; });
+  }
+  function rekodFact(g, estate, m) {
+    var H = EA.fh.history, s = g.k === 'hari' || g.k === 'hasil' ? H.sum(estate, m) : null;
+    if (g.k === 'hari' && s && s.days) return s.days + EA.t(' hari ada rekod', ' days with records');
+    if (g.k === 'hasil' && s && (s.mt || s.bunches)) return (s.mt ? s.mt.toFixed(2) + ' MT · ' : '') + Number(s.bunches || 0).toLocaleString('en-US') + EA.t(' tandan', ' bunches');
+    if (g.k === 'borang' && EA.fh.forms && EA.fh.forms.data) {
+      var a = EA.fh.forms.data(estate, m);
+      if (a && a.weeks && m >= String(a.cleanFrom || '').slice(0, 7)) return a.weeks.filter(function (w) { return w.over && w.work && w.same === w.work; }).length + EA.t(' / 4 minggu bersih', ' / 4 clean weeks');
+    }
+    return '';
+  }
+  function rekodHtml(u, estate, G) {
+    var H = EA.fh.history, m = EA.fh.recMonth(), now = EA.today().slice(0, 7), g = G.filter(function (x) { return x.k === rkG && x.L.length > 1; })[0];
+    if (!G.length) return '<h2 class="sec-h"><span class="inline"><span class="bm">Rekod</span> · <span class="en">Records</span></span></h2><p class="hint">' + EA.t('Tiada rekod untuk ' + esc(estate) + ' lagi.', 'No records for ' + esc(estate) + ' yet.') + '</p>';
+    var mon = '<div class="mstep rk2-mon" role="group" aria-label="' + EA.t('Bulan', 'Month') + '"><button type="button" id="rk2-prev" aria-label="' + EA.t('Bulan sebelum', 'Month before') + '"' + (m <= H.first ? ' disabled' : '') + '>‹</button>' +
+      '<button type="button" class="m" id="rk2-pick"><b>' + esc(H.monthLong(m)) + ' ▾</b></button><button type="button" id="rk2-next" aria-label="' + EA.t('Bulan selepas', 'Month after') + '"' + (m >= now ? ' disabled' : '') + '>›</button></div>';
+    if (g) return '<div class="rk2-top"><button type="button" class="rk2-back" id="rk2-back" aria-label="' + EA.t('Balik', 'Back') + '">‹</button><h2>' + esc(g.n) + '<small>' + esc(g.q) + '</small></h2></div>' + mon +
+      '<div class="rk2-lines">' + g.L.map(function (l) { return '<button type="button" data-rl="' + l.k + '"><span><b>' + esc(l.n) + '</b>' + (l.s ? '<small>' + esc(l.s) + '</small>' : '') + '</span><i aria-hidden="true">›</i></button>'; }).join('') + '</div>';
+    return '<h2 class="sec-h"><span class="inline"><span class="bm">Rekod</span> · <span class="en">Records</span></span></h2>' + mon +
+      '<div class="rk2-grid">' + G.map(function (x, i) {
+        var f = rekodFact(x, estate, m);
+        return '<button type="button" class="rk2-t' + (x.k === 'borang' ? ' ck' : '') + (G.length % 2 && i === G.length - 1 ? ' wide' : '') + '" data-rg="' + x.k + '"><span class="mk" aria-hidden="true">' + x.mk + '</span><i aria-hidden="true">›</i><b>' + esc(x.n) + '</b><small>' + esc(x.q) + '</small>' + (f ? '<em>' + esc(f) + '</em>' : '') + '</button>';
+      }).join('') + '</div>';
+  }
+  function rekodWire(box, u, estate, G) {
+    function again() { renderPanes(u, estate); }
+    function go(l) {
+      if (l.room) { var r = EA.rooms.find(function (x) { return x.id === l.room; }); if (r && enterable(r, estate)) location.hash = r.id; return; }
+      EA.fh.history.open(Object.assign({ via: 'home' }, l.o)); location.hash = 'field-harvest/history';
+    }
+    function month(m) { EA.fh.recMonth(m); again(); }
+    function step(n) { var d = new Date(EA.fh.recMonth() + '-01T00:00:00'); d = new Date(d.getFullYear(), d.getMonth() + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+    var q = function (id) { return box.querySelector(id); };
+    if (q('#rk2-prev')) q('#rk2-prev').onclick = function () { month(step(-1)); };
+    if (q('#rk2-next')) q('#rk2-next').onclick = function () { month(step(1)); };
+    if (q('#rk2-pick')) q('#rk2-pick').onclick = function () { EA.fh.history.pick(month); };
+    if (q('#rk2-back')) q('#rk2-back').onclick = function () { rkG = ''; again(); };
+    box.querySelectorAll('[data-rg]').forEach(function (b) { b.onclick = function () {
+      var g = G.filter(function (x) { return x.k === b.dataset.rg; })[0]; if (!g) return;
+      if (g.L.length === 1) { rkG = ''; go(g.L[0]); } else { rkG = g.k; again(); window.scrollTo(0, 0); }
+    }; });
+    box.querySelectorAll('[data-rl]').forEach(function (b) { b.onclick = function () {
+      var g = G.filter(function (x) { return x.k === rkG; })[0], l = g && g.L.filter(function (x) { return x.k === b.dataset.rl; })[0]; if (l) go(l);
+    }; });
+  }
   function recTile(v, bm, en, sbm, sen) {
     return '<button class="tile live" type="button" data-rec="' + v + '"><span class="mark" aria-hidden="true">' + esc(bm.slice(0, 2).toUpperCase()) + '</span>' +
       '<span class="name"><span class="bm">' + esc(bm) + '</span><span class="en">' + esc(en) + '</span></span><span class="when"><span class="bm">' + esc(sbm) + '</span><span class="en">' + esc(sen) + '</span></span></button>';
@@ -789,7 +860,9 @@
     renderScreens(u, estate, fh); barFh = fh;
     // Rekod: one tile per record (the screens inside are today's)
     $('pane-rekod').hidden = p !== 'rekod';
-    if (p === 'rekod') {
+    var layR = rekodLay(estate);
+    if (p === 'rekod' && layR) { var RG = rekodGroups(u, estate, fh, dur); $('pane-rekod').innerHTML = rekodHtml(u, estate, RG); rekodWire($('pane-rekod'), u, estate, RG); }
+    else if (p === 'rekod') {
       $('pane-rekod').innerHTML = '<h2 class="sec-h"><span class="inline"><span class="bm">Rekod</span> · <span class="en">Records</span></span></h2>' +
         (fh ? '<div class="tiles" id="rec-tiles">' + recTile('', 'Harian', 'Daily', 'Hari demi hari: chit, kerja, lori, tiket', 'Day by day: chit, work, lorries, tickets') +
           recTile('prog', 'Program', 'Plan vs actual', 'Rancangan vs sebenar, ikut blok dan petak', 'Plan against actual, by block and lot') +
@@ -809,7 +882,9 @@
     if (p === 'laporan') {
       var soon = function (bm, en, sbm, sen) { return '<li class="lp-soon"><b><span class="bm">' + bm + '</span><span class="en">' + en + '</span></b><small><span class="bm">' + sbm + '</span><span class="en">' + sen + '</span></small></li>'; };
       $('pane-laporan').innerHTML = '<h2 class="sec-h"><span class="inline"><span class="bm">Laporan</span> · <span class="en">Reports</span></span></h2>' +
-        (fh ? '<div class="card"><h2><span class="bm">Harian</span><span class="en">Daily</span></h2><p class="hint">' + EA.t('Chit pagi dan tutup hari setiap hari, dengan teks WhatsApp.', 'Each day\'s morning chit and day close, with the WhatsApp text.') + '</p>' +
+        (fh && layR ? '<div class="card"><h2><span class="bm">Bulanan</span><span class="en">Monthly</span></h2><p class="hint">' + EA.t('Laporan bulan (2 muka A4, ditandatangani Kerani, Staf, Pengurus). Pilih bulan, kemudian cetak.', 'The month report (2 A4 pages, signed by Clerk, Staff, Manager). Pick the month, then print.') + '</p>' +
+          '<button type="button" class="btn" id="lp-month">MONTH REPORT<small>LAPORAN BULAN</small></button></div>' :
+         fh ? '<div class="card"><h2><span class="bm">Harian</span><span class="en">Daily</span></h2><p class="hint">' + EA.t('Chit pagi dan tutup hari setiap hari, dengan teks WhatsApp.', 'Each day\'s morning chit and day close, with the WhatsApp text.') + '</p>' +
           '<button type="button" class="btn" data-rec="">OPEN DAY BY DAY<small>BUKA HARI DEMI HARI</small></button></div>' +
           '<div class="card"><h2><span class="bm">Bulanan</span><span class="en">Monthly</span></h2><p class="hint">' + EA.t('Laporan bulan (2 muka A4, ditandatangani Kerani, Staf, Pengurus). Cetak di komputer pejabat.', 'The month report (2 A4 pages, signed by Clerk, Staff, Manager). Print on the office computer.') + '</p>' +
           '<button type="button" class="btn" data-rec="">MONTH REPORT<small>LAPORAN BULAN</small></button></div>' : '') +
@@ -817,10 +892,11 @@
           '<button type="button" class="btn" id="lp-meet">WEEKLY MEETING<small>MESYUARAT MINGGUAN</small></button></div>' : '') +
         (isHQ(u) && senaraiOn(u, estate) ? '<div class="card"><h2><span class="bm">Ringkasan ladang</span><span class="en">Estate summary</span></h2><p class="hint">' + EA.t('Semua ladang: chit, kerja, tandan, MT, ABW, lori tanpa tiket, amaran. Dipindah dari Senarai.', 'All estates: chit, work, bunches, MT, ABW, lorries without a ticket, alerts. Moved here from Lists.') + '</p>' +
           '<button type="button" class="btn" id="lp-sum">OPEN ESTATE SUMMARY<small>BUKA RINGKASAN LADANG</small></button></div>' : '') +
-        '<div class="card"><h2><span class="bm">Akan datang</span><span class="en">Coming</span></h2><ul class="lp-list">' +
+        (layR && u.role !== 'Owner' ? '' : '<div class="card"><h2><span class="bm">Akan datang</span><span class="en">Coming</span></h2><ul class="lp-list">' +
           soon('Minit mesyuarat mingguan', 'Weekly meeting minutes', 'Mesyuarat Jumaat · minit sebelum Sabtu 11 pagi', 'Meeting Friday · minutes before Saturday 11 am') +
           soon('Laporan Kemajuan Bulanan', 'Monthly Progress Report', '19 muka, diisi dari rekod', '19 pages, filled from the records') +
-          soon('Pek gaji', 'Pay pack', 'Bila bilik Gaji dibuka', 'When the Pay room opens') + '</ul></div>';
+          soon('Pek gaji', 'Pay pack', 'Bila bilik Gaji dibuka', 'When the Pay room opens') + '</ul></div>');
+      if ($('lp-month')) $('lp-month').onclick = function () { EA.fh.history.open({ view: '', via: 'lapor' }); location.hash = 'field-harvest/history'; };
       if ($('lp-sum')) $('lp-sum').onclick = function () { location.hash = 'admin'; };
       if ($('lp-meet')) $('lp-meet').onclick = function () { location.hash = 'field-harvest/meet'; };
       $('pane-laporan').querySelectorAll('[data-rec]').forEach(function (b) {

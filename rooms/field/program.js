@@ -404,7 +404,10 @@
       '<p class="pg-note">' + EA.t('Dikira hingga semalam. Hari ini dinilai esok.', 'Counted to yesterday. Today is judged tomorrow.') + '</p></div>';
   }
 
-  function html(estate, month) {
+  // opt (Rekod susun baru): { only: 'tuai' } = the harvest card alone, for Hasil › Ikut blok;
+  // { rawat: true, judge: bool } = upkeep only for Kerja ladang; judge keeps Level 1 and the keying card where the estate has no Papan pemuka yet.
+  function html(estate, month, opt) {
+    opt = opt || {};
     var data = EA.local.get(KEY + estate + '.' + month, null);
     if (!data && oldOffice) return '<div class="card"><p class="hint">' + EA.t('Pejabat belum ada laporan ini. Pemilik perlu kemas kini skrip pejabat (versi baru).', 'The office does not have this report yet. The Owner needs to update the office script (new version).') + '</p></div>';
     if (!data) return '<div class="card"><p class="hint">' + (EA.sendLink() && navigator.onLine ? EA.t('Memuat dari pejabat…', 'Loading from the office…') : EA.t('Perlu isyarat untuk muat dari pejabat.', 'Needs signal to load from the office.')) + '</p></div>';
@@ -412,14 +415,16 @@
     blocksOf(estate).forEach(function (b) { summary[b] = { red: 0, n: 0 }; });
     function lab(bm, en, who) { return '<div class="pg-lab">' + EA.t(bm, en) + (who ? '<i>' + EA.t(who[0], who[1]) + '</i>' : '') + '</div>'; }
     var jobs = '';
+    if (opt.only === 'tuai') return cur ? lab('Tuai ikut petak · tekan blok', 'Harvest by lot · tap a block') + harvestCard(estate, data, summary) : '';
+    var top = !opt.rawat || opt.judge;
     if (cur) {
-      var h = harvestCard(estate, data, summary), m = manCard(estate, month, cal, data, summary), c = cpsCard(estate, month, cal, data, summary);
+      var h = opt.rawat ? '' : harvestCard(estate, data, summary), m = manCard(estate, month, cal, data, summary), c = cpsCard(estate, month, cal, data, summary);
       Object.keys(summary).forEach(function (b) { summary[b].n = (h ? 1 : 0) + (m ? 1 : 0) + (c ? 1 : 0); });
       jobs = h + m + c + apCard(estate, data);
     }
-    return lab('Aras 1 · ' + estName(estate) + ' hari ini', 'Level 1 · ' + estName(estate) + ' today', ['Pemilik · Pengurus', 'Owner · Manager']) + topCard(estate, month, cal, data, summary) +
-      (cur ? lab('Aras 2 · Ikut kerja · tekan blok untuk petak', 'Level 2 · By job · tap a block for its lots', ['semua', 'everyone']) + jobs : '<p class="hint">' + EA.t('Bulan lepas: hasil dan pusingan sahaja. Petak hanya untuk bulan ini.', 'A past month: crop and rounds only. Lots are for the current month.') + '</p>') +
-      lab('Disiplin harian', 'Daily keying') + daysCard(month, data) +
+    return (top ? lab('Aras 1 · ' + estName(estate) + ' hari ini', 'Level 1 · ' + estName(estate) + ' today', ['Pemilik · Pengurus', 'Owner · Manager']) + topCard(estate, month, cal, data, summary) : '') +
+      (cur ? lab(opt.rawat ? 'Ikut kerja · tekan blok untuk petak' : 'Aras 2 · Ikut kerja · tekan blok untuk petak', opt.rawat ? 'By job · tap a block for its lots' : 'Level 2 · By job · tap a block for its lots', ['semua', 'everyone']) + jobs : '<p class="hint">' + EA.t('Bulan lepas: hasil dan pusingan sahaja. Petak hanya untuk bulan ini.', 'A past month: crop and rounds only. Lots are for the current month.') + '</p>') +
+      (top ? lab('Disiplin harian', 'Daily keying') + daysCard(month, data) : '') +
       '<p class="hint">' + EA.t('Lihat sahaja. Rancangan dari bajet di pejabat; siap dari kerja yang dikunci ikut petak · dikemas kini ', 'View only. Plan from the budget in the office; done from the work keyed by lot · updated ') + esc(data.at || '') + '</p>';
   }
   async function refresh(estate, month, after) {

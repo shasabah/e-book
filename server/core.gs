@@ -895,10 +895,12 @@ function history_(estate, month) {
       if (!c.versions.length) v.changes = [];                // the first save is the chit itself, not a change
       c.versions.push({ at: v.at, by: v.by, changes: v.changes });
     });
+  // Rekod susun baru, Part B: who keyed the work, the DN and the ticket, by name, with the time ("Siapa kunci?")
+  function who(r) { return un[r.keyed_by] || String(r.keyed_by || ''); }
   readRows_('FH_JOBDAY', estate).standing.forEach(function (r) {
     if (!inM(r.date)) return;
     day(r.date).work.push({ task: r.task_code, block: r.block, lots: r.lots, workers: Number(r.workers) || 0, qty: r.qty, unit: r.unit,
-      bunches: r.bunches, status: r.job_status, reason: r.reason, progress: r.progress, target: r.target });
+      bunches: r.bunches, status: r.job_status, reason: r.reason, progress: r.progress, target: r.target, by: who(r), kat: String(r.keyed_at || '') });
   });
   standingRows_('FH_WORK', estate).forEach(function (r) {
     if (inM(r.date) && r.task_code === HARVEST_CODE) { var dd = day(r.date); dd.harvest += Number(r.bunches) || 0; if (!live_(r)) dd.imp = true; }
@@ -907,11 +909,11 @@ function history_(estate, month) {
   standingRows_('FH_DISPATCH', estate).forEach(function (r) {
     if (!inM(r.date) || !r.trip) return;
     var t = trips[r.trip];
-    if (!t) { t = trips[r.trip] = { trip: r.trip, dn: r.dn_no, lorry: r.lorry, mill: r.mill, bunches: 0, ticket: null }; day(r.date).lorries.push(t); }
+    if (!t) { t = trips[r.trip] = { trip: r.trip, dn: r.dn_no, lorry: r.lorry, mill: r.mill, bunches: 0, ticket: null, by: who(r), kat: String(r.keyed_at || '') }; day(r.date).lorries.push(t); }
     t.bunches += Number(r.bunches) || 0;
   });
   standingRows_('FH_TICKET', estate).forEach(function (r) {
-    var t = { no: r.ticket_no, trip: r.trip, mt: Number(r.nett_mt) || 0, bunches: Number(r.bunches) || 0, abw: Number(r.abw_kg) || 0, date: r.date };
+    var t = { no: r.ticket_no, trip: r.trip, mt: Number(r.nett_mt) || 0, bunches: Number(r.bunches) || 0, abw: Number(r.abw_kg) || 0, date: r.date, by: who(r), kat: String(r.keyed_at || '') };
     if (r.trip && trips[r.trip]) trips[r.trip].ticket = t;
     else if (inM(r.date) && !r.trip) { day(r.date).tickets.push(t); if (!live_(r)) day(r.date).imp = true; }
   });

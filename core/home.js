@@ -791,14 +791,16 @@
     }
     return '';
   }
+  function fhIn(G) { return G.some(function (g) { return g.k === 'hari'; }); }
   function rekodHtml(u, estate, G) {
     var H = EA.fh.history, m = EA.fh.recMonth(), now = EA.today().slice(0, 7), g = G.filter(function (x) { return x.k === rkG && x.L.length > 1; })[0];
     if (!G.length) return '<h2 class="sec-h"><span class="inline"><span class="bm">Rekod</span> · <span class="en">Records</span></span></h2><p class="hint">' + EA.t('Tiada rekod untuk ' + esc(estate) + ' lagi.', 'No records for ' + esc(estate) + ' yet.') + '</p>';
     var mon = '<div class="mstep rk2-mon" role="group" aria-label="' + EA.t('Bulan', 'Month') + '"><button type="button" id="rk2-prev" aria-label="' + EA.t('Bulan sebelum', 'Month before') + '"' + (m <= H.first ? ' disabled' : '') + '>‹</button>' +
-      '<button type="button" class="m" id="rk2-pick"><b>' + esc(H.monthLong(m)) + ' ▾</b></button><button type="button" id="rk2-next" aria-label="' + EA.t('Bulan selepas', 'Month after') + '"' + (m >= now ? ' disabled' : '') + '>›</button></div>';
+      '<button type="button" class="m" id="rk2-pick"><b>' + esc(H.monthLong(m)) + ' ▾</b></button><button type="button" id="rk2-next" aria-label="' + EA.t('Bulan selepas', 'Month after') + '"' + (m >= now ? ' disabled' : '') + '>›</button>' + (g || !fhIn(G) || !EA.fh.recFind ? '' : '<button type="button" id="rk2-find" class="rk2-find" aria-label="' + EA.t('Cari tiket, DN, lori atau nama', 'Find a ticket, DN, lorry or name') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg></button>') + '</div>';
+    var last = fhIn(G) && EA.fh.history.last ? EA.fh.history.last(u, estate) : null;
     if (g) return '<div class="rk2-top"><button type="button" class="rk2-back" id="rk2-back" aria-label="' + EA.t('Balik', 'Back') + '">‹</button><h2>' + esc(g.n) + '<small>' + esc(g.q) + '</small></h2></div>' + mon +
       '<div class="rk2-lines">' + g.L.map(function (l) { return '<button type="button" data-rl="' + l.k + '"><span><b>' + esc(l.n) + '</b>' + (l.s ? '<small>' + esc(l.s) + '</small>' : '') + '</span><i aria-hidden="true">›</i></button>'; }).join('') + '</div>';
-    return '<h2 class="sec-h"><span class="inline"><span class="bm">Rekod</span> · <span class="en">Records</span></span></h2>' + mon +
+    return '<div class="rk2-head"><h2 class="sec-h"><span class="inline"><span class="bm">Rekod</span> · <span class="en">Records</span></span></h2>' + (last ? '<button type="button" id="rk2-last">' + EA.t('Sambung: ', 'Continue: ') + last.n + ' ›</button>' : '') + '</div>' + mon +
       '<div class="rk2-grid">' + G.map(function (x, i) {
         var f = rekodFact(x, estate, m);
         return '<button type="button" class="rk2-t' + (x.k === 'borang' ? ' ck' : '') + (G.length % 2 && i === G.length - 1 ? ' wide' : '') + '" data-rg="' + x.k + '"><span class="mk" aria-hidden="true">' + x.mk + '</span><i aria-hidden="true">›</i><b>' + esc(x.n) + '</b><small>' + esc(x.q) + '</small>' + (f ? '<em>' + esc(f) + '</em>' : '') + '</button>';
@@ -816,6 +818,8 @@
     if (q('#rk2-prev')) q('#rk2-prev').onclick = function () { month(step(-1)); };
     if (q('#rk2-next')) q('#rk2-next').onclick = function () { month(step(1)); };
     if (q('#rk2-pick')) q('#rk2-pick').onclick = function () { EA.fh.history.pick(month); };
+    if (q('#rk2-find')) q('#rk2-find').onclick = function () { EA.fh.recFind(estate); };
+    if (q('#rk2-last')) q('#rk2-last').onclick = function () { var x = EA.fh.history.last(u, estate); if (x) EA.fh.recResume(x); };
     if (q('#rk2-back')) q('#rk2-back').onclick = function () { rkG = ''; again(); };
     box.querySelectorAll('[data-rg]').forEach(function (b) { b.onclick = function () {
       var g = G.filter(function (x) { return x.k === b.dataset.rg; })[0]; if (!g) return;

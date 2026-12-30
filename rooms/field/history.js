@@ -47,14 +47,14 @@
       if (s.estate !== estate || !s.rec) return;
       var d = day(s.date); d.local.work = true;
       (s.rec.jobs || []).forEach(function (j) {
-        d.work.push({ task: j.task_code, block: j.block, lots: j.lots, workers: j.workers, qty: j.qty, unit: j.unit, bunches: j.bunches, status: j.status, reason: j.reason, progress: j.progress, target: j.target });
+        d.work.push({ task: j.task_code, block: j.block, lots: j.lots, workers: j.workers, qty: j.qty, unit: j.unit, bunches: j.bunches, status: j.status, reason: j.reason, progress: j.progress, target: j.target, by: s.rec.keyedName || '', kat: s.rec.at || '' });
       });
       (s.rec.lines || []).forEach(function (l) { if (l.task_code === EA.lists.HARVEST) d.harvest += num(l.bunches); });
     });
     var tickets = {};
     EA.local.get('fh.tickets', []).forEach(function (t) {
       if (t.estate !== estate) return;
-      var x = { no: t.ticket_no, trip: t.trip, mt: num(t.nett), bunches: num(t.bunches), abw: num(t.abw), date: t.date };
+      var x = { no: t.ticket_no, trip: t.trip, mt: num(t.nett), bunches: num(t.bunches), abw: num(t.abw), date: t.date, by: t.keyedName || '', kat: t.at || '' };
       if (t.trip) tickets[t.trip] = x; else day(t.date).tickets.push(x);
     });
     EA.local.get('fh.collect', []).forEach(function (s) {
@@ -79,6 +79,7 @@
       if (l.local.work) { o.work = l.work; o.harvest = l.harvest; }
       l.lorries.forEach(function (x) {
         var had = o.lorries.find(function (y) { return y.trip === x.trip; });
+        if (had && !x.by && had.by) { x.by = had.by; x.kat = had.kat; }
         if (had && !x.ticket && had.ticket) x.ticket = had.ticket;          // the ticket keyed on the clerk's phone
         o.lorries = o.lorries.filter(function (y) { return y.trip !== x.trip; }).concat([x]);
       });
@@ -254,7 +255,8 @@
   function wireMain(prog, org, list, cr, rain, forms, kadar) {
     var thisMonth = ym(new Date());
     el.querySelectorAll('[data-view]').forEach(function (b) { b.onclick = function () { view = b.dataset.view; if (EA.fh.peopleReset) EA.fh.peopleReset(); render(el, ctx); }; });
-    $('#hs-back').onclick = function () { location.hash = ''; };
+    $('#hs-back').onclick = function () { if (pop()) return; location.hash = ''; };
+    if (via !== 'lapor') remember(title());
     function go(m) { month = m; if (EA.fh.peopleReset) EA.fh.peopleReset(); render(el, ctx); }
     $('#hs-prev').onclick = function () { if (month > FIRST_MONTH) go(addMonths(month, -1)); };
     $('#hs-next').onclick = function () { if (month < thisMonth) go(addMonths(month, 1)); };
@@ -314,6 +316,7 @@
         g.days.map(function (d) { return d.missing ? missLine(d) : dayLine(d); }).join('') + '</div>';
     }).join('');
   }
+  function rainOf(d) { var c = d.chits.length ? d.chits[d.chits.length - 1] : null; return !c || c.rain === '' || c.rain == null ? null : num(c.rain); }
   function dayLine(d) {
     var f = dayFacts(d), today = EA.today();
     var hasChit = d.chits.length > 0, hasWork = d.work.length > 0, hasLorry = d.lorries.length + d.tickets.length > 0;
@@ -325,6 +328,7 @@
     var sub = f.corrected ? EA.t('dibetulkan ', 'corrected ') + f.corrected + '×' : d.imp && !d.chits.some(function (c) { return !c.imp; }) ? '<i class="rk-old">' + EA.t('Data lama', 'Old data') + '</i>' : rest ? EA.t('tiada tuaian', 'no harvest') : f.noTicket ? EA.t('belum ada tiket', 'no ticket yet') : '';
     var rows = f.working + f.away;
     var at = areaTags(curCr, d.date); if (at) sub = at + (sub ? ' · ' + sub : '');   // v1.137: the day's area(s)
+    if (lay() && rainOf(d) > 0) sub = '<i class="rk-rain">' + EA.t('hujan ', 'rain ') + rainOf(d) + ' mm</i>' + (sub ? ' · ' + sub : '');   // the gauge reading of that morning
     // v1.43 TUTUP HARI: the day's close from the office (closed · open · reopened for a fix).
     if (d.close === 'closed') sub = (sub ? sub + ' · ' : '') + '<i class="rk-closed">' + EA.t('ditutup', 'closed') + '</i>';
     else if (d.close === 'reopened' || d.close === 'fixing') sub = (sub ? sub + ' · ' : '') + '<i class="rk-open">' + EA.t('dibuka semula', 'reopened') + '</i>';
@@ -398,6 +402,154 @@
     if (el && document.body.contains(el) && !el.hidden && month === m && ctx.estate === est) { quiet = true; try { render(el, ctx); } finally { quiet = false; } }
   }
 
+  // ---------- Rekod susun baru, Part B (Brief_Rekod_Susun_Baru v1.0 §3c and §5): no dead ends, who keyed it, find, continue ----------
+  // A ticket, DN, name, block or date on a page is a link. Every link remembers the page it left, so BALIK goes back there.
+  var trail = [], LAST = 'ea.rekod.last', dayNow = null;
+  function onPage() { return !!(el && ctx && location.hash.indexOf('field-harvest/history') >= 0 && document.body.contains(el) && !el.hidden); }
+  function now() { return { view: view, detail: detail, openDay: openDay, month: month, via: via, byBlock: byBlock, man: EA.fh.peopleAt ? EA.fh.peopleAt() : '', y: window.scrollY || 0 }; }
+  function put(o) { view = o.view || ''; detail = o.detail || ''; openDay = o.openDay || ''; month = o.month || month; via = o.via || via; byBlock = !!o.byBlock; if (EA.fh.peopleReset) EA.fh.peopleReset(); if (o.man && EA.fh.peopleOpen) EA.fh.peopleOpen(o.man); }
+  function pop() { if (!trail.length) return false; var o = trail.pop(); put(o); render(el, ctx); window.scrollTo(0, o.y || 0); return true; }
+  EA.fh.recBack = pop;
+  function leap(est, o) {   // o: { day } | { detail, month } | { view, month, man }
+    ui().closeSheet();
+    var m = o.month || (o.day ? o.day.slice(0, 7) : month);
+    if (onPage() && ctx.estate === est) { trail.push(now()); put({ view: o.view, detail: o.detail, openDay: o.day, month: m, man: o.man, via: via }); render(el, ctx); window.scrollTo(0, 0); return; }
+    EA.fh.history.open({ view: o.view, detail: o.detail, day: o.day, month: m, man: o.man }); location.hash = 'field-harvest/history';
+  }
+  function remember(label) { if (lay() && via !== 'lapor') EA.local.set(LAST, { u: ctx.user.code, e: ctx.estate, d: EA.today(), n: label, s: now() }); }
+  EA.fh.recResume = function (x) { var s = x.s || {}; EA.fh.history.open({ view: s.view, detail: s.detail, day: s.openDay, month: s.month, man: s.man }); location.hash = 'field-harvest/history'; };
+  // A line that opens something is a button; without a link, or in the old layout, it is the plain line of before.
+  function row(link, inner) { return link && lay() ? '<button type="button" class="rk-job rk-go" ' + link + '>' + inner + '<i class="rk-ar" aria-hidden="true">›</i></button>' : '<div class="rk-job">' + inner + '</div>'; }
+  function dmy(iso) { return Number(String(iso).slice(8, 10)) + '/' + Number(String(iso).slice(5, 7)); }
+  function keyed(x, imp) {
+    if (imp) return EA.t('Data lama, dari fail ladang', 'Old data, from the estate files');
+    if (!x || !x.by) return EA.t('Belum diketahui di telefon ini', 'Not known on this phone yet');
+    var k = String(x.kat || ''), t = (k.match(/(\d\d:\d\d)/) || [])[1] || '', d = /^\d{4}-\d\d-\d\d/.test(k) ? dmy(k) + (t ? ', ' : '') : '';
+    return x.by + (d || t ? ' · ' + d + t : '');
+  }
+  function line(a, b, bad) { return '<div class="hrow"><span>' + a + '</span><b' + (bad ? ' class="bad-text"' : '') + '>' + b + '</b></div>'; }
+  function btn(id, bm, en) { return '<button type="button" class="btn btn-ghost" id="' + id + '">' + en.toUpperCase() + '<small>' + bm.toUpperCase() + '</small></button>'; }
+  // Who keyed each part of one day: the chit, the work, the DN, the ticket, the close.
+  function whoSheet(d) {
+    var c = d.chits.length ? d.chits[d.chits.length - 1] : null, tk = d.lorries.map(function (x) { return x.ticket; }).filter(Boolean).concat(d.tickets);
+    function many(a) { var s = []; a.forEach(function (x) { var k = keyed(x, d.imp); if (s.indexOf(k) < 0) s.push(k); }); return s.length > 3 ? s.slice(0, 3).map(esc).join('<br>') + '<br>+' + (s.length - 3) : s.map(esc).join('<br>'); }
+    ui().openSheet('<h2 id="sheet-title">' + EA.t('Siapa kunci? · ', 'Who keyed it? · ') + esc(shortDay(d.date)) + '</h2>' +
+      (c ? line('Chit', esc(keyed({ by: c.byName || c.by, kat: c.at }, c.imp)) + ((c.versions || []).length > 1 ? '<br>' + EA.t('dibetulkan ', 'corrected ') + (c.versions.length - 1) + '×' : '')) : line('Chit', EA.t('tiada', 'none'))) +
+      line(EA.t('Kerja', 'Work'), d.work.length ? many(d.work) : EA.t('tiada', 'none')) + line('DN', d.lorries.length ? many(d.lorries) : EA.t('tiada', 'none')) + line(EA.t('Tiket', 'Ticket'), tk.length ? many(tk) : EA.t('tiada', 'none')) +
+      line(EA.t('Tutup hari', 'Day close'), d.close === 'closed' ? esc(keyed({ by: d.closeBy, kat: d.closeAt })) : EA.t('belum', 'not yet')) +
+      '<p class="hint">' + EA.t('Nombor salah? Orang yang kunci betulkan di skrinnya, bukan di sini.', 'A wrong number? The person who keyed it corrects it on his own screen, not here.') + '</p>');
+  }
+  // Every lorry and ticket this phone holds for one month: the day list and the crop answer say the same lorry in two ways.
+  function recsOf(est, m) {
+    var out = [], byNo = {}, cr = crop(est, m);
+    merged(est, m).forEach(function (d) {
+      d.lorries.forEach(function (x) { var t = x.ticket, r = { trip: x.trip, dn: String(x.dn || ''), day: d.date, lorry: x.lorry || '', mill: x.mill || '', bunches: num(x.bunches), dnBy: x, imp: !!d.imp, no: t ? String(t.no) : '', t: t }; if (t) byNo[r.no] = r; out.push(r); });
+      d.tickets.forEach(function (t) { var r = { dn: '', day: '', lorry: '', mill: '', bunches: num(t.bunches), imp: !!d.imp, no: String(t.no), t: t }; byNo[r.no] = r; out.push(r); });
+    });
+    (cr && cr.tickets || []).forEach(function (c) {
+      var r = byNo[String(c.no)];
+      if (!r) { r = { dn: '', day: '', lorry: '', mill: '', bunches: num(c.bunches), imp: !!c.imp, no: String(c.no), t: { no: c.no, mt: c.nett, abw: c.abw, date: c.date } }; byNo[r.no] = r; out.push(r); }
+      r.c = c; r.dn = r.dn || c.dn; r.lorry = r.lorry || c.lorry; r.mill = r.mill || c.mill; r.bunches = r.bunches || num(c.bunches);
+    });
+    return out;
+  }
+  function noTicketLate(day) {   // a ticket is due by 10:00 am on the next working day
+    var d = new Date(day + 'T00:00:00'), i = 0, s;
+    do { d.setDate(d.getDate() + 1); s = ym(d) + '-' + String(d.getDate()).padStart(2, '0'); } while ((d.getDay() === 0 || (EA.lists.holidays || []).indexOf(s) >= 0) && ++i < 10);
+    d.setHours(10, 0, 0, 0); return new Date() > d;
+  }
+  // One lorry: its DN and its mill ticket together, who keyed each, and the way to its day.
+  function recSheet(est, r) {
+    var t = r.t, c = r.c || {}, on = r.day || (t && t.date) || '', late = !t && !r.imp && noTicketLate(r.day);
+    ui().openSheet('<h2 id="sheet-title">' + (r.no ? EA.t('Tiket ', 'Ticket ') + esc(r.no) : 'DN ' + esc(r.dn || '—')) + '</h2>' +
+      (t ? '' : '<p class="msg' + (late ? '' : ' ok-msg') + '">' + (late ? EA.t('Tiada tiket. Kerani kunci tiket lori ini.', 'No ticket. The clerk keys this lorry\'s ticket.') : EA.t('Tiket belum sampai masa.', 'The ticket is not due yet.')) + '</p>') +
+      line('DN', esc(r.dn || '—') + (r.day ? ' · ' + dmy(r.day) : '')) + line(EA.t('Lori', 'Lorry'), esc(r.lorry || '—')) + line(EA.t('Kilang', 'Mill'), esc(r.mill || '—')) + line(EA.t('Tandan', 'Bunches'), r.bunches ? n0(r.bunches) : '—') +
+      (t ? line(EA.t('Bersih', 'Nett'), f2(t.mt) + ' MT') + (num(c.w1) ? line(EA.t('Timbang 1 / 2', 'Weight 1 / 2'), f2(c.w1 / 1000) + ' / ' + f2(num(c.w2) / 1000) + ' MT') : '') + line('ABW', num(t.abw || c.abw) ? num(t.abw || c.abw).toFixed(2) + ' kg' : '—') + (c.rej != null ? line('Reject', String(c.rej)) : '') + line(EA.t('Tarikh tiket', 'Ticket date'), dmy(t.date)) : '') +
+      (r.dnBy ? line(EA.t('DN dikunci', 'DN keyed'), esc(keyed(r.dnBy, r.imp))) : '') + (t ? line(EA.t('Tiket dikunci', 'Ticket keyed'), esc(keyed(t, r.imp))) : '') +
+      '<div class="actions">' + (on && !(onPage() && openDay === on) ? btn('rc-day', 'Buka hari ' + dmy(on), 'Open day ' + dmy(on)) : '') + (on && !(onPage() && detail === 'mt') ? btn('rc-list', 'Semua tiket', 'All tickets') : '') + '</div>',
+      function (s) {
+        var a = s.querySelector('#rc-day'), b = s.querySelector('#rc-list');
+        if (a) a.onclick = function () { leap(est, { day: on }); };
+        if (b) b.onclick = function () { leap(est, { detail: 'mt', month: (t && t.date || on).slice(0, 7) }); };
+      });
+  }
+  function jobSheet(d, task, block) {
+    var ws = d.work.filter(function (w) { return w.task === task && String(w.block) === block; }), harvest = task === EA.lists.HARVEST;
+    ui().openSheet('<h2 id="sheet-title">' + esc(jobName(task)) + ' · Blk ' + esc(block) + '</h2>' + line(EA.t('Hari', 'Day'), esc(shortDay(d.date))) +
+      line(EA.t('Dikunci', 'Keyed'), ws.length ? esc(keyed(ws[0], d.imp)) : EA.t('kerja belum dikunci', 'the work is not keyed yet')) + (ws.length && ws[0].lots ? line(EA.t('Petak', 'Lots'), esc(ws[0].lots)) : '') +
+      '<div class="actions">' + btn('jb-go', harvest ? 'Hari tuai semua blok' : 'Rawatan ikut blok', harvest ? 'Harvest days by block' : 'Upkeep by block') + '</div>',
+      function (s) { s.querySelector('#jb-go').onclick = function () { leap(ctx.estate, harvest ? { detail: 'hari', month: d.date.slice(0, 7) } : { view: 'prog', month: d.date.slice(0, 7) }); }; });
+  }
+  // Lorries that went out and have no ticket: red, on top of the tickets. Before, such a lorry was simply not in the list.
+  function missingCard() {
+    var L = recsOf(ctx.estate, month).filter(function (r) { return !r.t && !r.imp && r.day; }).sort(function (a, b) { return a.day < b.day ? -1 : 1; }), late = L.filter(function (r) { return noTicketLate(r.day); });
+    if (!late.length) return '';
+    return '<section class="card rk-card rk-miss"><h2>' + EA.t('Lori tiada tiket', 'Lorries with no ticket') + '<small>' + late.length + '</small></h2>' + late.map(function (r) { return row('data-rktrip="' + esc(r.trip) + '"', '<div><b>DN ' + esc(r.dn || '—') + ' · ' + dmy(r.day) + '</b><small>' + esc(r.lorry) + ' · ' + n0(r.bunches) + EA.t(' tandan · ', ' bunches · ') + esc(r.mill) + '</small></div>'); }).join('') + '</section>';
+  }
+  // One listener for every link; the pages draw themselves again and again.
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('[data-rkno],[data-rktrip],[data-rkday],[data-rkman],[data-rkjob],[data-rkwho]') : null;
+    if (!b || !onPage() || !el.contains(b) || !lay()) return;
+    var x = b.dataset, m = openDay ? openDay.slice(0, 7) : month;
+    if (x.rkday) return leap(ctx.estate, { day: x.rkday });
+    if (x.rkman) return leap(ctx.estate, { view: 'org', month: m, man: x.rkman });
+    if (x.rkwho && dayNow) return whoSheet(dayNow);
+    if (x.rkjob && dayNow) { var p = x.rkjob.split('|'); return jobSheet(dayNow, p[0], p[1]); }
+    var r = recsOf(ctx.estate, m).filter(function (q) { return x.rktrip ? q.trip === x.rktrip : q.no === x.rkno; })[0];
+    if (r) recSheet(ctx.estate, r);
+  });
+  document.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.dataset && ev.target.dataset.rkwho) { ev.preventDefault(); ev.target.click(); } });
+  // Find: a ticket, a DN, a lorry or a name, in the months this phone already holds. The office is asked only for a month he taps.
+  function heldMonths(est) { var out = [], m = ym(new Date()), i = 0; while (m >= FIRST_MONTH && i++ < 60) { if (EA.local.get(K.cache + est + '.' + m, null) || crop(est, m)) out.push(m); m = addMonths(m, -1); } return out; }
+  function find(est, q) {
+    q = String(q || '').trim().toLowerCase(); var out = [], seen = {}, plain = q.replace(/[^a-z0-9]/g, '');
+    if (q.length < 2) return out;
+    var ms = heldMonths(est), cur = ym(new Date()); if (ms.indexOf(cur) < 0) ms.unshift(cur);
+    function has(v) { v = String(v || '').toLowerCase(); return !!plain && v.replace(/[^a-z0-9]/g, '').indexOf(plain) >= 0; }
+    ms.forEach(function (m) {
+      recsOf(est, m).forEach(function (r) {
+        if (!has(r.no) && !has(r.dn) && !has(r.lorry)) return;
+        var k = (r.no || 'DN' + r.dn) + (r.day || r.t && r.t.date); if (seen[k]) return; seen[k] = 1;
+        out.push({ kind: 'rec', r: r, exact: r.no.toLowerCase() === q || r.dn.toLowerCase() === q, date: r.day || r.t.date });
+      });
+      var men = {}; merged(est, m).forEach(function (d) { d.chits.forEach(function (c) { c.rows.forEach(function (x) { men[x.worker_id] = person(x.worker_id); }); }); });
+      ((crop(est, m) || {}).harvesters || []).forEach(function (h) { men[h.id] = h.name; });
+      Object.keys(men).forEach(function (id) { if (seen['m' + id] || (String(men[id]).toLowerCase().indexOf(q) < 0 && id.toLowerCase() !== q)) return; seen['m' + id] = 1; out.push({ kind: 'man', id: id, name: men[id], month: m, date: m + '-32' }); });
+    });
+    return out.sort(function (a, b) { return (b.exact ? 1 : 0) - (a.exact ? 1 : 0) || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0); }).slice(0, 30);
+  }
+  async function loadMonth(est, m) {
+    if (!EA.sendLink() || !navigator.onLine) return false;
+    var a = await Promise.all([EA.ask('history', { estate: est, month: m }), EA.ask('crop', { estate: est, month: m })]);
+    if (a[0] && a[0].days) EA.local.set(K.cache + est + '.' + m, { at: a[0].at, days: a[0].days });
+    if (a[1] && a[1].harvesters) EA.local.set(KC + est + '.' + m, a[1]);
+    return !!(a[0] && a[0].days);
+  }
+  EA.fh.recFind = function (est) {
+    function monthsText() { var h = heldMonths(est); return h.length ? EA.t('Dicari dalam: ', 'Searched in: ') + h.map(monthLabel).join(', ') : EA.t('Belum ada bulan di telefon ini.', 'No month on this phone yet.'); }
+    ui().openSheet('<h2 id="sheet-title">' + EA.t('Cari', 'Find') + '</h2><input id="rf-q" type="search" autocomplete="off" aria-label="' + EA.t('Tiket, DN, lori atau nama', 'Ticket, DN, lorry or name') + '" placeholder="' + EA.t('Tiket, DN, lori atau nama', 'Ticket, DN, lorry or name') + '"><div id="rf-out"></div><p class="hint" id="rf-m"></p>' +
+      '<button type="button" class="btn btn-ghost" id="rf-more">SEARCH ONE MORE MONTH<small>CARI SEBULAN LAGI</small></button>',
+      function (s) {
+        var q = s.querySelector('#rf-q'), out = s.querySelector('#rf-out'), more = s.querySelector('#rf-more'), L = [];
+        function next() { var m = ym(new Date()), h = heldMonths(est); while (h.indexOf(m) >= 0) m = addMonths(m, -1); return m >= FIRST_MONTH ? m : ''; }
+        function draw() {
+          L = find(est, q.value); s.querySelector('#rf-m').textContent = monthsText(); more.hidden = !next();
+          out.innerHTML = q.value.trim().length < 2 ? '' : L.length ? L.map(function (x, i) {
+            var r = x.r;
+            return '<button type="button" class="rk-job rk-go" data-rf="' + i + '"><div>' + (x.kind === 'man' ? '<b>' + esc(x.name) + '</b><small>' + EA.t('Kehadiran ', 'Attendance ') + esc(monthLabel(x.month)) + '</small>' :
+              '<b>' + (r.no ? EA.t('Tiket ', 'Ticket ') + esc(r.no) : 'DN ' + esc(r.dn)) + '</b><small>' + (r.no && r.dn ? 'DN ' + esc(r.dn) + ' · ' : '') + dmy(x.date) + ' · ' + esc(r.lorry || '—') + (r.t ? ' · ' + f2(r.t.mt) + ' MT' : ' · ' + EA.t('tiada tiket', 'no ticket')) + '</small>') + '</div><i class="rk-ar" aria-hidden="true">›</i></button>';
+          }).join('') : '<p class="hint">' + EA.t('Tidak jumpa.', 'Nothing found.') + '</p>';
+          out.querySelectorAll('[data-rf]').forEach(function (b) { b.onclick = function () { var x = L[Number(b.dataset.rf)]; if (x.kind === 'man') leap(est, { view: 'org', month: x.month, man: x.id }); else recSheet(est, x.r); }; });
+        }
+        q.oninput = draw; draw();
+        more.onclick = async function () {
+          var m = next(); if (!m || more.disabled) return; more.disabled = true; s.querySelector('#rf-m').textContent = EA.t('Memuat ', 'Loading ') + monthLabel(m) + '…';
+          var ok = false; try { ok = await loadMonth(est, m); } catch (e) {} more.disabled = false;
+          if (!document.body.contains(q)) return; draw(); if (!ok) s.querySelector('#rf-m').textContent = EA.t('Perlu isyarat. Cuba lagi.', 'Needs signal. Try again.');
+        };
+      });
+  };
+
   // ---------- one day: one page, no tabs (v1.26) ----------
   function renderDay() {
     var d = merged(ctx.estate, openDay.slice(0, 7)).find(function (x) { return x.date === openDay; });
@@ -407,12 +559,13 @@
     var who = chit ? (chit.byName || chit.by || '') : '';
     var sub = esc(ctx.estate) + (chit && chit.at ? ' · chit ' + esc(chit.at) : '') + (who && !oldOnly ? ' · ' + esc(who) : '') + (oldOnly ? ' · <i class="rk-old">' + EA.t('Data lama', 'Old data') + '</i> ' + EA.t('dari fail ladang', 'from the estate files') : '');
     var cr = crop(ctx.estate, openDay.slice(0, 7)), dayN = Number(openDay.slice(8, 10));
-    var harv = cr ? cr.harvesters.filter(function (h) { return num(h.days[dayN]) > 0; }).map(function (h) { return { name: h.name, b: num(h.days[dayN]) }; }) : [];
+    var harv = cr ? cr.harvesters.filter(function (h) { return num(h.days[dayN]) > 0; }).map(function (h) { return { id: h.id, name: h.name, b: num(h.days[dayN]) }; }) : [];
     var rows = f.working + f.away;
     var h = head(esc(dayLabel(d.date)), sub, 'hs-up') +
-      '<div class="rk-strip"><div><b>' + (rows ? f.working + ' / ' + rows : '—') + '</b><small>' + EA.t('hadir', 'present') + '</small></div>' +
+      (lay() ? '<div class="rk-strip" role="button" tabindex="0" data-rkwho="1" aria-label="' + EA.t('Siapa kunci?', 'Who keyed it?') + '"><div><b>' : '<div class="rk-strip"><div><b>') + (rows ? f.working + ' / ' + rows : '—') + '</b><small>' + EA.t('hadir', 'present') + '</small></div>' +
       '<div><b>' + (d.harvest ? n0(d.harvest) : '—') + '</b><small>' + EA.t('tandan', 'bunches') + '</small></div>' +
       '<div><b>' + (f.mt ? f2(f.mt) : '—') + '</b><small>' + (d.lorries.length + d.tickets.length) + EA.t(' lori · MT', ' lorry · MT') + '</small></div></div>' +
+      (lay() ? '<p class="hint rk-under">' + (rainOf(d) != null ? EA.t('Hujan ', 'Rain ') + rainOf(d) + ' mm · ' : '') + EA.t('Tekan nombor: siapa kunci', 'Tap a number: who keyed it') + '</p>' : '') +
       jobsCard(d, chit) + (harv.length ? harvCard(harv) : '') + lorryCard(d, f);
     if (f.corrected) h += '<button type="button" class="card rk-fix" id="rk-fix"><span>' + EA.t('Chit dibetulkan ', 'Chit corrected ') + f.corrected + '×</span><b>' + EA.t('LIHAT ›', 'SEE ›') + '</b></button>';
     // v1.32 C: the clerk (or the Owner) asks the staff to fix a chit of the last 3 days.
@@ -423,7 +576,8 @@
     if (canAsk) h += '<button type="button" class="btn btn-ghost rk-ask" id="rk-ask">ASK TO FIX THIS CHIT<small>Minta betulkan chit</small></button>';
     if (chit && chit.raw) h += '<button type="button" class="btn btn-ghost rk-wa" data-wa="' + esc(chit.id) + '">WHATSAPP TEXT<small>Lihat teks WhatsApp</small></button>';
     el.innerHTML = h;
-    $('#hs-up').onclick = function () { openDay = ''; render(el, ctx); };
+    $('#hs-up').onclick = function () { if (pop()) return; openDay = ''; render(el, ctx); };
+    dayNow = lay() ? d : null; remember(EA.t('Rekod harian', 'Daily record') + ' · ' + shortDay(d.date));
     var ak = $('#rk-ask'); if (ak) ak.onclick = function () { askFix(d, chit); };
     var fx = $('#rk-fix'); if (fx) fx.onclick = function () {
       ui().openSheet('<h2 id="sheet-title">' + EA.t('Pembetulan', 'Corrections') + '</h2>' + fixPane(d) + '<div class="actions"><button class="btn btn-ghost" type="button" id="fx-close">CLOSE<small>Tutup</small></button></div>',
@@ -464,22 +618,22 @@
           if (r.status === 'not_done' && r.reason) lines.push('<span class="why">' + esc(r.reason) + '</span>');
           st = r.status === 'done' ? '<span class="pill ok">' + EA.t('Siap', 'Done') + '</span>' : r.status === 'not_done' ? '<span class="pill wait">' + EA.t('Belum siap', 'Not done') + '</span>' : '';
         } else if (!d.imp) st = '<span class="pill plain">' + EA.t('Tiada hasil', 'No result') + '</span>';
-        return '<div class="rk-job"><div><b>' + esc(jobName(j.task) + (j.block ? ' · Blk ' + j.block : '')) + '</b>' + lines.filter(String).map(function (x) { return '<small>' + (/^<span/.test(x) ? x : esc(x)) + '</small>'; }).join('') + '</div>' + st + '</div>';
+        return row(j.block ? 'data-rkjob="' + esc(j.task + '|' + j.block) + '"' : '', '<div><b>' + esc(jobName(j.task) + (j.block ? ' · Blk ' + j.block : '')) + '</b>' + lines.filter(String).map(function (x) { return '<small>' + (/^<span/.test(x) ? x : esc(x)) + '</small>'; }).join('') + '</div>' + st);
       }).join('') + (away.length ? '<p class="rk-away">' + EA.t('Tidak bekerja: ', 'Not working: ') + esc(away.join(' · ')) + '</p>' : '') + '</section>';
   }
   function harvCard(harv) {
     return '<section class="card rk-card"><h2>' + EA.t('Tuaian ikut penuai', 'Harvest by harvester') + '<small>' + harv.length + EA.t(' penuai', ' harvesters') + '</small></h2>' +
-      harv.map(function (x) { return '<div class="rk-job"><div><b>' + esc(x.name) + '</b></div><b>' + n0(x.b) + '</b></div>'; }).join('') + '</section>';
+      harv.map(function (x) { return row(x.id ? 'data-rkman="' + esc(x.id) + '"' : '', '<div><b>' + esc(x.name) + '</b></div><b>' + n0(x.b) + '</b>'); }).join('') + '</section>';
   }
   function lorryCard(d, f) {
     var n = d.lorries.length + d.tickets.length;
     var h = '<section class="card rk-card"><h2>' + EA.t('Lori & tiket', 'Lorries & tickets') + '<small>' + (n ? f2(f.mt) + ' MT' : EA.t('tiada lori hari ini', 'no lorry this day')) + '</small></h2>';
     d.lorries.forEach(function (x) {
       var t = x.ticket;
-      h += '<div class="rk-job"><div><b>DN ' + esc(x.dn || '—') + ' · ' + esc(x.lorry || '') + '</b><small>' + n0(x.bunches) + EA.t(' tandan', ' bunches') + ' · ' + esc(x.mill || '') + (t ? ' · ' + EA.t('tiket ', 'ticket ') + esc(t.no) + (t.abw ? ' · ABW ' + num(t.abw).toFixed(2) + ' kg' : '') : '') + '</small></div>' +
-        (t ? '<b class="ok-t">' + f2(t.mt) + ' MT</b>' : '<span class="chip2">' + EA.t('belum ada tiket', 'no ticket yet') + '</span>') + '</div>';
+      h += row('data-rktrip="' + esc(x.trip) + '"', '<div><b>DN ' + esc(x.dn || '—') + ' · ' + esc(x.lorry || '') + '</b><small>' + n0(x.bunches) + EA.t(' tandan', ' bunches') + ' · ' + esc(x.mill || '') + (t ? ' · ' + EA.t('tiket ', 'ticket ') + esc(t.no) + (t.abw ? ' · ABW ' + num(t.abw).toFixed(2) + ' kg' : '') : '') + '</small></div>' +
+        (t ? '<b class="ok-t">' + f2(t.mt) + ' MT</b>' : '<span class="chip2">' + EA.t('belum ada tiket', 'no ticket yet') + '</span>'));
     });
-    d.tickets.forEach(function (t) { h += '<div class="rk-job"><div><b>' + EA.t('Tiket ', 'Ticket ') + esc(t.no) + '</b><small>' + EA.t('tandan ikut lori tidak direkod', 'bunches per lorry not recorded') + '</small></div><b class="ok-t">' + f2(t.mt) + ' MT</b></div>'; });
+    d.tickets.forEach(function (t) { h += row('data-rkno="' + esc(t.no) + '"', '<div><b>' + EA.t('Tiket ', 'Ticket ') + esc(t.no) + '</b><small>' + EA.t('tandan ikut lori tidak direkod', 'bunches per lorry not recorded') + '</small></div><b class="ok-t">' + f2(t.mt) + ' MT</b>'); });
     return h + '</section>';
   }
   function changeText(ch) {
@@ -548,7 +702,8 @@
     if (lots) h += '<div id="pg-box">' + EA.fh.program.html(ctx.estate, month, { only: 'tuai' }) + '</div>';
     el.innerHTML = h;
     if (lots) EA.fh.program.wire($('#pg-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden && detail === 'hari') { quiet = true; try { renderDetail(); } finally { quiet = false; } } });
-    $('#hs-up').onclick = function () { detail = ''; if (lay() && via === 'home') { location.hash = ''; return; } render(el, ctx); };
+    remember(EA.t('Hasil', 'Crop') + ' · ' + esc(names[detail]));
+    $('#hs-up').onclick = function () { if (pop()) return; detail = ''; if (lay() && via === 'home') { location.hash = ''; return; } render(el, ctx); };
     el.querySelectorAll('[data-detail]').forEach(function (b) { b.onclick = function () { detail = b.dataset.detail; renderDetail(); }; });
     el.querySelectorAll('[data-by]').forEach(function (b) { b.onclick = function () { byBlock = b.dataset.by === 'b'; renderDetail(); }; });
     var g = el.querySelector('.rk-grid'); if (g) g.scrollLeft = g.scrollWidth;
@@ -586,7 +741,7 @@
     var col = D.map(function () { return 0; });
     rows.forEach(function (r) {
       var s = 0, m = 0;
-      h += '<tr><td class="nm">' + esc(r.name) + (r.old ? ' <i class="rk-old">' + EA.t('lama', 'old') + '</i>' : '') + '</td>' + D.map(function (d, i) { var v = num(r.days[d]); s += v; if (v) m++; col[i] += v; return '<td class="' + (v ? '' : 'z') + (d === todayN ? ' td' : '') + '">' + (v ? n0(v) : '·') + '</td>'; }).join('') +
+      h += '<tr><td class="nm">' + (r.id && !(opts && opts.print) && lay() ? '<button type="button" class="rk-lk" data-rkman="' + esc(r.id) + '">' + esc(r.name) + '</button>' : esc(r.name)) + (r.old ? ' <i class="rk-old">' + EA.t('lama', 'old') + '</i>' : '') + '</td>' + D.map(function (d, i) { var v = num(r.days[d]); s += v; if (v) m++; col[i] += v; return '<td class="' + (v ? '' : 'z') + (d === todayN ? ' td' : '') + '">' + (v ? n0(v) : '·') + '</td>'; }).join('') +
         '<td class="t">' + n0(s) + '</td><td class="t">' + (abw ? f2(s * abw / 1000) : '—') + '</td><td class="t">' + m + '</td><td class="t">' + (m ? n0(s / m) : '—') + '</td></tr>';
     });
     var all = col.reduce(function (a, b) { return a + b; }, 0), run = 0, vrun = 0;
@@ -610,10 +765,10 @@
     cr.tickets.forEach(function (x) { var k = x.mill || '—'; var o = by[k] || (by[k] = { mill: k, n: 0, mt: 0, rej: 0 }); o.n++; o.mt += num(x.nett); o.rej += num(x.rej); });
     return Object.keys(by).map(function (k) { return by[k]; });
   }
-  function ticketTable(cr) {
-    var run = 0;
+  function ticketTable(cr, link) {   // link: on the screen of the new layout a ticket opens and a date opens its day; the print has no links
+    var run = 0; link = link && lay();
     return '<table class="rk-x"><tr><th class="nm">' + EA.t('Tiket', 'Ticket') + '</th><th>' + EA.t('Tarikh', 'Date') + '</th><th>' + EA.t('Masa', 'Time') + '</th><th>' + EA.t('Kilang', 'Mill') + '</th><th>DN</th><th>' + EA.t('Timb. 1', '1st wt') + '</th><th>' + EA.t('Timb. 2', '2nd wt') + '</th><th>' + EA.t('Bersih MT', 'Nett MT') + '</th><th>' + EA.t('Hingga kini', 'To date') + '</th><th>ABW</th><th>Reject</th></tr>' +
-      cr.tickets.map(function (x) { run += num(x.nett); return '<tr><td class="nm">' + esc(x.no) + '</td><td>' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</td><td>' + esc(x.time) + '</td><td>' + esc(String(x.mill).replace(/^.*\((\w+)\)$/, '$1')) + '</td><td>' + esc(x.dn) + '</td><td>' + (x.w1 ? f2(x.w1 / 1000) : '—') + '</td><td>' + (x.w2 ? f2(x.w2 / 1000) : '—') + '</td><td class="t">' + f2(x.nett) + '</td><td>' + f2(run) + '</td><td>' + (x.abw ? num(x.abw).toFixed(2) : '—') + '</td><td>' + (x.rej || 0) + '</td></tr>'; }).join('') +
+      cr.tickets.map(function (x) { run += num(x.nett); return '<tr><td class="nm">' + (link ? '<button type="button" class="rk-lk" data-rkno="' + esc(x.no) + '">' + esc(x.no) + '</button>' : esc(x.no)) + '</td><td>' + (link ? '<button type="button" class="rk-lk" data-rkday="' + esc(x.date) + '">' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</button>' : esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7))) + '</td><td>' + esc(x.time) + '</td><td>' + esc(String(x.mill).replace(/^.*\((\w+)\)$/, '$1')) + '</td><td>' + esc(x.dn) + '</td><td>' + (x.w1 ? f2(x.w1 / 1000) : '—') + '</td><td>' + (x.w2 ? f2(x.w2 / 1000) : '—') + '</td><td class="t">' + f2(x.nett) + '</td><td>' + f2(run) + '</td><td>' + (x.abw ? num(x.abw).toFixed(2) : '—') + '</td><td>' + (x.rej || 0) + '</td></tr>'; }).join('') +
       '<tr class="tot"><td class="nm">' + EA.t('Jumlah', 'Total') + '</td><td colspan="6">' + cr.tickets.length + EA.t(' lori', ' lorries') + '</td><td>' + f2(run) + '</td><td></td><td></td><td>' + cr.tickets.reduce(function (a, x) { return a + num(x.rej); }, 0) + '</td></tr></table>';
   }
   function mtPage(cr, t) {
@@ -622,7 +777,8 @@
       '<span>' + EA.t('Patut hingga hari ini', 'Due by today') + '</span><b>' + (b.mt * workShare(month).frac).toFixed(1) + ' MT</b></div><div class="rk-bar"><i style="width:' + Math.min(100, Math.round(t.mt / b.mt * 100)) + '%"></i></div></div>'
       : '<div class="card"><p class="hint">' + EA.t('Bajet bulan ini belum dimuat di pejabat.', 'This month\'s budget is not loaded in the office yet.') + '</p></div>';
     h += '<div class="card rk-card"><h2>' + EA.t('Ikut kilang', 'By mill') + '</h2><div class="rk-mills">' + mills(cr).map(function (m) { return '<div>' + esc(m.mill) + '<b>' + f2(m.mt) + ' MT</b>' + m.n + EA.t(' lori', ' lorries') + ' · reject ' + m.rej + '</div>'; }).join('') + '</div></div>';
-    return h + (cr.tickets.length ? '<div class="rk-grid">' + ticketTable(cr) + '</div><p class="hint">' + EA.t('↔ Leret untuk timbangan, ABW dan reject.', '↔ Swipe for weights, ABW and reject.') + '</p>' : '<p class="hint">' + EA.t('Tiada tiket bulan ini.', 'No tickets this month.') + '</p>');
+    if (lay() && !cr.area) h = missingCard() + h;
+    return h + (cr.tickets.length ? '<div class="rk-grid">' + ticketTable(cr, true) + '</div><p class="hint">' + EA.t('↔ Leret untuk timbangan, ABW dan reject.', '↔ Swipe for weights, ABW and reject.') + '</p>' : '<p class="hint">' + EA.t('Tiada tiket bulan ini.', 'No tickets this month.') + '</p>');
   }
   function abwPage(cr, t) {
     var b = cr.budget, tg = b && b.abw ? b.abw : 0;
@@ -635,7 +791,7 @@
       return '<div class="' + (m.month === month ? 'on' : '') + '"><i style="height:' + Math.round(m.abw / max * 80) + 'px"></i>' + m.abw.toFixed(1) + '<br>' + esc(mon) + '</div>';
     }).join('') + '</div><p class="hint">' + EA.t('Bulan tanpa rekod tandan tidak ditunjuk.', 'Months with no bunch records are left out.') + '</p>' : '<p class="hint">' + EA.t('Belum ada.', 'None yet.') + '</p>') + '</div>';
     var withB = cr.tickets.filter(function (x) { return x.abw > 0; });
-    h += '<div class="card rk-card"><h2>' + EA.t('Ikut lori', 'By lorry') + '</h2>' + (withB.length ? withB.map(function (x) { return '<div class="rk-job"><div><b>DN ' + esc(x.dn) + ' · ' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</b><small>' + n0(x.bunches) + EA.t(' tandan · ', ' bunches · ') + f2(x.nett) + ' MT</small></div><b>' + num(x.abw).toFixed(2) + ' kg</b></div>'; }).join('')
+    h += '<div class="card rk-card"><h2>' + EA.t('Ikut lori', 'By lorry') + '</h2>' + (withB.length ? withB.map(function (x) { return row('data-rkno="' + esc(x.no) + '"', '<div><b>DN ' + esc(x.dn) + ' · ' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</b><small>' + n0(x.bunches) + EA.t(' tandan · ', ' bunches · ') + f2(x.nett) + ' MT</small></div><b>' + num(x.abw).toFixed(2) + ' kg</b>'); }).join('')
       : '<p class="hint">' + EA.t('Tandan setiap lori belum direkod bulan ini. ABW setiap lori keluar sendiri bila DN ada tandan.', 'Bunches per lorry not recorded this month yet. ABW per lorry comes by itself once a DN has bunches.') + '</p>') + '</div>';
     return h;
   }
@@ -650,7 +806,7 @@
     h += '</div><p class="hint">' + EA.t('Hijau = dituai.', 'Green = harvested.') + (noBlk ? ' ' + EA.t('Data lama tiada blok.', 'Old data has no block.') : '') + '</p></div>';
     if (blocks.length) h += '<div class="card rk-card"><h2>' + EA.t('Hari dituai', 'Days harvested') + '<small>' + EA.t('sasaran 2–3 pusingan sebulan', 'target 2–3 rounds a month') + '</small></h2>' + blocks.map(function (b) {
       var ds = Object.keys(b.days).filter(function (k) { return num(b.days[k]); }).map(Number).sort(function (a, c) { return a - c; }), lastD = ds[ds.length - 1];
-      return '<div class="rk-job"><div><b>Blk ' + esc(b.block) + '</b><small>' + (lastD ? EA.t('terakhir ', 'last ') + lastD + ' ' + EA.t(ui().monBm, ui().monEn)[Number(month.slice(5, 7)) - 1] : '') + '</small></div><b>' + ds.length + EA.t(' hari', ' days') + '</b></div>';
+      return row(lastD ? 'data-rkday="' + month + '-' + ('0' + lastD).slice(-2) + '"' : '', '<div><b>Blk ' + esc(b.block) + '</b><small>' + (lastD ? EA.t('terakhir ', 'last ') + lastD + ' ' + EA.t(ui().monBm, ui().monEn)[Number(month.slice(5, 7)) - 1] : '') + '</small></div><b>' + ds.length + EA.t(' hari', ' days') + '</b>');
     }).join('') + '</div>';
     var none = D.filter(function (d) { return !any[d]; });
     h += '<div class="card rk-card"><h2>' + EA.t('Hari tiada tuaian', 'Days with no harvest') + '<small>' + none.length + EA.t(' hari', ' days') + '</small></h2><p class="rk-away">' + (none.length ? none.join(', ') : '—') + '</p></div>';
@@ -825,10 +981,11 @@
   window.addEventListener('afterprint', function () { document.title = 'Estate Book'; });
 
   // Leaving Rekod closes the day or page that was open, so the tab always opens on the list.
-  window.addEventListener('hashchange', function () { if (location.hash.indexOf('history') < 0) { openDay = ''; detail = ''; } });
-  EA.fh.history = { render: render, reset: function () { openDay = ''; detail = ''; },
+  window.addEventListener('hashchange', function () { if (location.hash.indexOf('history') < 0) { openDay = ''; detail = ''; trail = []; } });
+  EA.fh.history = { render: render, reset: function () { openDay = ''; detail = ''; trail = []; },
     // Rekod susun baru: the home page's tiles and lines open one page straight away
-    open: function (o) { o = o || {}; view = o.view || ''; detail = o.detail || ''; openDay = ''; via = o.via || 'home'; if (EA.fh.peopleReset) EA.fh.peopleReset(); },
+    open: function (o) { o = o || {}; view = o.view || ''; detail = o.detail || ''; openDay = o.day || ''; via = o.via || 'home'; trail = []; if (o.month) month = o.month; if (EA.fh.peopleReset) EA.fh.peopleReset(); if (o.man && EA.fh.peopleOpen) EA.fh.peopleOpen(o.man); },
+    find: find, months: heldMonths, load: loadMonth, ticket: function (est, r) { recSheet(est, r); }, last: function (u, est) { var x = EA.local.get(LAST, null); return x && x.u === u.code && x.e === est && x.d === EA.today() ? x : null; },
     pick: function (go) { if (!month) month = ym(new Date()); pickMonth(Number(month.slice(0, 4)), go); }, monthLong: monthLong, first: FIRST_MONTH,
     sum: function (estate, m) { try { var list = merged(estate, m), t = totals(list, crop(estate, m)); return { days: list.length, bunches: t.bunches, mt: t.mt }; } catch (e) { return null; } } };
   EA.fh.recMonth = function (m) { if (m) month = m; if (!month) month = ym(new Date()); return month; };   // one month for every Rekod page

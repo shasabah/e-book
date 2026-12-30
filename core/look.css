@@ -1775,3 +1775,11 @@ body.papan-on #home-main > #today { display: none !important; }
 .rk2-lines button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .rk2-lines button:first-child { border-top: 0; }
 .rk2-lines span { flex: 1; min-width: 0; } .rk2-lines b { display: block; } .rk2-lines small { display: block; font-size: .875rem; color: var(--muted); }
 .fm-cal .c.first { outline: 3px solid var(--bad); outline-offset: 2px; }
+/* Rekod susun baru, Part B */
+.rk2-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; } .rk2-head .sec-h { margin: 0; }
+.rk2-head button { min-width: 0; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--ok); font: 700 .875rem/1.2 var(--font); text-align: right; cursor: pointer; }
+.mstep > .rk2-find svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; display: block; margin: 0 auto; }
+button.rk-job { width: 100%; min-height: 48px; align-items: center; border-width: 1px 0 0; background: none; color: inherit; font: inherit; font-size: .86rem; text-align: left; cursor: pointer; } .rk-go > div { flex: 1; min-width: 0; }
+.rk-ar { font-style: normal; color: var(--muted); font-size: 1.3rem; line-height: 1; } .rk-lk { min-height: 40px; padding: 0 4px 0 0; border: 0; background: none; color: var(--ok); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
+.rk-strip[data-rkwho] { cursor: pointer; } .rk-under { margin: 0 0 8px; } .rk-rain { font-style: normal; color: #1f5fa8; font-weight: 700; }
+.rk-miss { border: 1.5px solid var(--bad); } .rk-miss h2, .rk-miss .rk-job b { color: var(--bad); } #rf-q { width: 100%; min-height: 48px; padding: 8px 12px; font: inherit; font-size: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: inherit; }

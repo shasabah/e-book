@@ -178,7 +178,7 @@
     for (var d = cal.dm; d >= 1; d--) {
       var c = w.days[d]; if (!c || !c.m) continue;
       var dn = DN[new Date(month + '-' + String(d).padStart(2, '0') + 'T00:00:00').getDay()];
-      h += '<tr><td class="nm">' + dn + ' ' + d + '</td><td class="l">' + (c.m === 'H' ? (c.job ? '<b>' + esc(c.job) + '</b> <small>' + esc(jobName(c.job)) + (c.block ? ' · Blk ' + esc(c.block) : '') + (c.dr ? ' · ' + EA.t('gaji harian', 'day-rated') : '') + '</small>' : '<small>' + EA.t('hadir, kerja tiada kod', 'present, job not coded') + '</small>') + (c.noLine ? ' <i class="or-nl">' + EA.t('tiada baris kerja', 'no work line') + '</i>' : '') : '<small>' + (EA.fh.marks && EA.fh.marks[c.m] ? EA.t(EA.fh.marks[c.m][0], EA.fh.marks[c.m][1]) : c.m) + '</small>') + '</td><td>' + esc(c.qty || '') + '</td><td class="' + (c.m === 'H' ? 'or-h' : 'or-a' + c.m) + ' or-mk">' + esc(c.m) + '</td></tr>';
+      h += '<tr><td class="nm">' + (EA.baru && EA.baru('rekodbaru') ? '<button type="button" class="rk-lk" data-rkday="' + month + '-' + String(d).padStart(2, '0') + '">' + dn + ' ' + d + '</button>' : dn + ' ' + d) + '</td><td class="l">' + (c.m === 'H' ? (c.job ? '<b>' + esc(c.job) + '</b> <small>' + esc(jobName(c.job)) + (c.block ? ' · Blk ' + esc(c.block) : '') + (c.dr ? ' · ' + EA.t('gaji harian', 'day-rated') : '') + '</small>' : '<small>' + EA.t('hadir, kerja tiada kod', 'present, job not coded') + '</small>') + (c.noLine ? ' <i class="or-nl">' + EA.t('tiada baris kerja', 'no work line') + '</i>' : '') : '<small>' + (EA.fh.marks && EA.fh.marks[c.m] ? EA.t(EA.fh.marks[c.m][0], EA.fh.marks[c.m][1]) : c.m) + '</small>') + '</td><td>' + esc(c.qty || '') + '</td><td class="' + (c.m === 'H' ? 'or-h' : 'or-a' + c.m) + ' or-mk">' + esc(c.m) + '</td></tr>';
     }
     h += '</table></section><p class="hint">' + EA.t('Lihat sahaja. Dari chit pagi dan kerja harian. Ha hanya dari kerja yang dikunci di telefon ini; tandan dari pejabat.', 'View only. From the morning chit and the day\'s work. Ha only from work keyed on this phone; bunches from the office.') + '</p>';
     return h;
@@ -204,10 +204,12 @@
   function wire(box, ctx, month, redraw, list, cr) {
     box.querySelectorAll('[data-organg]').forEach(function (b) { b.onclick = function () { gang = b.dataset.organg; redraw(); }; });
     box.querySelectorAll('[data-or]').forEach(function (b) { b.onclick = function () { person = b.dataset.or; redraw(); window.scrollTo(0, 0); }; });
-    var back = box.querySelector('#or-back'); if (back) back.onclick = function () { person = ''; redraw(); };
+    var back = box.querySelector('#or-back'); if (back) back.onclick = function () { if (EA.fh.recBack && EA.fh.recBack()) return; person = ''; redraw(); };   // came by a link: back to that page
     var pb = box.querySelector('#or-print'); if (pb) pb.onclick = function () { printSheet(ctx, month, list, cr); };
   }
   EA.fh.peopleReset = function () { person = ''; };
+  EA.fh.peopleOpen = function (id) { person = id; gang = 'Semua'; };   // Rekod susun baru: a name on another page opens his month
+  EA.fh.peopleAt = function () { return person; };
 
   // ---------- A4 print: the check roll, one gang per page when Semua ----------
   function printSheet(ctx, month, list, cr) {

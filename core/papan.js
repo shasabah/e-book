@@ -15,6 +15,7 @@ window.EA = window.EA || {};
     var live = ((EA.switches() || {}).live || {})['field-harvest'] || [];
     return [est].concat(u.estates.filter(function (e) { return e !== est && e !== 'SDK' && live.indexOf(e) >= 0; }));
   }
+  P.estates = estates;   // for Rantaian hari
   // 1.155 (Brief_Muat_Harian_Kawananan v1.0; YC Lee 29 Dec 2026, 7:19 am "I still can't see the tonnage kawanna at my
   // dashboard", 7:21 am "Add dashboard"): an estate that does not key E-Book but is loaded every day as a record from its
   // Drive books. The Owner sees its tonnes this month under his own box, named as a record and left out of the total
@@ -27,11 +28,12 @@ window.EA = window.EA || {};
   }
   // Every line of every estate, the most urgent first (EA.todoItems' own order: p). The phone's own lines about the
   // person (records not sent, holidays not loaded) are the same at each estate, so they are shown once.
-  P.items = function (u, est) {
+  P.items = function (u, est, all) {   // all: with the lines that stand in the day chain (Rantaian hari)
     var out = [], once = {};
     estates(u, est).forEach(function (e) {
       var r = EA.todoItems(u, e);
       (r ? r.items : []).forEach(function (x) {
+        if (!all && EA.rantai && EA.rantai.folds(u, e, x)) return;
         var own = x.id === 'Q' || /^HOL:/.test(x.id);
         if (own) { if (once[x.id]) return; once[x.id] = 1; }
         out.push({ est: own ? '' : e, x: x, n: out.length });
@@ -41,12 +43,13 @@ window.EA = window.EA || {};
   };
   // Some estate's list has never reached this phone: the page must not say "nothing waits for you".
   P.unread = function (u, est) { return PLAIN.test(u.role) ? [] : estates(u, est).filter(function (e) { var r = EA.todoItems(u, e); return !r || !r.at; }); };
-  P.count = function (u, est) { return P.who(u, est) ? sort_(u, est).mine.length : P.items(u, est).length; };
+  P.count = function (u, est) { return P.who(u, est) ? sort_(u, est).mine.length : P.items(u, est).length + myDays(u, est); };
+  function myDays(u, est) { return EA.rantai ? EA.rantai.mine(u, est).length : 0; }
   // Late key-ins: urgent lines that open a screen this position keys (the same list as + Kunci).
   P.keyCount = function (u, est, screens) {
     if (P.who(u, est)) return 0;   // the late key-ins are the clerk's: they stand under her name
     var ks = screens.map(function (s) { return '#field-harvest' + (s[0] ? '/' + s[0] : ''); });
-    return P.items(u, est).filter(function (it) { return it.x.p <= 1 && ks.indexOf(it.x.go) >= 0; }).length;
+    return P.items(u, est).filter(function (it) { return it.x.p <= 1 && ks.indexOf(it.x.go) >= 0; }).length + myDays(u, est);
   };
   // Ask the office for each estate's lines, one at a time (EA.todoPeek lets one question out; its answer redraws the page).
   P.peek = function (u, est) { if (!PLAIN.test(u.role)) estates(u, est).forEach(function (e) { EA.todoPeek(u, e); }); };
@@ -57,7 +60,7 @@ window.EA = window.EA || {};
   P.who = function (u, est) { return !!(u && u.role === 'Owner' && P.on(u, est) && EA.baru('muka', est)); };
   var STAFF = /^(TH|RP|FO|CH|FA|LF|SF|SP|WD|MO)$/, OFFICE = /^(HQ|PH|PE|TL|HL)$/, SAME = { TO: 'TH', RO: 'RP', FW: 'FO' };
   // Lines of the same kind are joined in one: [one kind] = the words for n of them.
-  var JOIN = { TH: function (n) { return t('Tutup ' + n + ' hari', 'Close ' + n + ' days'); }, SF: function (n) { return t('Betulkan ' + n + ' chit', 'Fix ' + n + ' chits'); },
+  var JOIN = { RH: function (n) { return t(n + ' langkah hari belum siap', n + ' steps of days not finished'); }, TH: function (n) { return t('Tutup ' + n + ' hari', 'Close ' + n + ' days'); }, SF: function (n) { return t('Betulkan ' + n + ' chit', 'Fix ' + n + ' chits'); },
     DN: function (n) { return t('Kunci ' + n + ' tiket', 'Key ' + n + ' tickets'); }, ST: function (n) { return t(n + ' perubahan pekerja tunggu lulus', n + ' worker changes to approve'); } };
   function people(u, est) {
     var d = EA.lateData ? EA.lateData(u) : null, o = {};
@@ -104,6 +107,14 @@ window.EA = window.EA || {};
       }
       else mine.push(row);
     });
+    // Rantaian hari: the days themselves stand in their chain; each person's card says how many he holds
+    if (EA.rantai) estates(u, est).forEach(function (e) {
+      var l = L[e] || {};
+      EA.rantai.held(u, e).forEach(function (q) {
+        var row = { est: e, k: 'RH', q: q, x: { id: 'RH:' + q.k + ':' + q.date, p: 1, go: '', bm: q.bm, en: q.en, sub: '' } };
+        if (q.role !== 'Office') card(q.role === 'Clerk' ? l.clerk || t('Kerani', 'Clerk') : l.staff || t('Staf bertugas', 'Staff in charge'), e).rows.push(row);
+      });
+    });
     Object.keys(stuck).forEach(function (w) {
       var r = stuck[w], n = r.length;
       mine.push({ est: r[0].est, k: 'UP', x: { id: 'UP:' + w, p: 1, go: r[0].x.go, bm: short(w) + ' belum jawab selepas 3 hari kerja: ' + n + ' perkara', en: short(w) + ' has not acted for 3 working days: ' + n + (n > 1 ? ' things' : ' thing'),
@@ -125,6 +136,7 @@ window.EA = window.EA || {};
       if (!g.all) return g;
       if (g.all.length === 1) return g.all[0];
       var f = g.all[0].x, sub = g.all.map(function (r) {
+        if (r.k === 'RH') return txt_(r.x);
         if (r.k === 'TH') return dates(r.x.id) || txt_(r.x);
         if (r.k === 'DN') { var m = /DN (\S+)/.exec(r.x.bm); return m ? 'DN ' + m[1] : txt_(r.x); }
         if (r.k === 'ST') return r.x.bm.replace(/ menunggu Pengurus$/, '');
@@ -169,21 +181,21 @@ window.EA = window.EA || {};
     var on = P.on(u, est);
     box.hidden = !on;
     if (!on) { box.innerHTML = ''; return; }
-    var field = u.role === 'Staff' || u.role === 'Clerk', list = P.items(u, est), unread = P.unread(u, est), next = u.role === 'Staff' ? nextStep(u, est) : null;
+    var field = u.role === 'Staff' || u.role === 'Clerk', list = P.items(u, est), unread = P.unread(u, est), CL = [], CH = EA.rantai ? EA.rantai.html(u, est, CL) : '', turn = myDays(u, est), next = u.role === 'Staff' ? nextStep(u, est) : null;
     // The staff: what is late comes first, then the day's next step. The others: the most urgent line that has a button.
     var first = list.filter(function (it) { return !!it.x.go && (!next || it.x.p <= 1); })[0] || null, rest = list.filter(function (it) { return it !== first; });
-    var h = '<h1 class="pp-h1">' + (list.length ? list.length + t(' perkara tunggu anda', list.length > 1 ? ' things wait for you' : ' thing waits for you') : unread.length || field ? t('Hari ini', 'Today') : t('Semua siap hari ini', 'All done today')) + '</h1>' +
+    var h = '<h1 class="pp-h1">' + (list.length + turn ? list.length + turn + t(' perkara tunggu anda', list.length + turn > 1 ? ' things wait for you' : ' thing waits for you') : unread.length || field ? t('Hari ini', 'Today') : t('Semua siap hari ini', 'All done today')) + '</h1>' +
       '<p class="pp-sub">' + esc(P.dateText()) + '</p>' +
       '<div class="pp-seg" role="group">' + [['today', 'Hari ini', 'Today'], ['cal', 'Kalendar', 'Calendar']].map(function (x) { return '<button type="button" data-pt="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + t(x[1], x[2]) + '</button>'; }).join('') + '</div>';
     var S = P.who(u, est) ? sort_(u, est) : null;
     if (S) h = h.replace(/<h1[\s\S]*?<\/h1>/, '<h1 class="pp-h1">' + (S.mine.length || !unread.length ? S.mine.length + t(' perlu keputusan anda', S.mine.length === 1 ? ' needs your decision' : ' need your decision') : t('Hari ini', 'Today')) + '</h1>');
     // The Owner's calendar carries no waiting work: every line stands in Hari ini already (YC Lee 29 Dec 2026 6:55 am, "Yes , drop first").
     // Planned work of each estate comes here later, with its own brief. The other positions' calendar is as before.
-    if (tab === 'cal') { box.innerHTML = h + (S ? '<p class="hint" id="pp-calnote">' + t('Kerja yang menunggu ada di Hari ini. Kalendar tunjuk cuti umum.', 'Work that is waiting is in Today. The calendar shows public holidays.') + '</p>' : '') + calHtml(S ? [] : list); wire(box, u, est, null, rows); return; }
+    if (tab === 'cal') { box.innerHTML = h + (S ? '<p class="hint" id="pp-calnote">' + t('Kerja yang menunggu ada di Hari ini. Kalendar tunjuk cuti umum.', 'Work that is waiting is in Today. The calendar shows public holidays.') + '</p>' : '') + calHtml(S ? [] : P.items(u, est, true)); wire(box, u, est, null, rows); return; }
     if (S) {
       var all = [], W = whoHtml(S, unread, all), U = unread.length ? '<p class="hint pp-un">' + t('Belum dapat senarai: ', 'List not received yet: ') + names(unread) + '. ' + t('Perlu isyarat.', 'Needs signal.') + '</p>' : '';
-      box.innerHTML = h + '<div class="pp-cols"><div>' + U + W + '</div><div>' + tonnesHtml(u, est) + estatesHtml(u, est) + followHtml(u, true) + '</div></div>';
-      wire(box, u, est, null, all);
+      box.innerHTML = h + '<div class="pp-cols"><div>' + U + CH + W + '</div><div>' + tonnesHtml(u, est) + estatesHtml(u, est) + followHtml(u, true) + '</div></div>';
+      wire(box, u, est, null, all); if (CH) EA.rantai.wire(box, u, CL);
       box.querySelectorAll('.pp-who').forEach(function (d) { d.addEventListener('toggle', function () { openWho[d.dataset.w] = d.open; }); });
       return;
     }
@@ -192,7 +204,7 @@ window.EA = window.EA || {};
       '<b class="pp-t">' + txt(first.x) + '</b><small>' + sub(first) + '</small><button type="button" class="btn btn-main" id="pp-go">' + label(first.x) + '</button></section>';
     else if (next) L += '<section class="pp-card pp-hero p4" aria-labelledby="pp-first"><h2 class="pp-eye" id="pp-first">' + t('Langkah seterusnya', 'Next step') + '</h2>' +
       '<b class="pp-t">' + esc(t(next.bm, next.en)) + '</b><small>' + esc(next.sub) + '</small><button type="button" class="btn btn-main" data-key="' + est + '|' + next.k + '">OPEN<small>BUKA</small></button></section>';
-    else if (!list.length && !unread.length) L += '<div class="pp-ok">✓ ' + t('Tiada yang tunggu anda', 'Nothing waits for you') + '</div>';
+    else if (!list.length && !turn && !unread.length) L += '<div class="pp-ok">✓ ' + t('Tiada yang tunggu anda', 'Nothing waits for you') + '</div>';
     // The app's two questions on a late line (what happened, by when): the same button as before, for each estate.
     if (field) estates(u, est).forEach(function (e) { var n = EA.todoAskCount(u, e); if (n) L += '<button type="button" class="btn btn-ghost pp-ans" data-ask="' + e + '">ANSWER · ' + n + ' · ' + esc(EA.lists.estateName(e)) + '<small>JAWAB · ' + n + ' · ' + esc(EA.lists.estateName(e)) + '</small></button>'; });
     if (unread.length) L += '<p class="hint pp-un">' + t('Belum dapat senarai: ', 'List not received yet: ') + names(unread) + '. ' + t('Perlu isyarat.', 'Needs signal.') + '</p>';
@@ -204,8 +216,8 @@ window.EA = window.EA || {};
     else if (!PLAIN.test(u.role)) L += tonnesHtml(u, est);
     if (!PLAIN.test(u.role)) R += estatesHtml(u, est) + comingHtml(u, est) + followHtml(u);
     if (!field) L += more;
-    box.innerHTML = h + '<div class="pp-cols"><div>' + L + '</div><div>' + R + '</div></div>';
-    wire(box, u, est, first, rest);
+    box.innerHTML = h + '<div class="pp-cols"><div>' + CH + L + '</div><div>' + R + '</div></div>';
+    wire(box, u, est, first, rest); if (CH) EA.rantai.wire(box, u, CL);
     wireKeys(box, u, est);
     box.querySelectorAll('[data-ask]').forEach(function (b) { b.onclick = function () { EA.askLate(u, b.dataset.ask); }; });
   };
@@ -270,12 +282,12 @@ window.EA = window.EA || {};
   EA.dayChain = function (d, date, o) {
     o = o || {}; d = d || {};
     var chit = (d.chits || []).length > 0, work = (d.work || []).length > 0 || Number(d.harvest) > 0, lor = d.lorries || [], open = lor.filter(function (l) { return !l.ticket; }).length;
-    var now = new Date(), next = addDays(date, 1), today = iso(now), hm = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+    var now = new Date(), next = o.next || addDays(date, 1), today = iso(now), hm = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
     function due(day, h) { return today > day || (today === day && hm >= h); }
     var wd = o.nextMorning ? due(next, '09:00') : due(next, '00:00'), S = {};
     S.chit = chit ? 'ok' : due(date, '06:30') ? 'no' : 'wait';
     S.work = work ? 'ok' : chit && wd ? 'no' : 'wait';
-    S.dn = lor.length ? 'ok' : !work ? 'wait' : Number(d.harvest) > 0 ? 'wait' : 'none';        // fruit may leave the next day: never a cross by itself
+    S.dn = (d.wd || []).length ? (work ? 'no' : 'wait') : lor.length ? 'ok' : !work ? 'wait' : Number(d.harvest) > 0 ? 'wait' : 'none';        // fruit may leave the next day: never a cross by itself
     S.ticket = lor.length ? (open ? (due(next, '10:00') ? 'no' : 'wait') : 'ok') : (d.tickets || []).length ? 'ok' : S.dn;
     S.close = d.close === 'closed' ? 'ok' : !work ? 'wait' : due(next, '00:00') ? 'no' : 'wait';
     return [['chit', 'Chit', 'Chit'], ['work', 'Kerja', 'Work'], ['dn', 'DN', 'DN'], ['ticket', 'Tiket', 'Ticket'], ['close', 'Tutup', 'Close']].map(function (x) { return { k: x[0], bm: x[1], en: x[2], st: S[x[0]] }; });
@@ -378,7 +390,7 @@ window.EA = window.EA || {};
       } else if (rest_(today)) s.push(t('Hari rehat', 'Rest day'));
       if (k && (k.fieldTotal || (k.ramp && k.ramp.bunches))) s.push(t('Di ladang ', 'In the field ') + (k.fieldTotal || 0) + ' · ramp ' + ((k.ramp && k.ramp.bunches) || 0) + t(' tandan', ' bunches'));
       var c = EA.local.get('fh.hist.' + e + '.' + today.slice(0, 7), null);
-      L = '<button type="button" class="pp-it pp-es" data-es="' + e + '"><span><b>' + esc(EA.lists.estateName(e)) + '</b>' + (b ? '<small>' + esc(dm(y)) + '</small>' + chainHtml(EA.dayChain(b, y, { nextMorning: nextMorning(e) })) : '<small>' + t('Belum dimuat', 'Not loaded yet') + '</small>') +
+      L = '<button type="button" class="pp-it pp-es" data-es="' + e + '"><span><b>' + esc(EA.lists.estateName(e)) + '</b>' + (EA.rantai && EA.rantai.on(u, e) && EA.rantai.days(u, e) ? '' : b ? '<small>' + esc(dm(y)) + '</small>' + chainHtml(EA.dayChain(b, y, { nextMorning: nextMorning(e) })) : '<small>' + t('Belum dimuat', 'Not loaded yet') + '</small>') +
         s.map(function (x) { return '<small>' + x + '</small>'; }).join('') + (c && c.at ? '<small class="pp-at">' + t('setakat ', 'as at ') + esc(String(c.at).slice(0, 10) === today ? String(c.at).slice(11, 16) : dm(String(c.at).slice(0, 10)) + ' ' + String(c.at).slice(11, 16)) + '</small>' : '') + '</span><span class="pp-ar" aria-hidden="true">›</span></button>';
       return L;
     }).join('') + '</div><p class="hint">✓ ' + t('siap', 'done') + ' · ✗ ' + t('belum', 'missing') + ' · ○ ' + t('menunggu', 'waiting') + ' · – ' + t('tiada', 'none') + '</p>';

@@ -171,6 +171,13 @@
   function render(container, c) {
     el = container; ctx = c;
     draft = loadDraft();
+    // Rantaian hari: opened from a red Tiket step: that lorry is chosen, unless a ticket is already half keyed
+    var tg = EA.local.get('fh.tickGo', null);
+    if (tg && tg.estate === ctx.estate) {
+      EA.local.del('fh.tickGo');
+      var tx = !draft.replacing && !draft.ticket_no && !draft.do_no && canKey(ctx.user) ? trips().find(function (x) { return x.trip === tg.trip; }) : null;
+      if (tx) { useTrip(tx); keepDraft(); }
+    }
     if (autoPick()) keepDraft();
     var testing = !EA.roomLive(ctx.room, ctx.estate);
     var head = '<div class="room-top">' +
@@ -182,6 +189,7 @@
       wireList(); $('#tk-back').onclick = function () { location.hash = ''; };
       return;
     }
+    if (EA.rantai && !trips().length) head += EA.rantai.blockHtml(ctx.user, ctx.estate, 'ticket');
     var mOpts = mills().concat(draft.mill && mills().indexOf(draft.mill) < 0 ? [draft.mill] : []);
     el.innerHTML = head +
       (canGrade(ctx.user) ? '<section class="card" id="tk-gradebox" aria-labelledby="tk-g0"><h2 id="tk-g0"><span class="step">G</span><span class="inline"><span class="bm">Gred kilang (kerani)</span> · <span class="en">Mill grading, keyed by the clerk from WhatsApp</span></span></h2><div id="tk-gradelist"></div></section>' : '') +

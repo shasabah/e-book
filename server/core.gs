@@ -338,12 +338,12 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { meet: 1, meetAll: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+var READS_ = { chain: 1, meet: 1, meetAll: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
 function readCached_(user, req) {
-  var personal = req.action === 'meet' || req.action === 'meetAll' || req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
+  var personal = req.action === 'chain' || req.action === 'meet' || req.action === 'meetAll' || req.action === 'kadar' || req.action === 'servis' || req.action === 'people' || req.action === 'chitMen' || req.action === 'workers' || req.action === 'mills' || req.action === 'todo' || req.action === 'late' || req.action === 'rates' || req.action === 'listMarks' || req.action === 'myReports' || /^admin/.test(String(req.action));
   var key = ['rd', PRACTICE_ ? 'L' + user.role : '', req.action, String(req.estate || ''), String(req.month || ''), personal ? user.user_code : '', gen_(), String(req.what || '') + String(req.page || '') + String(req.week || '') + (req.all ? 'A' : '')].join('|').slice(0, 240);   // 1.128: adminLog's filter and page
   var c = CacheService.getScriptCache(), hit = null;
   try { hit = c.get(key); } catch (e) {}
@@ -384,6 +384,7 @@ function doRead_(user, req) {
   if (req.action === 'backlog') return backlog(req.estate);
   if (req.action === 'rounds') return rounds_(req.estate);
   if (req.action === 'dayclose') return dayCloseRead_(req.estate);
+  if (req.action === 'chain') return chain_(user, req.estate);   // Rantaian hari
   if (req.action === 'chits') return chitsRead_(req.estate);
   if (req.action === 'crop') {
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
@@ -983,6 +984,54 @@ function chitsRead_(estate) {
   } catch (e) {}
   return { ok: true, estate: estate, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), since: since,
     chits: order.map(function (id) { return out[id]; }).filter(function (c) { return c.rows.length; }).concat(held) };
+}
+// Rantaian hari Part A (Brief_Rantaian_Hari v1.0, signed by YC Lee 24 Dec 2026; sample agreed 30 Dec 2026 10:18 am): the last
+// 14 days of an estate as the five steps need them, and who holds each step. Read only: every figure comes from the records
+// already kept (Rule 3). The state of a step is worked out in one place, EA.dayChain on the phone. Old data (IMPORT) is left out.
+var CHAIN_DAYS = 14;
+function chain_(user, est) {
+  if (['Staff', 'Clerk', 'Manager', 'Owner', 'HQ'].indexOf(user.role) < 0) return { ok: false, error: 'not_allowed' };
+  CLOSED_MEMO_ = null;
+  var today = todayKL_(), from = dayCloseFrom_(), since = daysAgo_(CHAIN_DAYS), days = {}, first = '', sw = switches_();
+  if (since < from) since = from;
+  function inD(d) { return d >= since && d <= today; }
+  function day(d) { return days[d] || (days[d] = { date: d, chits: [], work: [], harvest: 0, lorries: [], tickets: [], wd: [], close: 'open' }); }
+  standingRows_('FH_CHIT', est).forEach(function (r) {
+    var d = String(r.date).slice(0, 10);
+    if (!live_(r)) return;
+    if (!first || d < first) first = d;
+    if (inD(d)) day(d).chits.push(String(r.chit));
+  });
+  function worked(r) { var d = String(r.date).slice(0, 10); if (live_(r) && inD(d) && !day(d).work.length) day(d).work.push(1); return live_(r) && inD(d) ? days[d] : null; }
+  standingRows_('FH_JOBDAY', est).forEach(worked);
+  standingRows_('FH_WORK', est).forEach(function (r) { var x = worked(r); if (x && r.task_code === HARVEST_CODE) x.harvest += Number(r.bunches) || 0; });
+  var trips = {};
+  standingRows_('FH_DISPATCH', est).forEach(function (r) {
+    var d = String(r.date).slice(0, 10);
+    if (!live_(r) || !inD(d) || !r.trip || trips[r.trip]) return;
+    trips[r.trip] = { trip: String(r.trip), dn: String(r.dn_no || ''), ticket: 0 }; day(d).lorries.push(trips[r.trip]);
+  });
+  standingRows_('FH_TICKET', est).forEach(function (r) {
+    var d = String(r.date).slice(0, 10);
+    if (r.trip) { if (trips[r.trip]) trips[r.trip].ticket = 1; return; }
+    if (!inD(d) || !live_(r)) return;
+    if (waitingTicket_(r)) day(d).wd.push({ no: String(r.ticket_no), dn: String(r.do_no).trim() }); else day(d).tickets.push(1);
+  });
+  try { plans_(est).forEach(function (p) { if (!p.done && inD(p.date) && p.date < today) day(p.date).plan = p.plan; }); } catch (e) {}
+  var cl = dayCloses_(est);
+  Object.keys(days).forEach(function (d) { var c = cl[d]; if (c) days[d].close = c.closed ? (c.fixOpen ? 'fixing' : 'closed') : 'reopened'; });
+  // Who holds a step: the estate's own staff in charge or clerk, by first name; the one with the fewest estates comes first.
+  var men = [];
+  try { men = readUsers_().list.filter(function (u) { return u.status === 'active' && !isTestCode_(u.user_code) && !isPracticeCode_(u.user_code) && estatesNow_(u).indexOf(est) >= 0; }); } catch (e) {}
+  function hold(role) {
+    var a = men.filter(function (u) { return String(u.role) === role; }).sort(function (x, y) { return estatesNow_(x).length - estatesNow_(y).length; });
+    return a.length ? { r: role, n: a.slice(0, 2).map(function (u) { return String(u.name).replace(/^'/, '').trim().split(/\s+/)[0]; }).join(', ') } : null;
+  }
+  var S = hold('Staff') || { r: 'Staff', n: '' }, C = hold('Clerk') || { r: 'Clerk', n: '' };
+  function on(k) { return (sw[k] || []).indexOf(est) >= 0 || (PRACTICE_ && k === 'keraniKerja' && KERANI_KERJA_LATIHAN.indexOf(est) >= 0); }
+  return { ok: true, estate: est, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), since: since, first: first,
+    who: { chit: S, work: on('keraniKerja') ? C : S, dn: on('keraniDn') ? C : S, ticket: C, close: S },
+    days: Object.keys(days).sort().map(function (d) { return days[d]; }) };
 }
 function dayCloseRead_(estate) {
   CLOSED_MEMO_ = null;   // the day locks are read fresh in every call

@@ -131,7 +131,7 @@
     }
     draft = loadDraft();
     var d = draft.dispatch;
-    el.innerHTML = head + EA.fh.tabs('collect', ctx.user) +
+    el.innerHTML = head + EA.fh.tabs('collect', ctx.user) + (EA.rantai ? EA.rantai.blockHtml(ctx.user, ctx.estate, 'collect') : '') +
       EA.fh.backlogCard(ctx.estate) +
       (fixing() ? '<p class="warn"><span class="bm">Membetulkan nota hantar DN ' + esc(d.dn) + '. Yang lama kekal; yang baru menggantikannya.</span><span class="en">Correcting a delivery note. The old one stays on record; this one replaces it.</span> <button type="button" class="btn btn-ghost" id="cl-fixstop">STOP<small>Batal betulkan</small></button></p>' : '') +
 

@@ -169,12 +169,15 @@ window.EA = window.EA || {};
     var t = EA.todoItems(u, est);
     if (!t) { box.innerHTML = ''; box.hidden = true; return; }
     box.hidden = false;
-    if (!t.items.length) {
+    var all = t.items;
+    if (EA.rantai) t = { at: t.at, items: all.filter(function (x) { return !EA.rantai.folds(u, est, x); }) };   // Rantaian hari: that day stands in its chain above
+    if (!t.items.length && all.length && !toAsk(u, est).length) { box.innerHTML = ''; box.hidden = true; return; }
+    if (!t.items.length && !all.length) {
       box.innerHTML = t.at ? '<div class="td-done">✓ ' + EA.t('Tiada tindakan sekarang', 'Nothing to do now') + '</div>' : '';
       return;
     }
-    var nAsk = t.items.filter(function (x) { return x.ask && x.st !== 'doing'; }).length;
-    box.innerHTML = '<section class="td" aria-labelledby="td-h"><h2 id="td-h">' + EA.t('Perlu tindakan', 'Needs action') + ' (' + t.items.length + ')</h2>' +
+    var nAsk = all.filter(function (x) { return x.ask && x.st !== 'doing'; }).length;
+    box.innerHTML = '<section class="td" aria-labelledby="td-h"><h2 id="td-h">' + EA.t('Perlu tindakan', 'Needs action') + (t.items.length ? ' (' + t.items.length + ')' : '') + '</h2>' +
       t.items.map(function (x, i) {
         var tap = !!x.go;
         return '<' + (tap ? 'button type="button"' : 'div') + ' class="td-it" data-i="' + i + '"><span class="td-ic ' + (COLOR[x.p] || 'b') + '">' + esc(x.ic || '!') + '</span>' +

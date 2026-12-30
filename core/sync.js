@@ -193,6 +193,10 @@ window.EA = window.EA || {};
     { key: 'mesyuarat', bm: 'Mesyuarat mingguan', en: 'Weekly meeting',
     nbm: 'Laporan › Mingguan: kerani mulakan dan tulis mesyuarat dalam empat langkah. Agenda dibina oleh E-Book dari rekod. Setiap tindakan ada nama dan tarikh. Pengurus sahkan minit. Tindakan ditutup hanya dengan bukti: foto, rekod E-Book, atau Pengurus sudah lihat. Kunci harian dan gaji tidak berubah.',
     nen: 'Reports › Weekly: the clerk starts and writes the meeting in four steps. The agenda is built by E-Book from the records. Every action has a name and a date. The manager confirms the minutes. An action closes only on its proof: a photo, an E-Book record, or seen by the manager. Daily key-in and pay do not change.' },
+    // Brief_Rantaian_Hari v1.0 (signed by YC Lee 24 Dec 2026 11:40 am; sample agreed 30 Dec 2026 10:18 am), Part A
+    { key: 'rantaian', bm: 'Rantaian hari', en: 'The day chain',
+    nbm: 'Hari ini: setiap hari yang belum siap ditunjuk dengan lima langkah (Chit, Kerja, DN, Tiket, Tutup) dan nama siapa memegang langkah merah. Kotak merah membuka kerja itu untuk orang tersebut sahaja. Ramp & lori, Kerja dan Tiket beritahu sebab jika tersekat. Tiada kunci baru.',
+    nen: 'Today: each day not finished shows its five steps (Chit, Work, DN, Ticket, Close) and who holds the red step. The red box opens that work for that person only. Ramp & lorry, Work and Ticket say why when they are blocked. Nothing new to key.' },
     // Brief_Muka_Depan_Pemilik v1.0 (signed by YC Lee 28 Dec 2026 10:40 pm): the Owner's own first page, by person
     { key: 'muka', bm: 'Muka depan Pemilik · ikut orang', en: 'Owner\'s first page · by person',
     nbm: 'Hanya untuk Pemilik: nombor besar mengira yang perlu keputusannya sahaja. Kerja lewat di bawah nama orang yang perlu membuatnya. Tiada baris dibuang.',

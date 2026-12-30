@@ -1974,7 +1974,7 @@
     var head = '<div class="room-top">' +
       '<button type="button" class="back-btn" id="wk-back">‹ BACK<small>‹ BALIK</small></button>' +
       '<div class="grow"><h1>' + EA.t('Kerja harian', 'Day\'s work') + '</h1><span class="brand-sub">' + esc(ctx.estate) + '</span></div>' +
-      (testing ? '<span class="test-badge">' + EA.t('UJIAN', 'TEST') + '</span>' : '') + '</div>' + EA.fh.tabs('work', ctx.user);
+      (testing ? '<span class="test-badge">' + EA.t('UJIAN', 'TEST') + '</span>' : '') + '</div>' + EA.fh.tabs('work', ctx.user) + (EA.rantai ? EA.rantai.blockHtml(ctx.user, ctx.estate, 'work') : '');
     var list = chitsFor(ctx.estate);
     var pick = EA.local.get('fh.workchit', '');
     chit = list.find(function (x) { return x.chit === pick; }) || list[0] || null;

@@ -1761,3 +1761,12 @@ body.papan-on #home-main > #today { display: none !important; }
 .pp-rp { margin: 4px 0 0; font-size: 15px; } .pp-fr { display: block; margin: 6px 0 0; font-weight: 700; } .pp-fr i { font-style: normal; display: inline-block; min-width: 1.1em; }
 .pp-fr.g { color: var(--ok); } .pp-fr.a { color: var(--wait-ink); } .pp-fr.r { color: var(--bad); }
 .pp-rec b { white-space: nowrap; } .pp-rec > span { min-width: 0; }
+/* Rantaian hari (core/rantai.js) */
+.rt { margin: 0 0 16px; } .rt-day { background: var(--surface); border: 1.5px solid var(--bad); border-radius: 14px; padding: 12px 14px; margin: 0 0 10px; } .rt-fine { border-color: var(--line); }
+.rt-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .rt-top > span { color: var(--bad); font-weight: 700; white-space: nowrap; } .rt-fine .rt-top > span { color: var(--ok); }
+.rt-ch { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 8px 0; }
+.rt-ch > * { border: 0; border-radius: 10px; min-height: 62px; padding: 6px 1px; margin: 0; background: var(--paper); color: var(--muted); font: 500 .8rem/1.2 var(--font); text-align: center; overflow: hidden; } .rt-ch b { display: block; font-size: 1.05rem; } .rt-ch em { display: block; font-style: normal; font-size: .75rem; font-weight: 700; color: inherit; overflow-wrap: anywhere; }
+.rt-ch .ok { background: var(--ok-soft); color: var(--ok); } .rt-ch .no { background: var(--bad-soft); color: var(--bad); } .rt-ch button.no { outline: 2px solid var(--bad); outline-offset: -2px; cursor: pointer; }
+.rt-day p { margin: 6px 0; } .rt-day p small, .rt-in > small, .rt-one { display: block; font-size: .875rem; color: var(--muted); } .rt-day .btn { width: 100%; margin-top: 8px; } .rt .btn-main { background: #1f7a45; color: #fff; }
+.rt summary { cursor: pointer; min-height: 44px; list-style: none; } .rt summary::-webkit-details-marker { display: none; } .rt-one { margin-top: 2px; color: var(--ink); } .rt-in { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; } .rt-more > summary { color: var(--ok); font-weight: 600; padding: 10px 2px; }
+.rt-block { border: 1.5px solid var(--bad); } .rt-block > div + div { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; } .rt-block b { color: var(--bad); display: block; } .rt-block > div > small { display: block; margin-top: 4px; font-size: .875rem; color: var(--muted); } .rt-block .btn { width: 100%; margin-top: 10px; }

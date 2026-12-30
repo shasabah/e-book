@@ -11,10 +11,13 @@
 // - Second half of Part A: the auditor (Juruaudit servis) picks 5 services at random and marks each right or an issue, on her
 //   own record; the Owner sees only late services and breakdowns over 3 days, and the five ticks before an estate's switch
 //   goes on; Monday's reminder stands until every meter of the week is in. Not here: Part B (calendar, report).
+// 1.156 (YC Lee 30 Dec 2026): Liew's and the Owner's view is one page of boxes, then estates, then machines (kotak,
+//   machineL below). The keeper's view is as before.
 (function () {
   window.EA = window.EA || {};
   EA.roomViews = EA.roomViews || {};
   var el, ctx, who = '', tab = 0, open = '', sub = 0, pick = '', form = {}, mt = {}, cm = 0, toast = '', busy = '', askedAt = {}, bad = {};
+  var lv = { box: '', est: '', q: '', fe: '', fk: '' }, mg = '';   // 1.156: where Liew stands in his boxes, and the button on the machine page
   var ST = { W: ['Kerja', 'Working', 'ok'], S: ['Sedia', 'Standby', ''], B: ['Rosak', 'Breakdown', 'bad'], N: ['Tiada pemandu', 'No driver', ''] };
   var WHY = [['Enjin', 'Engine'], ['Hidraulik', 'Hydraulic'], ['Tayar', 'Tyre'], ['Elektrik', 'Electrical'], ['Lain-lain', 'Other']];
   var KIND = { tractor: ['Traktor', 'Tractor'], excavator: ['Excavator', 'Excavator'], mini: ['Mini excavator', 'Mini excavator'], backhoe: ['Backhoe', 'Backhoe'], lorry: ['Lori', 'Lorry'], pickup: ['Pacuan', 'Pickup'], genset: ['Genset', 'Genset'] };
@@ -163,7 +166,7 @@
     }
     return o;
   }
-  function jadual(u, a) {
+  function jadual(u, a, once) {
     var t = a.today, C = coming(u, t), nx = C[0], base = new Date((nx.d || t).slice(0, 7) + '-01T00:00:00'); base.setMonth(base.getMonth() + cm);
     var y = base.getFullYear(), mo = base.getMonth(), ev = {};
     u.svc.forEach(function (s) { if (!s.chk || s.chk.r !== 'back') ev[s.date] = { c: 'p', type: s.type }; });
@@ -173,7 +176,7 @@
     for (var i = 0; i < first; i++) cells += '<span></span>';
     for (var d = 1; d <= nd; d++) { var k = y + '-' + p2(mo + 1) + '-' + p2(d), e = ev[k]; cells += '<span class="cd' + (e ? ' v' + e.c : '') + (k === t ? ' td' : '') + '">' + d + (e && e.c !== 'b' ? '<b>' + (e.type === 'major' ? 'B' : 'K') + '</b>' : '') + '</span>'; }
     var hist = u.svc.map(function (s) { return { d: s.date + ' ' + s.at, h: '<div class="sv-row"><span><b>' + dmy(s.date) + ' · ' + typeName(s.type, true) + '</b><small>Meter ' + (s.bad ? T('rosak', 'broken') : num(s.meter) + ' ' + unitName(u)) + ' · ' + esc(s.by || '') + '</small></span><span class="sv-p ' + (s.chk ? (s.chk.r === 'ok' ? 'ok' : 'bad') : '') + '">' + (s.chk ? (s.chk.r === 'ok' ? T('Disahkan', 'Confirmed') : T('Dipulangkan', 'Sent back')) : T('Tunggu Liew', 'Waiting for Liew')) + '</span></div>' }; })
-      .concat(u.bd.map(function (b) { return { d: b.from + ' 00:00', h: '<div class="sv-row"><span><b>' + dmy(b.from) + ' · ' + esc(b.why || T('rosak', 'breakdown')) + '</b><small>' + (b.to ? '' : T('masih rosak · ', 'still down · ')) + b.days + T(' hari', ' days') + '</small></span><span class="sv-p bad">' + T('Rosak', 'Breakdown') + '</span></div>' + picBox(b.est || u.est, b.id, 1) }; }))
+      .concat((once ? [] : u.bd).map(function (b) { return { d: b.from + ' 00:00', h: '<div class="sv-row"><span><b>' + dmy(b.from) + ' · ' + esc(b.why || T('rosak', 'breakdown')) + '</b><small>' + (b.to ? '' : T('masih rosak · ', 'still down · ')) + b.days + T(' hari', ' days') + '</small></span><span class="sv-p bad">' + T('Rosak', 'Breakdown') + '</span></div>' + picBox(b.est || u.est, b.id, 1) }; }))
       .sort(function (x, z) { return x.d < z.d ? 1 : -1; }).map(function (x) { return x.h; }).join('');
     var items = u.items[nx.type] && u.items[nx.type].length ? u.items[nx.type] : u.items.minor;
     return '<div class="sv-box' + (nx.now ? ' red' : '') + '"><small>' + T('Servis seterusnya', 'Next service') + '</small><b class="sv-big' + (nx.now ? ' sv-red' : '') + '">' + (nx.now ? T('Sekarang · sampai masa', 'Now · due') : dmy(nx.d) || '—') + ' · ' + typeName(nx.type) + '</b><span>' +
@@ -183,8 +186,8 @@
       '<div class="sv-leg"><span><i class="cd vc"></i>' + T('Akan datang', 'Coming') + '</span><span><i class="cd vp"></i>' + T('Sudah', 'Done') + '</span><span><i class="cd vb"></i>' + T('Rosak', 'Breakdown') + '</span><span><i class="cd td"></i>' + T('Hari ini', 'Today') + '</span></div></div>' +
       '<h2 class="sv-h">' + T('Akan datang', 'Coming') + '<small>K = ' + T('kecil', 'minor') + ', B = ' + T('besar', 'major') + '</small></h2>' +
       C.map(function (c, i) { return '<div class="sv-row"><span><b>' + (c.now ? '<span class="sv-red">' + T('Sekarang', 'Now') + '</span>' : dmy(c.d) || '—') + ' · ' + typeName(c.type) + '</b><small>' + (c.at === null ? T('ikut bulan sahaja', 'by months only') : T('atau pada ', 'or at ') + num(c.at) + ' ' + unitName(u)) + '</small></span><span class="sv-p">' + (i ? T('Dirancang', 'Planned') : T('Seterusnya', 'Next')) + '</span></div>'; }).join('') +
-      '<div><small class="sv-mut">' + T('Bahan untuk servis seterusnya', 'Materials for the next service') + '</small>' + items.map(function (x) { return '<div class="sv-ck">• ' + esc(x) + '</div>'; }).join('') + '</div>' +
-      '<h2 class="sv-h">' + T('Sejarah', 'History') + '<small>' + T('Servis dan rosak, terbaru dahulu', 'Services and breakdowns, newest first') + '</small></h2>' + (hist || '<p class="hint">' + T('Tiada rekod lagi.', 'No record yet.') + '</p>');
+      (once ? '' : '<div><small class="sv-mut">' + T('Bahan untuk servis seterusnya', 'Materials for the next service') + '</small>' + items.map(function (x) { return '<div class="sv-ck">• ' + esc(x) + '</div>'; }).join('') + '</div>') +
+      '<h2 class="sv-h">' + (once ? T('Sejarah servis', 'Service history') : T('Sejarah', 'History')) + '<small>' + (once ? T('Terbaru dahulu', 'Newest first') : T('Servis dan rosak, terbaru dahulu', 'Services and breakdowns, newest first')) + '</small></h2>' + (hist || '<p class="hint">' + T('Tiada rekod lagi.', 'No record yet.') + '</p>');
   }
   // ---------- one machine: the key-in ----------
   function dateOf() { var t = today(); return form.d === 'yest' ? dAdd(t, -1) : form.d === 'other' ? (form.dt || '') : t; }
@@ -238,6 +241,7 @@
         '<p><b>' + T('Menunggu Liew', 'Waiting for Liew') + '</b></p>');
   }
   function machine(u, a) {
+    if (view() === 'L') return machineL(u, a);   // 1.156: Liew's and the Owner's machine page
     var L = view() === 'L', au = form.au ? u.svc.find(function (x) { return x.id === form.au; }) : null, s = u.open ? u.svc.find(function (x) { return x.id === u.open; }) : null, first = view() !== 'P' || s ? T('Servis ini', 'This service') : T('Kunci servis', 'Key the service');
     var h = head(u.reg, kd(u) + ' · ' + nm(u.est) + (u.drv ? ' · ' + u.drv : '') + ' · ' + typeName(typeNow(u), true)) + (form.rev ? '' : seg('sv-sub', [first, T('Jadual & sejarah', 'Schedule & history')], sub, 'data-sub'));
     if (sub === 1) return h + jadual(u, a);
@@ -316,6 +320,7 @@
   function listHtml(a) {
     if (view() === 'O') return wrap(whoSeg() + ownerHtml(a), T('Kenderaan · Pemilik', 'Vehicles · Owner'), nm(ctx.estate));
     var L = wide(), units = L ? a.units : a.units.filter(function (u) { return u.est === ctx.estate; });
+    if (view() === 'L' && units.length) return kotak(a, units);   // 1.156: Liew's and the Owner's one page of boxes (the L parts below now serve only the empty list)
     var TABS = view() === 'A' ? ['Semakan', 'Servis', 'Status'] : L ? ['Servis', 'Status'] : ['Servis', 'Meter', 'Status']; if (tab >= TABS.length) tab = 0;
     var keyed = units.filter(function (u) { return !fromChit(u) && !u.bad; });
     var B = { Servis: L ? units.filter(function (u) { return u.stage === 'wait'; }).length : units.filter(late).length, Meter: keyed.filter(function (u) { return !u.week; }).length, Status: units.filter(function (u) { return stOf(u) === 'B'; }).length };
@@ -365,6 +370,150 @@
       (rest.length ? '<h2 class="sv-h">' + T('Belum sampai masa', 'Not due yet') + '</h2>' + rest.map(function (u) { return row(u); }).join('') : '') +
       (wait.length ? '<h2 class="sv-h">' + T('Tunggu Liew', 'Waiting for Liew') + '</h2>' + wait.map(function (u) { return row(u); }).join('') : '');
     return wrap(h, T('Servis kenderaan', 'Vehicle service'), nm(ctx.estate));
+  }
+  // ---------- 1.156: Liew's and the Owner's view. One page of boxes, then estates, then machines (YC Lee 30 Dec 2026) ----------
+  // Four boxes that need action (to confirm, to prepare, breakdown, no driver), two quiet ones (working, standby) and all
+  // machines with a search. Worst first everywhere. Only what the office already sends is used; nothing is keyed here.
+  var BOX = { wait: ['Untuk disahkan', 'To confirm'], prep: ['Untuk disediakan', 'To prepare'], bd: ['Rosak', 'Breakdown'], nd: ['Tiada pemandu', 'No driver'], work: ['Bekerja', 'Working'], stby: ['Simpanan', 'Standby'] };
+  function dys(n, bm, en1, en) { return num(n) + (EA.t(' ' + bm, ' ' + (n === 1 ? en1 : en))); }
+  function duePill(u) {
+    if (u.stage === 'wait') return ['', T('Untuk disahkan', 'To confirm')];
+    if (u.days !== null && u.days < 0) return ['bad', dys(-u.days, 'hari lewat', 'day late', 'days late')];
+    if (u.left !== null && u.left < 0) return ['bad', num(-u.left) + ' ' + unitName(u) + T(' lebih', ' over')];
+    if ((u.days !== null && u.days === 0) || (u.left !== null && u.left === 0)) return ['bad', u.days === 0 ? T('Sampai masa hari ini', 'Due today') : T('Sampai masa', 'Due')];
+    var c = u.stage === 'soon' ? '' : 'gy', soonM = u.left !== null && u.left <= (u.unit === 'km' ? 1000 : 80), soonD = u.days !== null && u.days <= 14;
+    if (soonD || (!soonM && u.days !== null)) return [c, dys(u.days, 'hari lagi', 'day left', 'days left')];
+    if (u.left !== null) return [c, num(u.left) + ' ' + unitName(u) + T(' lagi', ' left')];
+    return ['gy', T('Belum', 'Not yet')];
+  }
+  function stPill(u) { var s = stOf(u); return [s === 'B' ? 'bad' : s === 'W' ? 'ok' : s === 'S' ? 'gy' : '', T(ST[s][0], ST[s][1])]; }
+  function dayPill(u, red) { return [red && u.st.days > 3 ? 'bad' : '', T('Hari ', 'Day ') + num(u.st.days || 1)]; }
+  function big9(v) { return v === null ? 1e9 : v; }
+  // To prepare: most days late, then most over the meter, then fewest days left.
+  function prepSort(x, z) {
+    var g = function (u) { return u.days !== null && u.days < 0 ? 0 : u.left !== null && u.left < 0 ? 1 : u.stage === 'due' ? 2 : 3; }, a = g(x), b = g(z);
+    if (a !== b) return a - b;
+    if (a === 0) return x.days - z.days || big9(x.left) - big9(z.left);
+    if (a === 1) return x.left - z.left;
+    return big9(x.days) - big9(z.days) || big9(x.left) - big9(z.left);
+  }
+  function soonSort(x, z) { var r = { due: 0, soon: 1, wait: 2, none: 2 }; return r[x.stage] - r[z.stage] || (x.stage === 'due' || x.stage === 'soon' ? prepSort(x, z) : big9(x.days) - big9(z.days) || big9(x.left) - big9(z.left)); }
+  function daySort(x, z) { return (z.st.days || 0) - (x.st.days || 0); }
+  function waitAt(u) { var s = u.svc.find(function (x) { return x.id === u.open; }); return s ? String(s.date) + ' ' + String(s.at) : ''; }
+  function groups(units) {
+    var G = { wait: [], prep: [], bd: [], nd: [], work: [], stby: [] };
+    units.forEach(function (u) {
+      var s = stOf(u);
+      if (u.stage === 'wait') G.wait.push(u); else if (u.stage === 'due' || u.stage === 'soon') G.prep.push(u);
+      G[s === 'B' ? 'bd' : s === 'N' ? 'nd' : s === 'S' ? 'stby' : 'work'].push(u);
+    });
+    G.wait.sort(function (x, z) { return waitAt(x) < waitAt(z) ? -1 : 1; }); G.prep.sort(prepSort); G.bd.sort(daySort); G.nd.sort(daySort); G.work.sort(soonSort); G.stby.sort(soonSort);
+    return G;
+  }
+  function boxPill(u, k) { return k === 'bd' || k === 'nd' ? dayPill(u, k === 'bd') : k === 'all' ? stPill(u) : duePill(u); }
+  // One machine on Liew's lists. The red line shows only where two problems meet on one machine.
+  function lrow(u, k) {
+    var s = stOf(u), p = boxPill(u, k), l2 = '', x = '';
+    if (k === 'bd') { l2 = esc(u.st.why || T('rosak', 'breakdown')); if (u.stage === 'due') x = T('Servis juga lewat', 'Service is also late'); }
+    else if (k === 'nd') { if (u.stage === 'due') x = T('Servis juga lewat', 'Service is also late'); }
+    else if (k === 'all') l2 = esc(u.model);
+    else { l2 = typeName(typeNow(u), true); if (k === 'prep') x = s === 'B' ? T('Juga rosak', 'Also broken down') : s === 'N' ? T('Juga tiada pemandu', 'Also no driver') : ''; }
+    return '<button type="button" class="sv-row" data-o="' + esc(u.est + '|' + u.reg) + '">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(nm(u.est)) + ' · ' + esc(kd(u)) + (l2 ? ' · ' + l2 : '') + '</small>' + (x ? '<small class="sv-x">' + x + '</small>' : '') + '</span><span class="sv-p ' + p[0] + '">' + esc(p[1]) + '</span></button>';
+  }
+  function mach(n) { return num(n) + T(' jentera', n === 1 ? ' machine' : ' machines'); }
+  function allList(units) {
+    var q = String(lv.q || '').toUpperCase().replace(/\s+/g, '');
+    return units.filter(function (u) { return (!lv.fe || u.est === lv.fe) && (!lv.fk || u.kind === lv.fk) && (!q || String(u.reg).toUpperCase().indexOf(q) >= 0); })
+      .sort(function (x, z) { return x.reg < z.reg ? -1 : x.reg > z.reg ? 1 : 0; });
+  }
+  function allRows(units) {
+    var l = allList(units);
+    return '<p id="sv-cnt"><b>' + num(l.length) + T(' daripada ', ' of ') + mach(units.length) + '</b></p>' + (l.map(function (u) { return lrow(u, 'all'); }).join('') || '<p class="hint">' + T('Tiada', 'None') + '</p>');
+  }
+  function uniq(l) { return l.filter(function (x, i) { return x && l.indexOf(x) === i; }); }
+  function allPage(units) {
+    var ests = uniq(units.map(function (u) { return u.est; })), kinds = uniq(units.map(function (u) { return u.kind; }));
+    if (lv.fe && ests.indexOf(lv.fe) < 0) lv.fe = ''; if (lv.fk && kinds.indexOf(lv.fk) < 0) lv.fk = '';
+    var chips = function (lab, attr, on, list, name) { return '<div class="sv-chips" role="group" aria-label="' + lab + '"><button type="button" ' + attr + '="" aria-pressed="' + !on + '">' + T('Semua', 'All') + '</button>' + list.map(function (c) { return '<button type="button" ' + attr + '="' + esc(c) + '" aria-pressed="' + (on === c) + '">' + esc(name(c)) + '</button>'; }).join('') + '</div>'; };
+    return wrap('<label class="sv-f">' + T('Cari no. plat', 'Search by plate no.') + '<input id="sv-q" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="' + T('cth. 8008', 'e.g. 8008') + '" value="' + esc(lv.q || '') + '"></label>' +
+      chips(T('Estet', 'Estate'), 'data-fe', lv.fe, ests, nm) + chips(T('Jenis', 'Kind'), 'data-fk', lv.fk, kinds, function (c) { return kd({ kind: c }); }) +
+      '<div class="sv-list" id="sv-all">' + allRows(units) + '</div>', T('Semua jentera', 'All machines'), mach(units.length));
+  }
+  function kotak(a, units) {
+    var G = groups(units), k = lv.box;
+    if (k === 'all') return allPage(units);
+    if (BOX[k]) {
+      var list = G[k], inner;
+      if (lv.est) list = list.filter(function (u) { return u.est === lv.est; });
+      if (!list.length) inner = '<p class="hint">' + T('Tiada', 'None') + '</p>';
+      else if (lv.est || list.length <= 3) inner = list.map(function (u) { return lrow(u, k); }).join('');
+      else inner = uniq(list.map(function (u) { return u.est; })).map(function (e) {
+        var m = list.filter(function (u) { return u.est === e; }), p = boxPill(m[0], k);
+        return '<button type="button" class="sv-row" data-e="' + esc(e) + '"><span><b>' + esc(nm(e)) + '</b><small>' + mach(m.length) + '</small></span><span class="sv-p ' + p[0] + '">' + esc(p[1]) + '</span></button>';
+      }).join('');
+      return wrap(toastHtml() + inner, T(BOX[k][0], BOX[k][1]), (lv.est ? nm(lv.est) + ' · ' : '') + mach(list.length));
+    }
+    lv.box = ''; lv.est = '';
+    var first = function (l, f) { return l.length ? f(l[0]) : T('Tiada', 'None'); };
+    var box = function (key, cls, line) {
+      var n = G[key].length;
+      return '<button type="button" data-k="' + key + '"><b class="sv-n ' + (n ? cls : 'sv-mut') + '">' + n + '</b><span>' + T(BOX[key][0], BOX[key][1]) + '</span><small>' + esc(line) + '</small></button>';
+    };
+    var quiet = function (key) { return '<button type="button" data-k="' + key + '"><span>' + T(BOX[key][0], BOX[key][1]) + '</span><b>' + G[key].length + '</b></button>'; };
+    return wrap(whoSeg() + toastHtml() +
+      '<h2 class="sv-h">' + T('Perlu tindakan', 'Needs action') + '</h2><div class="sv-kot">' +
+      box('wait', 'sv-amb', first(G.wait, function (u) { return T('paling lama ', 'oldest ') + dmy(waitAt(u).slice(0, 10)); })) +
+      box('prep', G.prep.some(late) ? 'sv-red' : 'sv-amb', first(G.prep, function (u) { return duePill(u)[1]; })) +
+      box('bd', 'sv-red', first(G.bd, function (u) { return T('hari ', 'day ') + num(u.st.days || 1); })) +
+      box('nd', 'sv-amb', first(G.nd, function (u) { return T('hari ', 'day ') + num(u.st.days || 1); })) + '</div>' +
+      '<h2 class="sv-h">' + T('Berjalan baik', 'Running fine') + '</h2><div class="sv-kot sv-q">' + quiet('work') + quiet('stby') + '</div>' +
+      '<button type="button" class="btn btn-ghost sv-allb" data-k="all">' + T('Semua ' + num(units.length) + ' jentera', 'All ' + mach(units.length)) + '</button>',
+      T('Servis kenderaan · semua estet', 'Vehicle service · all estates'), mach(units.length));
+  }
+  // The machine page for Liew and the Owner: each fact in one place. A broken machine or one with no driver gets buttons;
+  // any other machine shows its service at once. Past no-driver periods do not reach the phone yet, so there is no Pemandu button.
+  function sejarah(u, a) {
+    var t = a.today, from = dAdd(t, -89), n = 0, d = 0, why = {}, rep = '';
+    u.bd.forEach(function (b) {
+      var end = b.to || dAdd(t, 1); if (end <= from) return;
+      n++; d += Math.max(1, dDiff(b.from < from ? from : b.from, end));
+      if (b.why) { why[b.why] = (why[b.why] || 0) + 1; if (why[b.why] === 2) rep = b.why; }
+    });
+    var past = u.bd.filter(function (b) { return !!b.to; });
+    return '<div class="sv-sum sv-two"><div><b>' + n + '</b>' + T('rosak dalam 90 hari', 'breakdowns in 90 days') + '</div><div><b>' + d + '</b>' + T('hari rosak dalam 90 hari', 'days down in 90 days') + '</div></div>' +
+      (rep ? '<p class="sv-red"><b>' + T('Rosak berulang', 'Repeat fault') + ' · ' + esc(rep) + '</b></p>' : '') +
+      '<h2 class="sv-h">' + T('Rosak sebelum ini', 'Earlier breakdowns') + '<small>' + T('Terbaru dahulu', 'Newest first') + '</small></h2>' +
+      (past.map(function (b) { return '<div class="sv-row"><span><b>' + dmy(b.from) + ' · ' + esc(b.why || T('rosak', 'breakdown')) + '</b></span><span class="sv-p gy">' + dys(b.days, 'hari', 'day', 'days') + '</span></div>'; }).join('') || '<p class="hint">' + T('Tiada', 'None') + '</p>');
+  }
+  function statusL(u, a) {
+    var s = stOf(u), since = '<dt>' + T('Sejak', 'Since') + '</dt><dd>' + (dmy(u.st.since) || '—') + ' · ' + T('hari ', 'day ') + num(u.st.days || 1) + '</dd>';
+    if (s !== 'B') return '<dl class="sv-kv">' + since + '</dl>';
+    var cur = u.bd[0] && !u.bd[0].to ? u.bd[0] : null;
+    var sp = a.units.filter(function (x) { return x !== u && x.kind === u.kind && x.st.st === 'S'; }).sort(function (x, z) { return (z.est === u.est) - (x.est === u.est) || (x.reg < z.reg ? -1 : 1); });
+    return '<dl class="sv-kv"><dt>' + T('Apa yang rosak', 'What is broken') + '</dt><dd>' + esc(u.st.why || '—') + '</dd>' + since + '</dl>' + (cur && cur.id ? picBox(u.est, cur.id, 1) : '') +
+      '<h2 class="sv-h">' + T('Jentera ganti', 'Spare') + '<small>' + T('Jenis sama, dalam simpanan', 'Same kind, on standby') + '</small></h2>' +
+      (sp.map(function (x) { return '<div class="sv-row sv-sp">' + ico(x) + '<span><b>' + esc(x.reg) + '</b><small>' + esc(nm(x.est)) + (x.model ? ' · ' + esc(x.model) : '') + '</small></span></div>'; }).join('') || '<p class="hint">' + T('Tiada', 'None') + '</p>');
+  }
+  function servisL(u, a, s) {
+    var p = duePill(u), h = '<div class="sv-row"><span><b>' + (s ? T('Servis ini', 'This service') : T('Servis seterusnya', 'Next service') + ' · ' + typeName(u.next)) + '</b></span><span class="sv-p ' + p[0] + '">' + esc(p[1]) + '</span></div>';
+    if (s) h += svcView(u, s, true);
+    else {
+      var items = u.items[u.next] && u.items[u.next].length ? u.items[u.next] : u.items.minor, lastOk = u.svc.find(function (x) { return x.chk && x.chk.r === 'ok'; });
+      h += '<div><small class="sv-mut">' + T('Bahan', 'Materials') + '</small>' + items.map(function (x) { return '<div class="sv-ck">• ' + esc(x) + '</div>'; }).join('') + '</div>' +
+        (u.back ? '<p class="sv-red"><b>' + T('Dipulangkan · menunggu penjaga kunci semula', 'Sent back · waiting for the keeper to key it again') + '</b></p>' : '') +
+        (lastOk ? '<p><small class="sv-mut">' + T('Servis akhir', 'Last service') + '</small>' + dmy(lastOk.date) + ' · ' + (lastOk.bad ? T('meter rosak', 'meter broken') : num(lastOk.meter) + ' ' + unitName(u)) + '</p>' : '');
+    }
+    return h + '<button type="button" class="btn btn-ghost" data-jd="1">SCHEDULE &amp; HISTORY<small>Jadual &amp; sejarah servis</small></button>';
+  }
+  function machineL(u, a) {
+    var st = stOf(u), s = u.open ? u.svc.find(function (x) { return x.id === u.open; }) : null, h = head(u.reg, nm(u.est) + ' · ' + kd(u));
+    if (sub === 1) return h + jadual(u, a, true);
+    var tabs = st === 'B' ? ['st', 'hi', 'sv'] : st === 'N' ? ['st', 'sv'] : [], g = !tabs.length ? 'sv' : tabs.indexOf(mg) >= 0 ? mg : s ? 'sv' : 'st';
+    var NAME = { st: 'Status', hi: T('Sejarah', 'History'), sv: T('Servis', 'Service') }, sp = stPill(u), x = tabs.length && u.stage === 'due';
+    h += toastHtml() + '<div class="sv-box sv-card"><dl class="sv-kv">' + (u.model ? '<dt>Model</dt><dd>' + esc(u.model) + '</dd>' : '') + (u.drv ? '<dt>' + T('Pemandu', 'Driver') + '</dt><dd>' + esc(u.drv) + '</dd>' : '') + '</dl><span class="sv-p ' + sp[0] + '">' + esc(sp[1]) + '</span>' +
+      (x ? '<b class="sv-red sv-x">' + T('Servis juga lewat', 'Service is also late') + '</b>' : '') + '</div>';
+    if (tabs.length) h += '<div class="sv-seg" id="sv-mg" style="grid-template-columns:repeat(' + tabs.length + ',minmax(0,1fr))">' + tabs.map(function (k) { return '<button type="button" data-g="' + k + '" aria-pressed="' + (k === g) + '">' + NAME[k] + '</button>'; }).join('') + '</div>';
+    return h + (g === 'st' ? statusL(u, a) : g === 'hi' ? sejarah(u, a) : servisL(u, a, s));
   }
   function statusPick(u) {
     var s = stOf(u), h = head(u.reg, kd(u) + ' · ' + nm(u.est) + T(' · status sekarang: ', ' · status now: ') + T(ST[s][0], ST[s][1]));
@@ -422,17 +571,28 @@
     else bad[k] = j && /unknown_action|bad_action/.test(String(j.error)) ? 'old' : 'no';
     if (el && document.body.contains(el) && !el.hidden && location.hash.indexOf('fleet') >= 0 && !el.querySelector('#sv-m, #sv-n, #sv-bn, #sv-an, [data-mt]')) draw();
   }
-  function draw() { el.innerHTML = '<div class="sv">' + html() + '</div>'; wire(); dif(); loadPics(); }
+  function draw() {
+    var f = document.activeElement && document.activeElement.id === 'sv-q';   // 1.156: the search box keeps the keyboard when the office answers
+    el.innerHTML = '<div class="sv">' + html() + '</div>'; wire(); dif(); loadPics();
+    var q = f && el.querySelector('#sv-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) {} }
+  }
   function wire() {
     var a = data(), u = a && open ? find(a, open) : null;
     el.querySelector('#sv-back').onclick = function () {
       if (form.rev) { form.rev = 0; draw(); return; }
       if (form.au) { open = ''; form = {}; sub = 0; draw(); return; }
+      if (view() === 'L' && !pick) {   // 1.156: one layer up
+        if (open && sub) { sub = 0; cm = 0; draw(); return; }
+        if (open) { open = ''; form = {}; mg = ''; draw(); window.scrollTo(0, 0); return; }
+        if (lv.est) { lv.est = ''; draw(); return; }
+        if (lv.box) { lv = { box: '', est: '', q: '', fe: '', fk: '' }; toast = ''; draw(); return; }
+      }
       if (open || pick) { open = ''; pick = ''; form = {}; sub = 0; cm = 0; draw(); return; }
       location.hash = '';
     };
     el.oninput = function (e) { var t = e.target, er = el.querySelector('#sv-err'); if (er) er.textContent = '';   // 1.145: the red line goes once he types again
-      if (t.id === 'sv-m') dif(); if (t.dataset && t.dataset.mt) { mt[t.dataset.mt] = t.value; dif(); } };
+      if (t.id === 'sv-m') dif(); if (t.dataset && t.dataset.mt) { mt[t.dataset.mt] = t.value; dif(); }
+      if (t.id === 'sv-q') { lv.q = t.value; var qa = data(), box = el.querySelector('#sv-all'); if (qa && box) box.innerHTML = allRows(qa.units); } };
     el.onchange = function (e) {
       var t = e.target; if (!t.dataset) return;
       if (t.dataset.i) { keep(); draw(); }
@@ -447,9 +607,9 @@
     el.onclick = function (e) {
       var b = e.target.closest('button'); if (!b || b.id === 'sv-back' || !el.contains(b)) return;
       var g = b.dataset;
-      if (g.w) { who = 'PLAO'.charAt(Number(g.w)); tab = 0; open = ''; pick = ''; form = {}; toast = ''; draw(); return; }
+      if (g.w) { who = 'PLAO'.charAt(Number(g.w)); tab = 0; open = ''; pick = ''; form = {}; toast = ''; lv = { box: '', est: '', q: '', fe: '', fk: '' }; mg = ''; draw(); return; }
       if (g.t) { tab = Number(g.t); toast = ''; form = {}; draw(); return; }
-      if (g.o) { open = g.o; sub = 0; cm = 0; form = {}; toast = ''; draw(); window.scrollTo(0, 0); return; }
+      if (g.o) { open = g.o; sub = 0; cm = 0; form = {}; toast = ''; mg = ''; draw(); window.scrollTo(0, 0); return; }
       if (g.rnd && a) { pick5(a); draw(); return; }
       if (g.au) { var ap = g.au.split('|'); open = ap[0] + '|' + ap[1]; sub = 0; cm = 0; form = { au: ap[2] }; toast = ''; draw(); window.scrollTo(0, 0); return; }
       if ((g.aok || g.abad) && u && form.au) {
@@ -465,6 +625,12 @@
         });
         return;
       }
+      if (g.k) { lv = { box: g.k, est: '', q: '', fe: '', fk: '' }; toast = ''; draw(); window.scrollTo(0, 0); return; }   // 1.156: a box, an estate, a filter, a button on the machine page
+      if (g.e) { lv.est = g.e; draw(); window.scrollTo(0, 0); return; }
+      if (g.fe !== undefined) { lv.fe = g.fe; draw(); return; }
+      if (g.fk !== undefined) { lv.fk = g.fk; draw(); return; }
+      if (g.g) { keep(); mg = g.g; form.back = 0; draw(); return; }
+      if (g.jd) { sub = 1; cm = 0; draw(); window.scrollTo(0, 0); return; }
       if (g.sub) { keep(); sub = Number(g.sub); cm = 0; draw(); return; }
       if (g.big) { b.classList.toggle('big'); return; }   // 1.146: tap a picture to see it large, tap again to make it small
       if (g.cm) { cm += Number(g.cm); draw(); return; }
@@ -523,8 +689,8 @@
     if (!askedAt[k] || Date.now() - askedAt[k] > 45000) ask();
   }
   EA.roomViews.fleet = {
-    render: function (box, c) { var same = ctx && ctx.estate === c.estate; if (same && el === box && el.querySelector('.sv')) keep(); el = box; ctx = c; if (!same) { open = ''; pick = ''; form = {}; mt = {}; tab = 0; } draw(); },
-    reset: function () { who = ''; tab = 0; open = ''; pick = ''; form = {}; mt = {}; askedAt = {}; toast = ''; },
+    render: function (box, c) { var same = ctx && ctx.estate === c.estate; if (same && el === box && el.querySelector('.sv')) keep(); el = box; ctx = c; if (!same) { open = ''; pick = ''; form = {}; mt = {}; tab = 0; lv = { box: '', est: '', q: '', fe: '', fk: '' }; mg = ''; } draw(); },
+    reset: function () { who = ''; tab = 0; open = ''; pick = ''; form = {}; mt = {}; askedAt = {}; toast = ''; lv = { box: '', est: '', q: '', fe: '', fk: '' }; mg = ''; },
     calc: calc
   };
 })();

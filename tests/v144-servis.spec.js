@@ -255,7 +255,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
   p = await open('liew', 'KWNN', LIVE); await go(p);
   t = await txt(p);
-  check('Liew: every estate, breakdowns at the top, what waits for him; nothing to key', /Servis · semua estet/.test(t) && /Rosak sekarang/.test(t) && /BH1/.test(await p.innerText('.sv-row.red')) && /Menunggu disahkan/.test(t) && await p.locator('#sv-tabs button').count() === 2 && await p.locator('#sv-who').count() === 0, t.slice(0, 400));
+  // 1.156: Liew has one page of boxes, no tabs (tests/v156-servis-liew-kotak.spec.js has the rest)
+  check('Liew: every estate on one page of boxes, the breakdown and what waits for him counted; nothing to key', /semua estet/.test(t) && /Perlu tindakan/.test(t) && (await p.innerText('[data-k="bd"] .sv-n')) === '1' && (await p.innerText('[data-k="wait"] .sv-n')) === '3' && await p.locator('#sv-tabs').count() === 0 && await p.locator('#sv-who').count() === 0, t.slice(0, 400));
+  await p.click('[data-k="wait"]'); await p.waitForTimeout(150);
   await p.click('[data-o="KWNN|LR1"]'); await p.waitForTimeout(150);
   t = await txt(p);
   check('Liew opens the service: meter, who keyed, what was not changed, the photos counted', /110,600 km/.test(t) && /Penjaga Contoh/.test(t) && /tidak ditukar/.test(t) && /3 gambar/.test(t) && await p.locator('[data-c]').count() === 1 && await p.locator('[data-save]').count() === 0, t.slice(0, 400));
@@ -264,8 +266,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await p.click('#sv-back'); await p.waitForTimeout(150); await p.click('[data-o="KWNN|LR1"]'); await p.waitForTimeout(150);
   await p.click('[data-c]'); await settle(p); await p.evaluate(() => EA.send && EA.send()); await settle(p);
   check('DISAHKAN reaches the office with his name', un(sv('kp'), 'LR1').svc[0].chk && un(sv('kp'), 'LR1').svc[0].chk.r === 'ok' && un(sv('kp'), 'LR1').svc[0].chk.by === 'Pengesah Contoh' && un(sv('kp'), 'LR1').stage === 'none');
-  await p.click('#sv-tabs [data-t="1"]'); await p.waitForTimeout(100);
-  check('Liew\'s Status: every estate, nothing to tap', /semua estet/.test(await txt(p)) && await p.locator('button[data-p]').count() === 0 && /dari chit pagi/.test(await p.innerText('.sv-row:has-text("BH1")')));
+  await p.click('#sv-back'); await p.waitForTimeout(100); await p.click('[data-k="all"]'); await p.waitForTimeout(100);
+  check('Liew\'s list of all machines: every estate, no status to key', /Semua jentera/.test(await txt(p)) && await p.locator('button[data-p]').count() === 0 && /Sugut/.test(await p.innerText('.sv-row:has-text("BH1")')));
   await p.context().close();
 
   p = await open('stf', 'SSGT', LIVE); await go(p);
@@ -303,13 +305,15 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const f146 = rowsOf('FL_FOTO', T0); await p.evaluate(() => EA.foto.sendAll()); await p.waitForTimeout(300); await settle(p);
   check('1.146: the two pictures of that service reached the practice book, and none still waits in the phone', (() => { const sh = T0.getSheetByName('FL_FOTO'), c = sh.rows[0].indexOf('reg_no'); return sh.rows.filter(x => x[c] === 'EX8040').length; })() === 2 && await p.evaluate(() => EA.foto.recount().then(c => c.p + c.r)) === 0, 'rows ' + f146 + '→' + rowsOf('FL_FOTO', T0));
   await p.click('#sv-who [data-w="1"]'); await settle(p);
-  check('Latihan: as Liew he sees it waiting, and the made-up machines stand at this estate only', /Menunggu disahkan/.test(await txt(p)) && await p.locator('[data-o="KWNN|EX8040"]').count() === 1 && await p.locator('[data-o]').count() === 6, (await txt(p)).slice(0, 300));
+  const w156 = await p.innerText('[data-k="wait"] .sv-n'); await p.click('[data-k="all"]'); await p.waitForTimeout(100);
+  check('Latihan: as Liew he sees it waiting, and the made-up machines stand at this estate only', w156 === '1' && await p.locator('[data-o="KWNN|EX8040"]').count() === 1 && await p.locator('[data-o]').count() === 6, (await txt(p)).slice(0, 300));
   await p.click('[data-o="KWNN|EX8040"]'); await p.waitForTimeout(100); for (let i = 0; i < 40 && await p.locator('.sv-pic img').count() < 2; i++) await p.waitForTimeout(100);
   check('1.146: Liew opens the service and sees its two pictures; a tap makes one large', await p.locator('.sv-pic img').count() === 2 && await p.locator('.sv-pic img').first().evaluate(i => i.naturalWidth > 0) && (await p.locator('.sv-pic').first().click(), await p.locator('.sv-pic.big').count()) === 1);
   await p.click('[data-c]'); await settle(p); await p.evaluate(() => EA.send && EA.send()); await settle(p);
-  await p.click('#sv-who [data-w="1"]'); await settle(p);
-  check('1.145: Liew\'s title is not repeated under itself; the cards name the estate', !/semua estet\s+Semua estet/i.test(await p.innerText('#room .room-top')) && /6 jentera/.test(await p.innerText('#room .room-top')) && /Kawananan/.test(await p.innerText('[data-o="KWNN|TR8008"]')), await txt(p, '#room .room-top'));
-  await p.click('#sv-who [data-w="0"]'); await settle(p);
+  await p.click('#sv-back'); await p.waitForTimeout(100); await p.click('#sv-who [data-w="1"]'); await settle(p);
+  const h145 = await p.innerText('#room .room-top'); await p.click('[data-k="all"]'); await p.waitForTimeout(100);
+  check('1.145: Liew\'s title is not repeated under itself; the cards name the estate', !/semua estet\s+Semua estet/i.test(h145) && /6 jentera/.test(h145) && /Kawananan/.test(await p.innerText('[data-o="KWNN|TR8008"]')), h145);
+  await p.click('#sv-back'); await p.waitForTimeout(100); await p.click('#sv-who [data-w="0"]'); await settle(p);
   check('1.145: a confirmed machine is under "Belum sampai masa", not under "Perlu dibuat"', /Belum sampai masa[\s\S]*EX8040/.test(await p.innerText('#room')) && !/Perlu dibuat[\s\S]*EX8040[\s\S]*Belum sampai masa/.test(await p.innerText('#room')));
   check('Latihan: confirmed in the practice book; the real book has nothing new', sv('clk', 'KWNN', LAT).units.find(x => x.reg === 'EX8040').svc[0].chk.r === 'ok' && rowsOf('FL_SVCCHK') === liveChk + 1);
   await p.context().close();

@@ -161,6 +161,9 @@ window.EA = window.EA || {};
     shownNow = true;
     EA.askLate(u, est);
   };
+  // For the Papan pemuka (core/papan.js): the same state under a line, the same questions.
+  EA.todoState = stTag;
+  EA.todoAskCount = function (u, est) { return toAsk(u, est).length; };
   EA.renderTodo = function (box, u, est) {
     if (!box) return;
     var t = EA.todoItems(u, est);

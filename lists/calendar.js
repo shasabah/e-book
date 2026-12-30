@@ -417,3 +417,7 @@ EA.lists.calendar = {
  }
 };
 EA.lists.calendarFor = function (estate) { return EA.lists.calendar[estate] || null; };
+// Papan pemuka (Brief_Papan_Pemuka v1.0): estates with no Pengurus login, where the staff in charge also sees the
+// manager's number (tonnes this month against budget). Meliau: he is at Pengurus level, but his login stays Staff so that he
+// can key the chit (YC Lee, 24 Dec 2026). It only shows; it gives no approval.
+EA.lists.managerView = ["MELU"];

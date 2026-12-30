@@ -189,6 +189,10 @@ window.EA = window.EA || {};
     { key: 'rekodbaru', bm: 'Rekod susun baru', en: 'Records, new layout',
     nbm: 'Rekod: satu jubin satu soalan (Rekod harian, Hasil, Kerja ladang, Orang, Borang). Satu pilihan bulan di atas. Borang dibuka pada hari yang beza. Laporan bulan dicetak dari Laporan. Borang dan cetakan tidak berubah; tiada kunci baru.',
     nen: 'Records: one tile for one question (Daily record, Crop, Field work, People, Forms). One month picker at the top. A form opens at the day that differs. The month report prints from Reports. The forms and prints do not change; nothing new to key.' },
+    // Brief_Rekod_Susun_Baru v1.0 §5 Part C ("Ok build c", YC Lee 30 Dec 2026 7:31 pm): changes key-in, so Latihan first
+    { key: 'rekodtanda', bm: 'Tanda kertas & semak petak', en: 'Paper ticks & check lots',
+    nbm: 'Perlu "Rekod susun baru". Rekod › Borang: Kerani tanda sama atau beza dengan kertas untuk rekod tandan penuai, buku DN, buku kehadiran dan borang hujan, satu tekan sehari bagi setiap rekod. SEMAK PETAK berpindah dari Rekod ke Kerja.',
+    nen: 'Needs "Records, new layout". Records › Forms: the clerk marks same as paper or different for the harvester bunch record, DN book, attendance book and rain form, one tap a day for each. CHECK LOTS moves from Records to Work.' },
     // Brief_Papan_Pemuka v1.0 (signed by YC Lee 24 Dec 2026 7:01 pm), Part A: the first page by position
     { key: 'papan', bm: 'Papan pemuka', en: 'Dashboard by position',
     nbm: 'Muka pertama baru ikut jawatan: Buat ini dahulu, Selepas itu, butang + Kunci. Skrin kunci masuk tidak berubah.',

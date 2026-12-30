@@ -151,7 +151,11 @@
   }
   function noLotData(data) { return !data.lotJobs; }
   // The Staf bertugas ticks his own estate's lots; the Owner may too. Everyone else only looks (Yu Chen, 3 Nov 2026).
-  function canTick(estate) {
+  // Rekod susun baru, Part C: the tick lives in Kerja (its own page), so Rekod only shows. Off: it stays where it was.
+  var here = false;
+  function moved(estate) { return !!(EA.fh.kertas && EA.fh.kertas.on(estate)); }
+  function canTick(estate) { return mayTick(estate) && (here || !moved(estate)); }
+  function mayTick(estate) {
     var u = EA.currentUser && EA.currentUser();
     return !!(u && (u.role === 'Staff' || u.role === 'Owner') && (u.estates || []).indexOf(estate) >= 0);
   }
@@ -415,12 +419,17 @@
     blocksOf(estate).forEach(function (b) { summary[b] = { red: 0, n: 0 }; });
     function lab(bm, en, who) { return '<div class="pg-lab">' + EA.t(bm, en) + (who ? '<i>' + EA.t(who[0], who[1]) + '</i>' : '') + '</div>'; }
     var jobs = '';
+    if (opt.petak) {
+      here = true;
+      try { return manCard(estate, month, cal, data, summary) + cpsCard(estate, month, cal, data, summary); } finally { here = false; }
+    }
     if (opt.only === 'tuai') return cur ? lab('Tuai ikut petak · tekan blok', 'Harvest by lot · tap a block') + harvestCard(estate, data, summary) : '';
     var top = !opt.rawat || opt.judge;
     if (cur) {
       var h = opt.rawat ? '' : harvestCard(estate, data, summary), m = manCard(estate, month, cal, data, summary), c = cpsCard(estate, month, cal, data, summary);
       Object.keys(summary).forEach(function (b) { summary[b].n = (h ? 1 : 0) + (m ? 1 : 0) + (c ? 1 : 0); });
       jobs = h + m + c + apCard(estate, data);
+      if (moved(estate) && mayTick(estate)) jobs += '<a class="link-btn pg-more" href="#field-harvest/petak">' + EA.t('SEMAK PETAK ada di Kerja ›', 'CHECK LOTS is in Work ›') + '</a>';
     }
     return (top ? lab('Aras 1 · ' + estName(estate) + ' hari ini', 'Level 1 · ' + estName(estate) + ' today', ['Pemilik · Pengurus', 'Owner · Manager']) + topCard(estate, month, cal, data, summary) : '') +
       (cur ? lab(opt.rawat ? 'Ikut kerja · tekan blok untuk petak' : 'Aras 2 · Ikut kerja · tekan blok untuk petak', opt.rawat ? 'By job · tap a block for its lots' : 'Level 2 · By job · tap a block for its lots', ['semua', 'everyone']) + jobs : '<p class="hint">' + EA.t('Bulan lepas: hasil dan pusingan sahaja. Petak hanya untuk bulan ini.', 'A past month: crop and rounds only. Lots are for the current month.') + '</p>') +
@@ -495,5 +504,14 @@
     quietly(redraw);
   }
   function lastDayOf(m) { var x = new Date(m + '-01T00:00:00'), e = daysIn(m), today = EA.today(); var d = m + '-' + String(e).padStart(2, '0'); return d > today ? today : d; }
+  // SEMAK PETAK on its own page, opened from Kerja: the same blocks, lots and save as before.
+  function petak(container, c) {
+    var month = EA.today().slice(0, 7);
+    container.innerHTML = '<div class="room-top"><button type="button" class="back-btn" id="pk-back">‹ BACK<small>‹ BALIK</small></button><div class="grow"><h1>' + EA.t('Semak petak', 'Check lots') + '</h1><span class="brand-sub">' + esc(c.estate) + '</span></div></div>' +
+      '<p class="hint">' + EA.t('Tekan blok, kemudian SEMAK PETAK. Tanda petak yang sudah dibaja atau diracun pusingan ini.', 'Tap a block, then CHECK LOTS. Mark the lots already manured or sprayed this round.') + '</p><div id="pk-box">' + html(c.estate, month, { petak: true }) + '</div>';
+    container.querySelector('#pk-back').onclick = function () { location.hash = c.user.role === 'Staff' ? 'field-harvest/work' : ''; };
+    wire(container.querySelector('#pk-box'), c, month, function () { if (document.body.contains(container) && !container.hidden && container.querySelector('#pk-box')) petak(container, c); });
+  }
+  EA.fh.petak = { on: function (estate) { return moved(estate) && mayTick(estate); }, render: petak };
   EA.fh.program = { lotMap: lotMap, html: html, wire: wire, calc: calc, refresh: refresh, states: { harvest: harvestState, man: manState, cps: cpsState }, CPS_RULE: CPS_RULE, cpsAgain: cpsAgain, key: key };
 })();

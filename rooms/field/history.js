@@ -196,16 +196,18 @@
   // ---------- the screen ----------
   var detail = '';
   // v1.62: the Rekod tab's tiles pick the view, so the screen says which one it is (no second row of buttons)
+  function ktK() { return /^kertas[TDAH]$/.test(view) && EA.fh.kertas && EA.fh.kertas.on(ctx.estate) ? view.slice(6) : ''; }   // Part C: a record checked against paper
   function title() { var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user);
     if (lay() && !view) return via === 'lapor' ? EA.t('Laporan bulan', 'Month report') : EA.t('Rekod harian', 'Daily record');
     if (lay() && view === 'prog') return EA.t('Rawatan ikut blok', 'Upkeep by block');
+    if (ktK()) return EA.fh.kertas.name(ktK());
     if (view === 'borang') return EA.t('Borang', 'Forms'); if (view === 'kadar') return EA.t('Kadar upah', 'Piece rate');   // 1.148: short, so the title stays on one line on a phone
     return (vo ? EA.t('Operasi', 'Operations') : EA.t('Rekod', 'Records')) + ' · ' + (view === 'prog' ? EA.t('Program', 'Plan vs actual') : view === 'org' ? EA.t('Orang', 'People') : view === 'hujan' ? EA.t('Hujan', 'Rain') : view === 'borang' ? EA.t('Borang', 'Forms') : view === 'kadar' ? EA.t('Kadar upah', 'Piece rate') : EA.t('Harian', 'Daily')); }
   function head(h1, sub, backId) {
     var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user), testing = !EA.roomLive(ctx.room, ctx.estate);
     return '<div class="room-top"><button type="button" class="back-btn" id="' + backId + '">‹ BACK<small>‹ BALIK</small></button>' +
       '<div class="grow"><h1>' + h1 + '</h1><span class="brand-sub">' + sub + '</span></div>' +
-      (vo ? '<span class="view-badge">' + EA.t('LIHAT SAHAJA', 'VIEW ONLY') + '</span>' : '') +
+      (vo && !(ktK() && /^(Clerk|Owner)$/.test(ctx.user.role)) ? '<span class="view-badge">' + EA.t('LIHAT SAHAJA', 'VIEW ONLY') + '</span>' : '') +
       (testing ? '<span class="test-badge">' + EA.t('UJIAN', 'TEST') + '</span>' : '') + '</div>' + EA.fh.tabs('history', ctx.user);
   }
   function render(container, c) {
@@ -225,7 +227,7 @@
     var forms = view === 'borang' && !!EA.fh.forms && !!EA.baru && EA.baru('borang', ctx.estate);   // 1.145: BORANG, the group's maintenance forms (rooms/field/forms.js)
     var orgOn = !!EA.fh.people, org = view === 'org' && orgOn;          // v1.50: ORANG, the month by person (everyone who sees Rekod)
     el.innerHTML = head(esc(title()), esc(ctx.estate), 'hs-back') +
-      (vo && month === thisMonth && !prog && !org && !rain && !forms && !kadar ? todayCard(list) : '') +
+      (vo && month === thisMonth && !prog && !org && !rain && !forms && !kadar && !ktK() ? todayCard(list) : '') +
       // v1.62: HARIAN · PROGRAM · ORANG are the Rekod tab's tiles now; the row of buttons that repeated them is gone.
 
       // v1.11: one line for any number of months: ‹ Month › and a year grid behind the month name.
@@ -237,6 +239,7 @@
        org ? '<div id="or-box">' + EA.fh.people.html(ctx.estate, month, list, cr, ctx.user) + '</div>' :
        rain ? '<div id="rn-box">' + EA.fh.rain.html(ctx.estate, month, rainDays(), ctx.user) + '</div>' :
        kadar ? '<div id="ku-box">' + EA.fh.kadar.html(ctx.estate, month, ctx.user) + '</div>' :
+       ktK() ? '<div id="kt-box">' + EA.fh.kertas.html(ctx.estate, month, ctx.user, ktK()) + '</div>' :
        forms ? '<div id="fm-box">' + EA.fh.forms.html(ctx.estate, month, ctx.user) + '</div>' : areaBlock(cr, list) + dayRest(list, t, cache));
     wireMain(prog, org, list, cr, rain, forms, kadar);
   }
@@ -268,6 +271,7 @@
     if (prog) { EA.fh.program.wire($('#pg-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden) render(el, ctx); }); return; }
     if (rain) EA.fh.rain.wire($('#rn-box'), ctx, month, rainDays(), function () { if (el && document.body.contains(el) && !el.hidden) { quiet = true; try { render(el, ctx); } finally { quiet = false; } } });
     if (kadar) { EA.fh.kadar.wire($('#ku-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden && view === 'kadar') { quiet = true; try { render(el, ctx); } finally { quiet = false; } } }); return; }
+    if (ktK()) { EA.fh.kertas.wire($('#kt-box'), ctx, month, ktK(), function () { if (el && document.body.contains(el) && !el.hidden && $('#kt-box')) { quiet = true; try { render(el, ctx); } finally { quiet = false; } } }); if (!quiet) refresh(); return; }   // the days too: a tap on a day opens it
     if (forms) { EA.fh.forms.wire($('#fm-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden && view === 'borang') { quiet = true; try { render(el, ctx); } finally { quiet = false; } } }); return; }
     if (org) EA.fh.people.wire($('#or-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden) render(el, ctx); }, list, cr);
     if (!quiet) refresh();

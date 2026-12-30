@@ -338,7 +338,7 @@ function doPost_(e) {
 // answer is never older than the last change.
 // Every action answered in doRead_ must be listed here, or it is sent to doWrite_ and
 // comes back 'unknown_action' (1.49.1: 'program' was missing since 1.47).
-var READS_ = { meet: 1, meetAll: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
+var READS_ = { meet: 1, meetAll: 1, servis: 1, chitMen: 1, crop: 1, dayclose: 1, chits: 1, workers: 1, mills: 1, todo: 1, forms: 1, kertas: 1, kadar: 1, ungraded: 1, harvest: 1, trips: 1, people: 1, history: 1, backlog: 1, rounds: 1, program: 1, rates: 1, adminSummary: 1, adminPhones: 1, adminProblems: 1, adminSwitches: 1, late: 1, listMarks: 1, myReports: 1, adminLog: 1 };
 var READ_SECONDS = 60;
 function gen_() { return CacheService.getScriptCache().get('gen') || '0'; }
 function newGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {} }
@@ -396,6 +396,10 @@ function doRead_(user, req) {
   if (req.action === 'kadar') {   // 1.148
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
     return kadar_(user, req.estate, String(req.month));
+  }
+  if (req.action === 'kertas') {   // Rekod susun baru, Part C
+    if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
+    return kertas_(req.estate, String(req.month));
   }
   if (req.action === 'forms') {   // 1.147
     if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) return { ok: false, error: 'bad_month' };
@@ -3835,6 +3839,7 @@ function formMay_(user, row, kk) {
 function formCheckErr_(user, tab, row) {
   if (tab !== 'FH_FORMCHECK') return '';
   if (String(row.form).slice(0, 2) === 'KU') return kadarCheckErr_(user, row);   // 1.148: the piece rate form keeps its checks here too (Rule 5)
+  if (/^REC-/.test(String(row.form))) return kertasErr_(row);   // Rekod susun baru, Part C: four more records, a tick only
   if (!FORM_OF_[row.form] || !/^\d{4}-\d{2}$/.test(String(row.month)) || String(row.date).slice(0, 7) !== String(row.month)) return 'bad_form';
   if (row.kind === 'tick') return /^(same|diff|none)$/.test(String(row.result)) ? '' : 'bad_form';
   if (row.kind !== 'checked' && row.kind !== 'approved') return 'bad_form';
@@ -3900,6 +3905,71 @@ function forms_(estate, month) {
     weeks.push(w);
   }
   return { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), forms: out, weeks: weeks, cleanFrom: FORM_CLEAN_FROM };
+}
+
+// ---------------- Rekod susun baru, Part C · four more records against paper (Brief_Rekod_Susun_Baru v1.0 §5, 30 Dec 2026) ----------------
+// T harvester bunch record · D DN book · A attendance book · H rain form. One tick a day, in the tab that holds the form ticks.
+// A tick carries the mark (note) of the figures the clerk saw. When the day's figures are no longer those, the tick no longer stands.
+function kertasErr_(row) {
+  if (!/^REC-[TDAH]$/.test(String(row.form)) || row.kind !== 'tick' || !/^(same|diff|none)$/.test(String(row.result))) return 'bad_form';
+  if (!/^\d{4}-\d{2}$/.test(String(row.month)) || String(row.date).slice(0, 7) !== String(row.month) || String(row.date).slice(0, 10) > todayKL_()) return 'bad_form';
+  return String(row.note || '') ? '' : 'bad_form';
+}
+function kertasMark_(a) { var s = a.slice().sort().join(';'), h = 7; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 2147483647; return 'm' + a.length + '-' + h.toString(36); }
+function kertas_(estate, month) {
+  var D = { T: {}, D: {}, A: {}, H: {} }, un = {}, today = todayKL_(), first = month + '-01' < FORM_CLEAN_FROM ? month + '-01' : FORM_CLEAN_FROM;
+  try { readUsers_().list.forEach(function (u) { un[u.user_code] = String(u.name).replace(/^'/, ''); }); } catch (e) {}
+  function n(v) { return Number(v) || 0; }
+  function day(k, d) { return D[k][d] || (D[k][d] = { v: 0, n: 0, m: [], t: [] }); }
+  var chits = {};
+  standingRows_('FH_CHIT', estate).forEach(function (r) {
+    var d = String(r.date).slice(0, 10); if (d < first || !live_(r)) return;
+    chits[r.chit] = d; day('T', d); day('D', d); day('A', d);                       // a day with a chit and no fruit is checked too: the paper must say the same
+    var m = /hari=(\d{4}-\d\d-\d\d)/.exec(String(r.rain_time || '')), rd = m ? m[1] : dayAdd_(d, -1), mm = String(r.rain_mm == null ? '' : r.rain_mm).trim();   // the day the rain fell
+    if (rd < first) return;
+    var h = day('H', rd); if (mm !== '' || !h.m.length) { h.v = mm; h.m = ['r' + mm]; }
+  });
+  var men = {};
+  standingRows_('FH_MUSTER', estate).forEach(function (r) {
+    var d = chits[r.chit]; if (!d || !r.worker_id) return;
+    var k = d + '|' + r.worker_id; if (men[k]) return; men[k] = 1;                    // a man with two jobs is one man
+    var a = day('A', d), here = String(r.muster) === 'H'; if (here) a.v++; else a.n++;
+    a.m.push(r.worker_id + ':' + r.muster);
+  });
+  var by = {};
+  standingRows_('FH_WORK', estate).forEach(function (r) {
+    if (r.task_code !== HARVEST_CODE || !live_(r)) return;
+    var d = String(r.date).slice(0, 10), b = n(r.bunches); if (d < first || !b) return;
+    var t = by[d] || (by[d] = {}); t[r.worker_id] = n(t[r.worker_id]) + b;
+  });
+  Object.keys(by).forEach(function (d) { var t = day('T', d); Object.keys(by[d]).forEach(function (w) { t.v += by[d][w]; t.n++; t.m.push(w + ':' + by[d][w]); }); });
+  var trips = {};
+  standingRows_('FH_DISPATCH', estate).forEach(function (r) {
+    var d = String(r.date).slice(0, 10); if (d < first || !r.trip || !live_(r)) return;
+    var x = trips[r.trip] || (trips[r.trip] = { d: d, dn: String(r.dn_no || ''), lorry: String(r.lorry || ''), b: 0 }); x.b += n(r.bunches);
+  });
+  Object.keys(trips).forEach(function (k) { var x = trips[k], t = day('D', x.d); t.v += x.b; t.n++; t.t.push(x.dn || '?'); t.m.push(x.dn + ':' + x.lorry + ':' + x.b); });
+  var tick = {};
+  standingRows_('FH_FORMCHECK', estate).forEach(function (r) {
+    if (r.kind !== 'tick' || !/^REC-/.test(String(r.form))) return;
+    var k = String(r.form).slice(4) + '|' + String(r.date).slice(0, 10), at = String(r.received_at || r.keyed_at);
+    if (!tick[k] || at >= tick[k].at) tick[k] = { r: String(r.result), at: at, by: un[r.keyed_by] || String(r.keyed_by), sig: String(r.note) };
+  });
+  var recs = {};
+  ['T', 'D', 'A', 'H'].forEach(function (k) {
+    var all = Object.keys(D[k]).sort().filter(function (d) { return d <= today; }).map(function (d) {
+      var x = D[k][d], sig = kertasMark_(x.m), t = tick[k + '|' + d], ok = t && (t.r === 'same' || t.r === 'diff');
+      return { d: d, v: x.v, n: x.n, t: x.t.sort().join(' · '), sig: sig, r: ok && t.sig === sig ? t.r : '', was: ok && t.sig !== sig ? t.r : '', by: ok && t.sig === sig ? t.by : '' };
+    });
+    var weeks = [];
+    for (var a = FORM_CLEAN_FROM; a <= today && weeks.length < 60; a = dayAdd_(a, 7)) {
+      var b = dayAdd_(a, 6), w = { a: a, work: 0, same: 0, diff: 0, over: b < today };
+      all.forEach(function (x) { if (x.d < a || x.d > b) return; w.work++; if (x.r) w[x.r]++; });
+      weeks.push(w);
+    }
+    recs[k] = { days: all.filter(function (x) { return x.d.slice(0, 7) === month; }), weeks: weeks };
+  });
+  return { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), recs: recs, cleanFrom: FORM_CLEAN_FROM };
 }
 
 // ---------------- 1.148 Borang kadar upah · the piece rate form, Part A (Brief_Borang_Kadar_Upah v1.0, 25 Dec 2026) ----------------

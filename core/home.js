@@ -775,7 +775,8 @@
         { k: 'orang', mk: 'OR', n: t('Orang', 'People'), q: t('Siapa bekerja?', 'Who worked?'), L: [{ k: 'hadir', n: t('Kehadiran', 'Attendance'), o: { view: 'org' } }] },
         { k: 'borang', mk: '✓', n: t('Borang', 'Forms'), q: t('Sama dengan kertas?', 'Same as paper?'), L:
           (b('borang') ? [{ k: 'borang', n: t('Borang penyelenggaraan', 'Maintenance forms'), s: 'Form002 · Form003 · Form004', o: { view: 'borang' } }] : [])
-            .concat(b('kadar') ? [{ k: 'kadar', n: t('Borang upah', 'Piece rate form'), s: t('Kuantiti dari Kerja, kadar yang diluluskan', 'Quantity from Kerja, the approved rate'), o: { view: 'kadar' } }] : []) }];
+            .concat(b('kadar') ? [{ k: 'kadar', n: t('Borang upah', 'Piece rate form'), s: t('Kuantiti dari Kerja, kadar yang diluluskan', 'Quantity from Kerja, the approved rate'), o: { view: 'kadar' } }] : [])
+            .concat(EA.fh.kertas && EA.fh.kertas.on(estate) ? EA.fh.kertas.lines(estate, EA.fh.recMonth()) : []) }];
     }
     if (EA.svcSees && EA.svcSees(u, estate) && EA.roomViews && EA.roomViews.fleet) G.push({ k: 'jentera', mk: 'JT', n: t('Jentera', 'Machines'), q: t('Servis sudah buat?', 'Was the service done?'), L: [{ k: 'servis', room: 'fleet' }] });
     if (fh && dur && estate === 'SSGT') G.push({ k: 'durian', mk: 'DR', n: 'Durian', q: t('Buka DMS', 'Opens the DMS'), L: [{ k: 'durian', room: 'durian' }] });

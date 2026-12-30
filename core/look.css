@@ -507,7 +507,7 @@ body:has(#room:not([hidden]) .botbar) .foot { padding-bottom: 96px; }
 .adm-old { color: #a3271b; }
 .adm-st { font-style: normal; font-size: .72rem; font-weight: 800; border-radius: 99px; padding: 3px 8px; white-space: nowrap; }
 .adm-st.g2 { background: #e3f2e8; color: #1f7a45; } .adm-st.a2 { background: #fff1d6; color: #9a5b00; } .adm-st.r2 { background: #fdecea; color: #a3271b; }
-.adm-pb { font-size: .85rem; padding: 8px 0; border-bottom: 1px solid #eee; line-height: 1.4; }
+.adm-pb { font-size: .85rem; padding: 8px 0; border-bottom: 1px solid var(--line); line-height: 1.4; }
 .adm-pb:last-child { border-bottom: 0; }
 .adm-pb b { display: block; }
 .adm-pb span { display: block; font-size: .75rem; color: var(--muted); }
@@ -1771,3 +1771,4 @@ body.papan-on #home-main > #today { display: none !important; }
 :root[data-theme="dark"] :is(.us-wamsg, .adm-k.ok, .adm-k.warn, .adm-k.bad, .rb-open, .rb-tile.y, .rb-tile.n, .rk-x .td, .fm-scroll .fm-t td.gp, .man-prog, .jb-quick .pick.rb-hasjob, .rb-helpbox) { color: var(--ink); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .adm-old { color: var(--bad); } :root:not([data-theme="light"]) .rk-dots i.o { background: var(--card2); color: var(--muted); } }
 :root[data-theme="dark"] .adm-old { color: var(--bad); } :root[data-theme="dark"] .rk-dots i.o { background: var(--card2); color: var(--muted); }
+.adm-pb .btn span { color: inherit; }   /* the words on a button keep the button's colour (ANSWER was grey on green) */

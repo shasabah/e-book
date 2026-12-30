@@ -55,6 +55,8 @@ put('WORKER_LOG', { worker_id: 'SSGTW04', name: 'Dani Contoh', kind: 'new', day:
 put('FH_MUSTER', { chit: 'C0', worker_id: 'SSGTW01', muster: 'H', task_code: 'HA' });
 put('FH_MUSTER', { chit: 'C9', worker_id: 'SSGTW02', muster: 'H', task_code: 'HA', date: day(9) });
 put('FH_MUSTER', { chit: 'C0', worker_id: 'SSGTW03', muster: 'A' });
+// a typed question, so that Admin › Problems shows its ANSWER button
+put('APP_ERROR', { where: 'tanya: Kerja Ladang › Tutup hari', message: 'Contoh soalan', stack: '', version: '203', agent: 'contoh' });
 (async () => {
   const { chromium } = require('playwright'); const br = await chromium.launch(), out = process.argv[2] || '/tmp';
   // every visible word: its colour against the first solid colour behind it (WCAG contrast)
@@ -86,6 +88,7 @@ put('FH_MUSTER', { chit: 'C0', worker_id: 'SSGTW03', muster: 'A' });
       for (const h of ['admin/log', 'admin/switches', 'admin/phones', 'admin/problems', 'users'].concat(est === 'SSGT' ? ['field-harvest', 'field-harvest/work', 'field-harvest/collect', 'field-harvest/history', 'field-harvest/ticket'] : [])) {
         await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(900);
         if (h === 'admin/log' && !(await p.$('.us-logline'))) check(scheme + ', ' + est + ': the change log has lines to look at', false);
+        if (h === 'admin/problems' && est === 'SDK') check(scheme + ': the question has its ANSWER button', await p.locator('[data-pba]').count() === 1);
         await look(h, est); if (/admin\/log/.test(h)) await p.screenshot({ path: out + '/v156-log-' + scheme + '-' + est + '.png' });
       }
     }

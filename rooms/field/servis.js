@@ -16,7 +16,7 @@
   EA.roomViews = EA.roomViews || {};
   var el, ctx, who = '', tab = 0, open = '', sub = 0, pick = '', form = {}, mt = {}, cm = 0, toast = '', busy = '', askedAt = {}, bad = {};
   var lv = { box: '', est: '', q: '', fe: '', fk: '' }, mg = '';   // 1.156: where Liew stands in his boxes, and the button on the machine page
-  var ST = { W: ['Kerja', 'Working', 'ok'], S: ['Sedia', 'Standby', ''], B: ['Rosak', 'Breakdown', 'bad'], N: ['Tiada pemandu', 'No driver', ''] };
+  var ST = { W: ['Kerja', 'Working', 'ok'], S: ['Sedia', 'Standby', ''], B: ['Rosak', 'Breakdown', 'bad'], N: ['Tiada pemandu', 'No driver', ''], X: ['Tiada status', 'No status', ''] };
   var WHY = [['Enjin', 'Engine'], ['Hidraulik', 'Hydraulic'], ['Tayar', 'Tyre'], ['Elektrik', 'Electrical'], ['Lain-lain', 'Other']];
   var KIND = { tractor: ['Traktor', 'Tractor'], excavator: ['Excavator', 'Excavator'], mini: ['Mini excavator', 'Mini excavator'], backhoe: ['Backhoe', 'Backhoe'], lorry: ['Lori', 'Lorry'], pickup: ['Pacuan', 'Pickup'], genset: ['Genset', 'Genset'] };
   var MB = 'Januari Februari Mac April Mei Jun Julai Ogos September Oktober November Disember'.split(' '), ME = 'January February March April May June July August September October November December'.split(' ');
@@ -97,7 +97,8 @@
   function waiting() { return (EA.local.get('ea.queue', []) || []).filter(function (it) { return it && /^FL_/.test(it.tab) && !!it.pr === !!EA.practice(); }).length; }
   function late(u) { return u.stage === 'due'; }
   function fromChit(u) { return u.src === 'chit'; }
-  function stOf(u) { return ST[u.st.st] ? u.st.st : 'W'; }
+  // X: nobody has keyed a status for it yet. It is never counted as working (YC Lee 30 Dec 2026).
+  function stOf(u) { return ST[u.st.st] ? u.st.st : 'X'; }
   function dueText(u) {
     if (u.stage === 'wait') return T('sudah dikunci · menunggu Liew', 'keyed · waiting for Liew');
     if (u.left !== null && u.left <= 0) return '<b class="sv-red">' + T('Sampai masa · ', 'Due · ') + num(u.cur - u.last.meter) + ' ' + unitName(u) + T(' sejak servis', ' since service') + '</b>';
@@ -265,6 +266,7 @@
     }
     if (name === 'Status') {
       h += '<div class="sv-sum">' + [['W', T('Kerja', 'Working'), 'sv-okt'], ['SN', T('Sedia / tiada pemandu', 'Standby / no driver'), ''], ['B', T('Rosak', 'Breakdown'), 'sv-red']].map(function (x) { return '<div><b class="' + x[2] + '">' + units.filter(function (u) { return x[0].indexOf(stOf(u)) >= 0; }).length + '</b>' + x[1] + '</div>'; }).join('') + '</div>' +
+        (units.some(function (u) { return stOf(u) === 'X'; }) ? '<p class="sv-amb"><b>' + T('Tiada status', 'No status') + ' · ' + mach(units.filter(function (u) { return stOf(u) === 'X'; }).length) + '</b></p>' : '') +
         (L ? '' : '<p>' + T('Tekan hanya bila status berubah.', 'Tap only when the status changes.') + '<small class="sv-mut">' + T('Ia kekal sehingga anda tukar.', 'It stays until you change it.') + '</small></p>') +
         units.slice().sort(function (x, z) { return (stOf(z) === 'B') - (stOf(x) === 'B'); }).map(function (u) {
           var can = !L && !fromChit(u) && canKey(ctx.user), s = stOf(u), t = can ? 'button type="button" data-p="' + esc(u.est + '|' + u.reg) + '"' : 'div';
@@ -293,7 +295,7 @@
   // ---------- 1.156: Liew's and the Owner's view. One page of boxes, then estates, then machines (YC Lee 30 Dec 2026) ----------
   // Four boxes that need action (to confirm, to prepare, breakdown, no driver), two quiet ones (working, standby) and all
   // machines with a search. Worst first everywhere. Only what the office already sends is used; nothing is keyed here.
-  var BOX = { wait: ['Untuk disahkan', 'To confirm'], prep: ['Untuk disediakan', 'To prepare'], bd: ['Rosak', 'Breakdown'], nd: ['Tiada pemandu', 'No driver'], work: ['Bekerja', 'Working'], stby: ['Simpanan', 'Standby'] };
+  var BOX = { wait: ['Untuk disahkan', 'To confirm'], prep: ['Untuk disediakan', 'To prepare'], bd: ['Rosak', 'Breakdown'], nd: ['Tiada pemandu', 'No driver'], work: ['Bekerja', 'Working'], stby: ['Simpanan', 'Standby'], none: ['Tiada status', 'No status'] };
   function dys(n, bm, en1, en) { return num(n) + (EA.t(' ' + bm, ' ' + (n === 1 ? en1 : en))); }
   function duePill(u) {
     if (u.stage === 'wait') return ['', T('Untuk disahkan', 'To confirm')];
@@ -320,13 +322,13 @@
   function daySort(x, z) { return (z.st.days || 0) - (x.st.days || 0); }
   function waitAt(u) { var s = u.svc.find(function (x) { return x.id === u.open; }); return s ? String(s.date) + ' ' + String(s.at) : ''; }
   function groups(units) {
-    var G = { wait: [], prep: [], bd: [], nd: [], work: [], stby: [] };
+    var G = { wait: [], prep: [], bd: [], nd: [], work: [], stby: [], none: [] };
     units.forEach(function (u) {
       var s = stOf(u);
       if (u.stage === 'wait') G.wait.push(u); else if (u.stage === 'due' || u.stage === 'soon') G.prep.push(u);
-      G[s === 'B' ? 'bd' : s === 'N' ? 'nd' : s === 'S' ? 'stby' : 'work'].push(u);
+      G[s === 'B' ? 'bd' : s === 'N' ? 'nd' : s === 'S' ? 'stby' : s === 'W' ? 'work' : 'none'].push(u);
     });
-    G.wait.sort(function (x, z) { return waitAt(x) < waitAt(z) ? -1 : 1; }); G.prep.sort(prepSort); G.bd.sort(daySort); G.nd.sort(daySort); G.work.sort(soonSort); G.stby.sort(soonSort);
+    G.wait.sort(function (x, z) { return waitAt(x) < waitAt(z) ? -1 : 1; }); G.prep.sort(prepSort); G.bd.sort(daySort); G.nd.sort(daySort); G.work.sort(soonSort); G.stby.sort(soonSort); G.none.sort(soonSort);
     return G;
   }
   function boxPill(u, k) { return k === 'bd' || k === 'nd' ? dayPill(u, k === 'bd') : k === 'all' ? stPill(u) : duePill(u); }
@@ -384,7 +386,8 @@
       box('wait', 'sv-amb', first(G.wait, function (u) { return T('paling lama ', 'oldest ') + dmy(waitAt(u).slice(0, 10)); })) +
       box('prep', G.prep.some(late) ? 'sv-red' : 'sv-amb', first(G.prep, function (u) { return duePill(u)[1]; })) +
       box('bd', 'sv-red', first(G.bd, function (u) { return T('hari ', 'day ') + num(u.st.days || 1); })) +
-      box('nd', 'sv-amb', first(G.nd, function (u) { return T('hari ', 'day ') + num(u.st.days || 1); })) + '</div>' +
+      box('nd', 'sv-amb', first(G.nd, function (u) { return T('hari ', 'day ') + num(u.st.days || 1); })) +
+      (G.none.length ? '<button type="button" class="sv-ns" data-k="none"><span>' + T(BOX.none[0], BOX.none[1]) + '<small>' + T('Estet belum kunci status', 'The estate has not keyed a status') + '</small></span><b class="sv-amb">' + G.none.length + '</b></button>' : '') + '</div>' +
       '<h2 class="sv-h">' + T('Berjalan baik', 'Running fine') + '</h2><div class="sv-kot sv-q">' + quiet('work') + quiet('stby') + '</div>' +
       '<button type="button" class="btn btn-ghost sv-allb" data-k="all">' + T('Semua ' + num(units.length) + ' jentera', 'All ' + mach(units.length)) + '</button>',
       T('Servis kenderaan · semua estet', 'Vehicle service · all estates'), mach(units.length));

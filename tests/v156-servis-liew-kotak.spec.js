@@ -151,9 +151,10 @@ const { chromium } = require('playwright');
 
   p = await open('liew', 'KWNN', true); await go(p);
   let t = await txt(p);
-  check('one page, no tabs: the heading, four boxes, two quiet buttons, all machines', /Perlu tindakan/.test(t) && /Berjalan baik/.test(t) && await p.locator('.sv-kot:not(.sv-q) [data-k]').count() === 4 && await p.locator('.sv-kot.sv-q [data-k]').count() === 2 && await p.locator('#sv-tabs').count() === 0 && /SEMUA 12 JENTERA|Semua 12 jentera/.test(t), t);
+  check('one page, no tabs: the heading, four boxes, two quiet buttons, all machines', /Perlu tindakan/.test(t) && /Berjalan baik/.test(t) && await p.locator('.sv-kot:not(.sv-q) [data-k]:not(.sv-ns)').count() === 4 && await p.locator('.sv-kot.sv-q [data-k]').count() === 2 && await p.locator('#sv-tabs').count() === 0 && /SEMUA 12 JENTERA|Semua 12 jentera/.test(t), t);
   check('the four counts: 2 to confirm, 5 to prepare, 2 broken down, 1 with no driver', await n(p, 'wait') === '2' && await n(p, 'prep') === '5' && await n(p, 'bd') === '2' && await n(p, 'nd') === '1', t);
-  check('the two quiet counts: 6 working, 3 on standby', await n(p, 'work') === '6' && await n(p, 'stby') === '3');
+  check('the two quiet counts: 1 working (keyed in the chit), 3 on standby', await n(p, 'work') === '1' && await n(p, 'stby') === '3');
+  check('a machine nobody keyed a status for is "Tiada status", never working: 5 of them; the counts add up to all 12', await n(p, 'none') === '5' && /Tiada status/.test(await p.innerText('.sv-ns')) && ['bd', 'nd', 'work', 'stby', 'none'].length === 5 && (await Promise.all(['bd', 'nd', 'work', 'stby', 'none'].map(k => n(p, k)))).reduce((x, y) => x + Number(y), 0) === 12, await txt(p));
   check('each box names its worst: 64 days late, day 22, day 6', /64 hari lewat/.test(await p.innerText('[data-k="prep"]')) && /hari 22/.test(await p.innerText('[data-k="bd"]')) && /hari 6/.test(await p.innerText('[data-k="nd"]')));
   check('every button is at least 44 px high, and the page is not wider than the phone', (await small(p)).length === 0 && await p.evaluate(() => document.documentElement.scrollWidth <= 390), (await small(p)).join());
   if (process.argv[2]) await p.screenshot({ path: process.argv[2] + '/v156-kotak.png', fullPage: true });
@@ -172,7 +173,7 @@ const { chromium } = require('playwright');
   await tap(p, '[data-e="PTAN"]');
   check('late by days stands before over the meter; the one with no driver says so', (await regs(p)).join() === 'PT202,PL201' && /Juga tiada pemandu/.test(await p.innerText('[data-o="PTAN|PT202"]')) && /5,071 km lebih/.test(await p.innerText('[data-o="PTAN|PL201"] .sv-p')), await txt(p));
   await back(p); await back(p);
-  check('back again: the page of boxes', await p.locator('[data-k]').count() === 7);
+  check('back again: the page of boxes', await p.locator('[data-k]').count() === 8);
 
   // Breakdown: 2 machines, so they show at once
   await tap(p, '[data-k="bd"]');
@@ -218,9 +219,12 @@ const { chromium } = require('playwright');
 
   // Working and Standby
   await tap(p, '[data-k="work"]');
-  check('Working: 6 machines, so estates first; the estate with the service due soonest leads', await p.locator('#room [data-e]').count() === 4 && (await p.locator('#room [data-e]').first().getAttribute('data-e')) === 'KWNN', await txt(p));
+  check('Working: only the one the chit says is working', (await regs(p)).join() === 'SB401' && /Kerja/.test(await (async () => { await tap(p, '[data-o="SSGT|SB401"]'); const x = await p.innerText('.sv-card .sv-p'); await back(p); return x; })()), await txt(p));
+  await back(p);
+  await tap(p, '[data-k="none"]');
+  check('Tiada status: 5 machines, so estates first; the estate with the service due soonest leads', await p.locator('#room [data-e]').count() === 3 && (await p.locator('#room [data-e]').first().getAttribute('data-e')) === 'KWNN', await txt(p));
   await tap(p, '[data-e="KWNN"]'); await tap(p, '[data-o="KWNN|KT101"]'); t = await txt(p);
-  check('a working machine: no buttons, the service at once', await p.locator('#sv-mg').count() === 0 && /Servis seterusnya/.test(t) && /64 hari lewat/.test(t) && /Kerja/.test(await p.innerText('.sv-card .sv-p')) && !/juga/i.test(t), t);
+  check('a machine with no status: no buttons, the service at once, and its mark says so', await p.locator('#sv-mg').count() === 0 && /Servis seterusnya/.test(t) && /64 hari lewat/.test(t) && /Tiada status/.test(await p.innerText('.sv-card .sv-p')) && !/juga/i.test(t), t);
   await back(p); await back(p); await back(p);
   await tap(p, '[data-k="stby"]');
   check('Standby: 3 machines at once', (await regs(p)).length === 3 && await p.locator('#room [data-e]').count() === 0);
@@ -278,7 +282,7 @@ const { chromium } = require('playwright');
   p = await open('own', 'KWNN', true); await go(p);
   check('the Owner starts on the keeper\'s page and has the switch to Liew\'s', await p.locator('#sv-who button').count() === 2 && await p.locator('#sv-tabs').count() === 1 && await p.locator('[data-k]').count() === 0);
   await p.click('#sv-who [data-w="1"]'); await settle(p);
-  check('the Owner on Liew\'s side: the same page of boxes for all his estates', await p.locator('[data-k]').count() === 7 && await n(p, 'bd') === '2' && await n(p, 'wait') === '0' && await p.locator('#sv-tabs').count() === 0, await txt(p));
+  check('the Owner on Liew\'s side: the same page of boxes for all his estates', await p.locator('[data-k]').count() === 8 && await n(p, 'bd') === '2' && await n(p, 'wait') === '0' && await p.locator('#sv-tabs').count() === 0, await txt(p));
   await p.evaluate(() => { EA.setLang('en'); }); await p.reload(); await p.waitForSelector('#home:not([hidden])'); await p.clock.runFor(1500); await p.waitForTimeout(400); await go(p); await p.click('#sv-who [data-w="1"]'); await settle(p);
   t = await txt(p);
   check('English: Needs action, To confirm, To prepare, Breakdown, No driver, Running fine, All 12 machines', /Needs action/.test(t) && /To confirm/.test(t) && /To prepare/.test(t) && /Breakdown/.test(t) && /No driver/.test(t) && /Running fine/.test(t) && /All 12 machines/i.test(t) && /64 days late/.test(t), t);

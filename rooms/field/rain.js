@@ -43,8 +43,11 @@
   }
   // The month, day by day. state: 'read' (its own reading) · 'in' (inside the next reading) · 'none' (a hole) ·
   // 'future' (not due yet). tot is the running total, and is null from the first hole on.
-  function model(month, days, today) {
+  // rec (a record estate, core/chitrec.js): its gauge is read every day, Sundays too, so a gap is always a hole; the days after
+  // the newest chit are not loaded yet, not missing; why: the reason a reading was left out.
+  function model(month, days, today, rec) {
     var R = readings(days), n = daysIn(month), last = addDays(today || EA.today(), -1), out = [], run = 0, stopped = false;
+    if (rec && rec.newest && rec.newest < last && addDays(month + '-' + n, 3) >= (today || EA.today())) last = rec.newest;
     var st = { mm: 0, rainDays: 0, none: 0, inside: 0, read: 0, last: '' };
     var keys = Object.keys(R).sort();
     for (var i = 1; i <= n; i++) {
@@ -55,10 +58,10 @@
         st.mm += r.mm; st.read++; if (r.mm > 0) st.rainDays++; st.last = d;
         if (!stopped) { run += r.mm; x.tot = run; }
       } else {
-        var nx = keys.filter(function (k) { return k > d; })[0], ok = !!nx;
+        var nx = keys.filter(function (k) { return k > d; })[0], ok = !!nx && !rec;
         if (ok) { for (var m = addDays(d, 1); m < R[nx].chit; m = addDays(m, 1)) { if (!restMorning(m)) { ok = false; break; } } }
         if (ok) { x.state = 'in'; x.into = nx; st.inside++; }
-        else { x.state = 'none'; st.none++; stopped = true; }
+        else { x.state = 'none'; st.none++; stopped = true; if (rec && rec.why[d]) x.why = rec.why[d]; }
       }
       out.push(x);
     }
@@ -72,7 +75,7 @@
   }
   function detail(x) {
     var h = '<b>' + esc(wd(x.date) + ' ' + dm(x.date)) + '</b> · ';
-    if (x.state === 'none') return h + EA.t('tiada bacaan tolok. Jumlah hingga kini berhenti di sini.', 'no gauge reading. The running total stops here.');
+    if (x.state === 'none') return h + EA.t('tiada bacaan tolok. Jumlah hingga kini berhenti di sini.', 'no gauge reading. The running total stops here.') + (x.why ? ' ' + EA.t('Sebab: ', 'Why: ') + esc(x.why) : '');
     if (x.state === 'in') return h + EA.t('dalam bacaan ', 'inside the reading of ') + esc(wd(x.into) + ' ' + dm(x.into)) + EA.t(' (tiada muster, tolok tidak dikosongkan)', ' (no muster, the gauge was not emptied)');
     if (x.state === 'future') return h + EA.t('belum sampai', 'not due yet');
     return h + fmt(x.mm) + ' mm · ' + esc(perLine(x)) + (x.tot != null ? ' · ' + EA.t('hingga kini ', 'to date ') + fmt(x.tot) + ' mm' : '');
@@ -122,9 +125,10 @@
   function isHQ(u) { return !!u && /^(Owner|HQ)$/.test(u.role); }
   function estName(code) { var e = (EA.lists.estates || []).find(function (x) { return x.code === code; }); return e ? EA.t(e.bm, e.en) : code; }
 
+  function SRC(R) { return R ? ['Bacaan dari chit kertas ladang, dimuat setiap pagi.', 'Readings from the estate\'s paper chit, loaded every morning.'] : ['Bacaan diisi di chit pagi.', 'The reading is keyed on the morning chit.']; }
   // days: this month's days and the next month's first days (the reading for the 31st is on the chit of the 1st).
-  function html(estate, month, days, user) {
-    var M = model(month, days), kertas = EA.baru('kertas');   // 1.142: KALENDAR | BORANG with Ciri baru 'kertas'
+  function html(estate, month, days, user, R) {
+    var M = model(month, days, '', R), kertas = EA.baru('kertas');   // 1.142: KALENDAR | BORANG with Ciri baru 'kertas'
     if (selFor !== estate + month) { sel = ''; selFor = estate + month; }
     var pick = sel && M.days.find(function (x) { return x.date === sel; });
     var holes = M.days.filter(function (x) { return x.state === 'none'; });
@@ -136,31 +140,32 @@
         '<button type="button" data-rnv="form" aria-pressed="' + (view === 'form') + '" class="' + (view === 'form' ? 'on' : '') + '">FORM<small>BORANG</small></button></div>' : '') +
       (!kertas ? calendar(M) +
           '<p class="rn-det" id="rn-det">' + (pick ? detail(pick) : EA.t('Tekan satu hari untuk masa hujan dan jumlah hingga kini.', 'Tap a day for when it rained and the total to date.')) + '</p>' +
-          '<p class="hint">' + EA.t('Nombor = mm · lebih biru = lebih hujan · ? = tiada bacaan · › = dalam bacaan hari berikut. Bacaan diisi di chit pagi.', 'Number = mm · bluer = more rain · ? = no reading · › = inside the next day\'s reading. The reading is keyed on the morning chit.') + '</p>' +
+          '<p class="hint">' + EA.t('Nombor = mm · lebih biru = lebih hujan · ? = tiada bacaan · › = dalam bacaan hari berikut. ' + SRC(R)[0], 'Number = mm · bluer = more rain · ? = no reading · › = inside the next day\'s reading. ' + SRC(R)[1]) + '</p>' +
           '<details class="rn-more"><summary>' + EA.t('Senarai hari · borang syarikat', 'Day list · the company form') + '</summary><div class="rn-scroll">' + form(M) + '</div></details>'   // as before 1.142
       : view === 'form'
         ? '<div class="rn-scroll rn-formv">' + form(M) + '</div><p class="hint">' + EA.t('Borang syarikat, susunan lajur sama seperti kertas. Leret ke kiri untuk lajur lain.', 'The company form, columns as on the paper. Swipe left for the other columns.') + '</p>'
         : calendar(M) +
           '<p class="rn-det" id="rn-det">' + (pick ? detail(pick) : EA.t('Tekan satu hari untuk masa hujan dan jumlah hingga kini.', 'Tap a day for when it rained and the total to date.')) + '</p>' +
-          '<p class="hint">' + EA.t('Nombor = mm · lebih biru = lebih hujan · ? = tiada bacaan · › = dalam bacaan hari berikut. Bacaan diisi di chit pagi.', 'Number = mm · bluer = more rain · ? = no reading · › = inside the next day\'s reading. The reading is keyed on the morning chit.') + '</p>') +
+          '<p class="hint">' + EA.t('Nombor = mm · lebih biru = lebih hujan · ? = tiada bacaan · › = dalam bacaan hari berikut. ' + SRC(R)[0], 'Number = mm · bluer = more rain · ? = no reading · › = inside the next day\'s reading. ' + SRC(R)[1]) + '</p>') +
       (canPrint(user) ? '<button type="button" class="rk-print" id="rn-print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg><span>BORANG BULAN · CETAK<small>Month form · print</small></span></button>' : '') +
       (isHQ(user) ? '<button type="button" class="btn btn-ghost" id="rn-all">ALL ESTATES<small>SEMUA LADANG</small></button>' : '');
   }
-  function print(estate, month, M) {
+  function print(estate, month, M, R) {
     var mon = EA.t(['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'],
       ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'])[Number(month.slice(5, 7)) - 1] + ' ' + month.slice(0, 4);
     EA.ui.printDoc('<section class="pr-pg rn-pr"><div class="pr-hd"><div><h1>' + EA.t('REKOD HUJAN', 'RAINFALL RECORD') + ' · ' + esc(estName(estate).toUpperCase()) + ' (' + esc(estate) + ')</h1>' +
       '<span class="s">' + esc(mon) + ' · ' + EA.t('tolok ladang', 'estate gauge') + '</span></div><div class="r">' + EA.t('Dicetak dari E-Book ', 'Printed from E-Book ') + esc(EA.RELEASE || '') + ' · ' + esc(EA.today()) + '</div></div>' +
       form(M) + '<div class="pr-sig"><div>' + EA.t('Staf bertugas', 'Staff on duty') + '</div><div>' + EA.t('Pengurus', 'Manager') + '</div><div>' + EA.t('Tarikh', 'Date') + '</div></div>' +
-      '<p class="note">' + EA.t('Bacaan dari chit pagi E-Book (satu sumber). Hari merah belum ada bacaan tolok.', 'Readings from the E-Book morning chit (one source). A red day has no gauge reading yet.') + '</p></section>', 'Hujan_' + estate + '_' + month);   // 1.142: the paper copy on screen first, then CETAK
+      '<p class="note">' + (R ? EA.t('Bacaan dari chit kertas ladang. Hari merah tiada bacaan tolok.', 'Readings from the estate\'s paper chit. A red day has no gauge reading.') : EA.t('Bacaan dari chit pagi E-Book (satu sumber). Hari merah belum ada bacaan tolok.', 'Readings from the E-Book morning chit (one source). A red day has no gauge reading yet.')) + '</p></section>', 'Hujan_' + estate + '_' + month);   // 1.142: the paper copy on screen first, then CETAK
   }
   // Owner and HQ: every estate the login holds that keys Field & Harvest, one office call each, on the tap only.
   async function allEstates(ctx, month) {
-    var ests = ((ctx.user && ctx.user.estates) || []).filter(function (e) { return e !== 'SDK' && EA.roomLive(ctx.room, e); });
+    var ests = ((ctx.user && ctx.user.estates) || []).filter(function (e) { return e !== 'SDK' && (EA.roomLive(ctx.room, e) || isRec(e)); });
+    function isRec(e) { return !!(EA.chitRec && EA.recordOnly && EA.recordOnly(ctx.user, e)); }
     if (ests.indexOf(ctx.estate) < 0) ests.unshift(ctx.estate);
     function row(e, days) {
       if (!days) return '<tr><td class="l">' + esc(estName(e)) + '</td><td colspan="4" class="l">' + EA.t('tiada jawapan pejabat', 'no answer from the office') + '</td></tr>';
-      var M = model(month, days), st = M.stats;
+      var M = days.rec ? model(month, days.rec.days, '', days.rec) : model(month, days), st = M.stats;
       return '<tr><td class="l">' + esc(estName(e)) + '</td><td>' + (st.read ? fmt(st.mm) : '—') + '</td><td>' + (st.read ? st.rainDays : '—') + '</td>' +
         '<td class="' + (st.none ? 'bad' : '') + '">' + st.none + '</td><td>' + (st.last ? dm(st.last) : EA.t('tiada', 'none')) + '</td></tr>';
     }
@@ -168,6 +173,7 @@
       '<div class="actions"><button class="btn btn-ghost btn-back" type="button" id="rn-close">‹ BACK<small>‹ BALIK</small></button></div>',
       function (s) { s.querySelector('#rn-close').onclick = EA.ui.closeSheet; });
     var nextM = addMonth(month, 1), got = await Promise.all(ests.map(function (e) {
+      if (isRec(e)) return EA.ask('crop', { estate: e, month: month }).then(function (r) { var R = r && r.harvesters ? EA.chitRec.rain(r.chit) : null; return R ? { rec: R } : null; }).catch(function () { return null; });
       return Promise.all([EA.ask('history', { estate: e, month: month }), nextM <= EA.today().slice(0, 7) ? EA.ask('history', { estate: e, month: nextM }) : null])
         .then(function (r) { return r[0] && r[0].days ? r[0].days.concat((r[1] && r[1].days) || []) : null; }).catch(function () { return null; });
     }));
@@ -176,11 +182,11 @@
       ests.map(function (e, i) { return row(e, got[i]); }).join('') + '</tbody></table></div>' +
       '<p class="hint">' + EA.t('Dari pejabat, bacaan di chit pagi setiap ladang.', 'From the office, the readings on each estate\'s morning chit.') + '</p>';
   }
-  function wire(box, ctx, month, days, redraw) {
+  function wire(box, ctx, month, days, redraw, R) {
     if (!box) return;
     box.querySelectorAll('[data-rd]').forEach(function (b) { b.onclick = function () { sel = b.dataset.rd; redraw(); }; });
     box.querySelectorAll('[data-rnv]').forEach(function (b) { b.onclick = function () { view = b.dataset.rnv; redraw(); }; });   // 1.142
-    var pb = box.querySelector('#rn-print'); if (pb) pb.onclick = function () { print(ctx.estate, month, model(month, days)); };
+    var pb = box.querySelector('#rn-print'); if (pb) pb.onclick = function () { print(ctx.estate, month, model(month, days, '', R), R); };
     var ab = box.querySelector('#rn-all'); if (ab) ab.onclick = function () { allEstates(ctx, month); };
   }
   EA.fh.rain = { html: html, wire: wire, model: model, readings: readings, nextMonth: function (m) { return addMonth(m, 1); } };

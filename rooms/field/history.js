@@ -203,7 +203,7 @@
   function render(container, c) {
     el = container; ctx = c;
     if (!month) month = ym(new Date());
-    var recOnly = !!EA.recordOnly && EA.recordOnly(ctx.user, ctx.estate); if (recOnly) { view = ''; openDay = null; }   // 1.156: crop only, no day list
+    var recOnly = !!EA.recordOnly && EA.recordOnly(ctx.user, ctx.estate); if (recOnly) { if (view !== 'hujan') view = ''; openDay = null; }   // 1.156: crop and rain only, no day list
     if (detail) return renderDetail();
     if (openDay) return renderDay();
     var vo = EA.fh.viewOnly && EA.fh.viewOnly(ctx.user);
@@ -224,17 +224,19 @@
       // v1.11: one line for any number of months: ‹ Month › and a year grid behind the month name.
       '<div class="mstep" role="group" aria-label="' + EA.t('Bulan', 'Month') + '">' +
         '<button type="button" id="hs-prev" aria-label="' + EA.t('Bulan sebelum', 'Month before') + '"' + (month <= FIRST_MONTH ? ' disabled' : '') + '>‹</button>' +
-        '<button type="button" class="m" id="hs-pick"><b>' + esc(monthLong(month)) + ' ▾</b><small>' + list.length + EA.t(' hari ada rekod', ' days with records') + '</small></button>' +
+        '<button type="button" class="m" id="hs-pick"><b>' + esc(monthLong(month)) + ' ▾</b><small>' + (rain && rainRec() ? rainRec().read : list.length) + EA.t(' hari ada rekod', ' days with records') + '</small></button>' +
         '<button type="button" id="hs-next" aria-label="' + EA.t('Bulan selepas', 'Month after') + '"' + (month >= thisMonth ? ' disabled' : '') + '>›</button></div>' +
       (prog ? '<div id="pg-box">' + EA.fh.program.html(ctx.estate, month) + '</div>' :
        org ? '<div id="or-box">' + EA.fh.people.html(ctx.estate, month, list, cr, ctx.user) + '</div>' :
-       rain ? '<div id="rn-box">' + EA.fh.rain.html(ctx.estate, month, rainDays(), ctx.user) + '</div>' :
+       rain ? '<div id="rn-box">' + EA.fh.rain.html(ctx.estate, month, rainDays(), ctx.user, rainRec()) + '</div>' :
        kadar ? '<div id="ku-box">' + EA.fh.kadar.html(ctx.estate, month, ctx.user) + '</div>' :
        forms ? '<div id="fm-box">' + EA.fh.forms.html(ctx.estate, month, ctx.user) + '</div>' : recOnly ? tiles(t, '') + '<p class="hint" id="hs-rec">' + EA.t('Rekod dari buku Drive ladang, dimuat setiap pagi. Tekan nombor untuk butiran.', 'A record from the estate\'s Drive books, loaded every morning. Tap a number for the details.') + '</p>' : areaBlock(cr, list) + dayRest(list, t, cache));
     wireMain(prog, org, list, cr, rain, forms, kadar);
   }
   // The gauge reading for the last day of a month is on the chit of the 1st, so the rain page reads both months.
-  function rainDays() { return merged(ctx.estate, month).concat(merged(ctx.estate, addMonths(month, 1))); }
+  // A record estate (Kawananan): its rain is on the paper chit, in the crop answer; nothing else of the page changes.
+  function rainRec() { return EA.recordOnly && EA.recordOnly(ctx.user, ctx.estate) && EA.chitRec ? EA.chitRec.rain((crop(ctx.estate, month) || {}).chit) : null; }
+  function rainDays() { var R = rainRec(); if (R) return R.days; return merged(ctx.estate, month).concat(merged(ctx.estate, addMonths(month, 1))); }
   function dayRest(list, t, cache) {
     return tiles(t, '') +
       (canPrint(ctx.user) ? '<button type="button" class="rk-print" id="rk-print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg><span>PRINT MONTH REPORT<small>Cetak laporan bulan · PDF</small></span></button>' : '') +
@@ -257,7 +259,7 @@
     var pb = $('#rk-print'); if (pb) pb.onclick = printSheet;
     el.querySelectorAll('[data-area]').forEach(function (b) { b.onclick = function () { area = b.dataset.area; render(el, ctx); }; });
     if (prog) { EA.fh.program.wire($('#pg-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden) render(el, ctx); }); return; }
-    if (rain) EA.fh.rain.wire($('#rn-box'), ctx, month, rainDays(), function () { if (el && document.body.contains(el) && !el.hidden) { quiet = true; try { render(el, ctx); } finally { quiet = false; } } });
+    if (rain) EA.fh.rain.wire($('#rn-box'), ctx, month, rainDays(), function () { if (el && document.body.contains(el) && !el.hidden) { quiet = true; try { render(el, ctx); } finally { quiet = false; } } }, rainRec());
     if (kadar) { EA.fh.kadar.wire($('#ku-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden && view === 'kadar') { quiet = true; try { render(el, ctx); } finally { quiet = false; } } }); return; }
     if (forms) { EA.fh.forms.wire($('#fm-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden && view === 'borang') { quiet = true; try { render(el, ctx); } finally { quiet = false; } } }); return; }
     if (org) EA.fh.people.wire($('#or-box'), ctx, month, function () { if (el && document.body.contains(el) && !el.hidden) render(el, ctx); }, list, cr);

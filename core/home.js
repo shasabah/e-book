@@ -798,7 +798,8 @@
           (EA.baru && EA.baru('borang', estate) ? recTile('borang', 'Borang', 'Forms', 'Borang penyelenggaraan, sama susunan dengan kertas', 'Maintenance forms, laid out as on paper') : '') +
           (EA.baru && EA.baru('kadar', estate) ? recTile('kadar', 'Kadar upah', 'Piece rate', 'Borang kadar upah bulan ini, kuantiti dari Kerja', 'The month\'s piece rate form, quantities from Kerja') : '') +
           (dur ? '<button class="tile live" type="button" data-room="durian"><span class="mark" aria-hidden="true">DR</span><span class="name"><span class="bm">Durian</span><span class="en">Durian farm</span></span><span class="when"><span class="bm">Buka DMS</span><span class="en">Opens the DMS</span></span></button>' : '') + '</div>' :
-          EA.recordOnly(u, estate) ? '<div class="tiles" id="rec-tiles">' + recTile('', 'Hasil', 'Crop', 'Tandan ikut penuai, tiket dan tan. Rekod dari Drive', 'Bunches by harvester, tickets and tonnes. A record from Drive') + '</div>' :
+          EA.recordOnly(u, estate) ? '<div class="tiles" id="rec-tiles">' + recTile('', 'Hasil', 'Crop', 'Tandan ikut penuai, tiket dan tan. Rekod dari Drive', 'Bunches by harvester, tickets and tonnes. A record from Drive') +
+            recTile('hujan', 'Hujan', 'Rain', 'Bacaan hujan dari chit kertas, ikut hari', 'Rain readings from the paper chit, by day') + '</div>' :
           '<p class="hint">' + EA.t('Tiada rekod untuk ' + esc(estate) + ' lagi.', 'No records for ' + esc(estate) + ' yet.') + '</p>');
       $('pane-rekod').querySelectorAll('[data-rec]').forEach(function (b) {
         b.onclick = function () { if (EA.fh && EA.fh.recView) EA.fh.recView(b.dataset.rec); if (EA.fh && EA.fh.history && EA.fh.history.reset) EA.fh.history.reset(); location.hash = 'field-harvest/history'; };

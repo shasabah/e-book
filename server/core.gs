@@ -107,6 +107,10 @@ var ROOM_TABS = {
   // S sick, OT other); kind D = the day's counts over every name in the book, and its lines not loaded yet (held), by reason.
   // Not an FH_ tab: nobody keys it, and it asks no chit, muster, day close or pay.
   REC_HARVDAY: ['kind', 'worker_id', 'mark', 'phase', 'total', 'ha', 'a', 'rd', 'pr', 'ld', 'l', 's', 'ot', 'nm', 'held', 'held_bunches', 'held_why', 'note'],
+  // Kawananan: chit harian (Brief_Kawananan_Chit_Harian v1.0, signed 29 Dec 2026): what the estate's paper chit says, one row a
+  // chit, loaded each morning as a record. date = the date written on the chit (workers, machines, fruit not yet sent);
+  // rain_date = the day before it (rain). A blank is "not read", never 0; held says why. Not an FH_ tab: it asks nothing.
+  REC_CHITDAY: ['rain_date', 'rain_mm', 'rain_time', 'rain_todate', 'harvesters', 'mandors', 'loaders', 'loose_fruit', 'maintenance', 'general', 'drivers', 'working', 'absent', 'sick', 'leave', 'total', 'field_mt', 'ramp_mt', 'repair_n', 'repair', 'held', 'note'],
   FH_ALERT: ['chit', 'kind', 'block', 'lot', 'detail', 'staff_note', 'direction', 'direction_by', 'ref', 'due'],   // v1.57 due: the promised time of an answer (kind "answer")
   // v1.94 Membaja (Brief_Membaja_Rupa_Baru, signed 24 Nov 2026): fertiliser, one row a lot. kind "bawa" (taken from the store,
   // on the chit), "guna" (used on the lot, with done Y/N and the reason when short, over or not finished), "pulang"
@@ -542,7 +546,7 @@ function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && ((isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
   if (tab === 'FH_FORMCHECK') return formMay_(user, row, keraniKerja);   // 1.147
   if (tab === 'FH_MEET') return meetMay_(user, row);   // 1.152
-  if (tab === 'REC_HARVDAY') return false;   // 1.156: the office's daily load only, never a phone
+  if (tab === 'REC_HARVDAY' || tab === 'REC_CHITDAY') return false;   // 1.156: the office's daily load only, never a phone
   // v1.49 SEMAK PETAK: the Staf bertugas ticks which lots have had the round (LIST_LOTSTART), for his own estate.
   // It is a record of field work, not a shared list, so the staff may write it; every tick is a new row.
   if (tab === 'LIST_LOTSTART') return r === 'Staff' || r === 'Owner' || r === 'HQ';
@@ -3572,6 +3576,28 @@ function recDays_(estate, month, names) {
   days.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   return { days: days, held: held, men: Object.keys(men).map(function (k) { return men[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }) };
 }
+// The paper chits of an estate loaded as a record (Kawananan). null where there are none, so every other estate's answer
+// stays exactly as before. days: the chits of this month, and the next month's first chit when it holds this month's last
+// rain. last: the newest chit up to this month, with each machine under repair and the first day of that run.
+function recChit_(estate, month) {
+  var L = standingRows_('REC_CHITDAY', estate).sort(function (a, b) { return String(a.date) < String(b.date) ? -1 : 1; });
+  if (!L.length) return null;
+  function d(v) { return String(v || '').slice(0, 10); }
+  function num(v) { v = String(v == null ? '' : v).trim(); return v === '' || isNaN(Number(v)) ? null : Number(v); }
+  function regs(r) { return String(r.repair || '').split(/\s+/).filter(String); }
+  var K = { mm: 'rain_mm', h: 'harvesters', m: 'mandors', ld: 'loaders', lf: 'loose_fruit', mn: 'maintenance', g: 'general', dr: 'drivers', w: 'working', a: 'absent', s: 'sick', l: 'leave', t: 'total', f: 'field_mt', r: 'ramp_mt', n: 'repair_n' };
+  function out(r) { var o = { date: d(r.date), rd: d(r.rain_date), rt: String(r.rain_time || ''), why: String(r.held || '') }; Object.keys(K).forEach(function (k) { o[k] = num(r[K[k]]); }); return o; }
+  var up = L.filter(function (r) { return d(r.date).slice(0, 7) <= month; }), z = up[up.length - 1], last = z ? out(z) : null;
+  if (last && last.n) {
+    var nm = {}; readRows_('LIST_MACHINES', null).standing.forEach(function (r) { nm[String(r.reg_no).toUpperCase()] = (String(r.kind).charAt(0).toUpperCase() + String(r.kind).slice(1) + ' ' + String(r.model)).trim(); });
+    last.rep = regs(z).map(function (g) {   // back from the newest chit; a chit whose machines were not read is passed over
+      var since = last.date;
+      for (var i = up.length - 2; i >= 0; i--) { if (num(up[i].repair_n) === null) continue; if (regs(up[i]).indexOf(g) < 0) break; since = d(up[i].date); }
+      return { reg: g, name: nm[g.toUpperCase()] || '', since: since };
+    });
+  }
+  return { days: L.filter(function (r) { return d(r.date).slice(0, 7) === month || d(r.rain_date).slice(0, 7) === month; }).map(out), last: last };
+}
 function crop_(estate, month) {
   var names = {};
   readRows_('LIST_PEOPLE', estate).standing.forEach(function (r) { names[r.worker_id] = { name: String(r.name), old: String(r.active).toUpperCase() === 'N' }; });
@@ -3631,6 +3657,7 @@ function crop_(estate, month) {
   var out = { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
     harvesters: all.harvesters, blocks: all.blocks, tickets: all.tickets, budget: all.budget, months: all.months, imp: all.imp, targets: targets(null) };
   var rec = recDays_(estate, month, names); if (rec) out.rec = rec;   // 1.156
+  var rc = recChit_(estate, month); if (rc) out.chit = rc;
   // v1.137: an estate with more than one area (the Paitan group: SPLT, PJSB = TKRS, 43AC) also gets each area's own crop,
   // in the same shape. Every other estate's answer is exactly as before.
   standingRows_('LIST_BUDGET', estate).forEach(function (r) { if (String(r.month).slice(0, 4) === year && r.company) cos[String(r.company)] = true; });

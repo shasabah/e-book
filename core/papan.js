@@ -229,6 +229,7 @@ window.EA = window.EA || {};
       EA.local.set('ea.estate', b.dataset.es);
       if (EA.fh.recView) EA.fh.recView(''); if (EA.fh.history && EA.fh.history.reset) EA.fh.history.reset();
       location.hash = 'field-harvest/history'; }; });
+    if (EA.chitRec) EA.chitRec.wire(box);
     box.querySelectorAll('[data-ton]').forEach(function (b) { b.onclick = function () { location.hash = 'tan/' + b.dataset.ton; }; });
     var o = box.querySelector('#pp-late'), w = box.querySelector('#pp-board');
     if (o) o.onclick = function () { EA.lateOpen(u); };
@@ -363,7 +364,7 @@ window.EA = window.EA || {};
   function recExtra(e) {
     var c = crop(e); if (!c) return '';
     var last = lastLorry(c);
-    return freshHtml(last, fresh(last), 'p') + recDayHtml(c.rec);
+    return freshHtml(last, fresh(last), 'p') + recDayHtml(c.rec) + (EA.chitRec ? EA.chitRec.line(e, c.chit) : '');
   }
   P.crop = crop; P.f1 = f1; P.colour = colour;
   // The page behind one line of the box (Brief_Tan_Ikut_Ladang v1.0; core/tan.js): #tan/ESTATE or #tan/ESTATE/AREA.

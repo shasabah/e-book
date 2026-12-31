@@ -48,12 +48,30 @@
   function closedNow(x) { try { return !!(EA.fh && EA.fh.dayclose && EA.fh.dayclose.isClosed(x.estate, x.date)); } catch (e) { return true; } }
   function tooOld(x) { try { return !!(EA.fh && EA.fh.fixFrom && x.date < EA.fh.fixFrom()); } catch (e) { return false; } }
   B.refusedOpen = function () { return EA.local.get('ea.refused', []).filter(function (x) { return !x.again && !x.done && x.at && x.at > (Date.now() - 14 * 864e5); }); };
+  // A DN refused on a closed day gives its lots back to the ramp, so the staff often keys it a second time and that is refused
+  // too. KUNCI SEMULA then sent both, one lorry counted twice. Of DNs from this phone with the same DN no., or the very same lots
+  // and bunches, only the last one keyed goes again. The earlier one stays on the phone, marked done (nothing is deleted).
+  function dnTwice(xs) {
+    var trips = {}, est = {};
+    function add(e, trip, dn, lots) { var x = trips[trip] || (trips[trip] = { trip: trip, est: e, dn: '', lots: {} }); if (dn) x.dn = String(dn).trim(); lots.forEach(function (l) { x.lots[l[0]] = String(Number(l[1]) || 0); }); }
+    xs.forEach(function (x) { if (x.row && x.row.trip && /^FH_DISPATCH(_LOT)?$/.test(x.tab)) { est[x.estate] = 1; add(x.estate, x.row.trip, x.row.dn_no, x.row.work_id ? [[x.row.work_id, x.row.bunches]] : []); } });
+    EA.local.get('fh.collect', []).forEach(function (s) { var d = s.dispatch; if (d && d.trip && !d.replacedBy && est[s.estate] && !trips[d.trip]) add(s.estate, d.trip, d.dn, (d.parts || []).map(function (h) { return [h.id, h.bunches]; })); });
+    function sig(x) { return Object.keys(x.lots).sort().map(function (k) { return k + ':' + x.lots[k]; }).join('|'); }
+    var all = Object.keys(trips).map(function (k) { return trips[k]; });
+    // the trip code ends with the day and time it was keyed
+    function at(x) { return x.trip.split('-').slice(-2).join(''); }
+    return xs.filter(function (x) {
+      var me = x.row && /^FH_DISPATCH(_LOT)?$/.test(x.tab) && trips[x.row.trip];
+      return !!me && all.some(function (o) { return o.est === me.est && at(o) > at(me) && ((o.dn && o.dn === me.dn) || (sig(o) && sig(o) === sig(me))); });
+    });
+  }
   B.done = function (ids) { var r = EA.local.get('ea.refused', []); r.forEach(function (x) { if (ids.indexOf(x.id) >= 0) x.done = Date.now(); }); EA.local.set('ea.refused', r); };
   B.globalStops = function (u, est) {
     var out = [], open = B.refusedOpen(), by = {};
     open.forEach(function (x) { var k = String(x.error || '').split(':')[0] || 'x'; (by[k] = by[k] || []).push(x); });
     var closed = (by.day_closed || []).concat(by.already_closed || []);
     var again = closed.filter(function (x) { return x.row && !tooOld(x) && !closedNow(x); }), old = closed.filter(tooOld), shut = closed.filter(function (x) { return again.indexOf(x) < 0 && old.indexOf(x) < 0; });
+    var twice = dnTwice(again); if (twice.length) { B.done(twice.map(function (x) { return x.id; })); again = again.filter(function (x) { return twice.indexOf(x) < 0; }); }
     if (again.length) out.push({ key: 'again', ids: again.map(function (x) { return x.id; }),
       why: ['Hari dibuka semula: ' + again.length + ' rekod boleh dikunci semula (' + days(again).map(dd).join(', ') + ')', 'Day opened again: ' + again.length + ' records can be keyed again'],
       more: ['Rekod disimpan di telefon. Tidak perlu isi semula.', 'The records are kept on the phone. Nothing to key again.'], who: 'self', btn: ['KEY AGAIN', 'Kunci semula'] });

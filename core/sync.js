@@ -301,6 +301,16 @@ window.EA = window.EA || {};
     set('ea.refused', r); changed();
     return n;
   };
+  // A waiting record the office can never take (servis.js: someone else answered the same service first): it leaves the waiting
+  // list and is kept whole with the refused ones, already marked as told, so the person's screen says why itself.
+  EA.setAside = function (id, error) {
+    var q = get(K.queue, []), it = q.find(function (x) { return x.row.id === id; }); if (!it) return false;
+    var keep = get('ea.refused', []);
+    keep.push({ id: id, tab: it.tab, trip: it.row.trip || '', date: it.row.date || '', error: error, at: Date.now(), done: Date.now(), pr: it.pr ? 1 : 0, estate: it.row.estate || '', row: it.row });
+    if (!set('ea.refused', keep.slice(-200))) return false;
+    set(K.queue, q.filter(function (x) { return x.row.id !== id; })); changed();
+    return true;
+  };
   EA.waitingMine = function () { var u = EA.currentUser(); return u ? get(K.queue, []).filter(mine(u)).length : 0; };
   // Is this entry still waiting on the phone?
   EA.isWaiting = function (id) { return get(K.queue, []).some(function (q) { return q.row.id === id; }); };

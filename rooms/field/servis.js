@@ -14,7 +14,7 @@
 (function () {
   window.EA = window.EA || {};
   EA.roomViews = EA.roomViews || {};
-  var el, ctx, who = '', tab = 0, open = '', sub = 0, pick = '', form = {}, mt = {}, cm = 0, toast = '', busy = '', askedAt = {}, bad = {};
+  var el, ctx, who = '', tab = 0, open = '', sub = 0, pick = '', form = {}, mt = {}, cm = 0, toast = '', busy = '', askedAt = {}, bad = {}, clash = [];
   var lv = { box: '', est: '', q: '', fe: '', fk: '' }, mg = '';   // 1.156: where Liew stands in his boxes, and the button on the machine page
   var ST = { W: ['Kerja', 'Working', 'ok'], S: ['Sedia', 'Standby', ''], B: ['Rosak', 'Breakdown', 'bad'], N: ['Tiada pemandu', 'No driver', ''] };
   var WHY = [['Enjin', 'Engine'], ['Hidraulik', 'Hydraulic'], ['Tayar', 'Tyre'], ['Elektrik', 'Electrical'], ['Lain-lain', 'Other']];
@@ -145,7 +145,22 @@
   }
   function seg(id, items, on, attr) { return '<div class="sv-seg" id="' + id + '" style="grid-template-columns:repeat(' + items.length + ',minmax(0,1fr))">' + items.map(function (x, i) { return '<button type="button" ' + attr + '="' + i + '" aria-pressed="' + (i === on) + '">' + x + '</button>'; }).join('') + '</div>'; }
   function bdg(n) { return n ? '<span class="sv-bdg">' + n + '</span>' : ''; }
-  function toastHtml() { return toast ? '<div class="sv-toast" role="status"><b>✓ ' + esc(toast) + '</b>' + (navigator.onLine === false ? '<small>' + T('Tiada talian: disimpan dalam telefon. Ia dihantar sendiri bila ada talian.', 'No signal: saved in the phone. It goes by itself when the line is back.') + '</small>' : '') + '</div>' : ''; }
+  // Two people answered the same service: the office keeps the first. The second is told so, and his answer stops waiting.
+  function clashes(units) {
+    var me = EA.currentUser() || {};
+    (EA.local.get('ea.queue', []) || []).forEach(function (it) {
+      var r = it && it.row; if (!r || it.tab !== 'FL_SVCCHK' || r.keyed_by !== me.code || !!it.pr !== !!EA.practice()) return;
+      var s = null; units.forEach(function (u) { u.svc.forEach(function (x) { if (x.id === r.svc_id) s = x; }); });
+      if (!s || !s.chk || (s.chk.by === me.name && s.chk.r === r.result)) return;   // not answered yet, or it is his own answer coming back
+      if (EA.setAside(r.id, 'svc_answered')) { clash.push({ reg: r.reg_no, r: s.chk.r, by: s.chk.by }); toast = ''; }
+    });
+  }
+  function clashHtml() {
+    return clash.length ? '<div class="sv-box red" id="sv-clash" role="alert">' + clash.map(function (c) {
+      return '<b>' + esc(c.reg) + T(' · sudah dijawab oleh ', ' · already answered by ') + esc(c.by) + ': ' + (c.r === 'ok' ? T('Disahkan', 'Confirmed') : T('Dipulangkan', 'Sent back')) + '</b>';
+    }).join('') + '<span>' + T('Jawapan pertama yang dikira. Tidak setuju? Hubungi dia.', 'The first answer counts. Do not agree? Call that person.') + '</span><button type="button" class="btn btn-ghost" data-cl="1">OK<small>Faham</small></button></div>' : '';
+  }
+  function toastHtml() { return clashHtml() + (toast ? '<div class="sv-toast" role="status"><b>✓ ' + esc(toast) + '</b>' + (navigator.onLine === false ? '<small>' + T('Tiada talian: disimpan dalam telefon. Ia dihantar sendiri bila ada talian.', 'No signal: saved in the phone. It goes by itself when the line is back.') + '</small>' : '') + '</div>' : ''); }
   function find(a, k) { var p = String(k).split('|'); return a.units.find(function (u) { return u.est === p[0] && u.reg === p[1]; }) || null; }
 
   // ---------- one machine: the next services and the history ----------
@@ -485,7 +500,7 @@
     var all = view() === 'L', k = key(ctx.estate, all); if (busy === k) return; busy = k; askedAt[k] = Date.now();
     var j = null; try { j = EA.askFull ? await EA.askFull('servis', { estate: ctx.estate, all: all ? 1 : 0 }) : await EA.ask('servis', { estate: ctx.estate, all: all ? 1 : 0 }); } catch (e) {}
     busy = '';
-    if (j && j.ok && j.units) { bad[k] = ''; EA.local.set(k, { at: j.at, today: j.today, units: j.units, keeper: j.keeper, liew: j.liew }); }
+    if (j && j.ok && j.units) { bad[k] = ''; clashes(j.units); EA.local.set(k, { at: j.at, today: j.today, units: j.units, keeper: j.keeper, liew: j.liew }); }
     else bad[k] = j && /unknown_action|bad_action/.test(String(j.error)) ? 'old' : 'no';
     if (el && document.body.contains(el) && !el.hidden && location.hash.indexOf('fleet') >= 0 && !el.querySelector('#sv-m, #sv-n, #sv-bn, [data-mt]')) draw();
   }
@@ -525,6 +540,7 @@
       var b = e.target.closest('button'); if (!b || b.id === 'sv-back' || !el.contains(b)) return;
       var g = b.dataset;
       if (g.w) { who = g.w === '0' ? 'P' : 'L'; tab = 0; open = ''; pick = ''; form = {}; toast = ''; lv = { box: '', est: '', q: '', fe: '', fk: '' }; mg = ''; draw(); return; }
+      if (g.cl) { clash = []; draw(); return; }
       if (g.k) { lv = { box: g.k, est: '', q: '', fe: '', fk: '' }; toast = ''; draw(); window.scrollTo(0, 0); return; }   // 1.156: a box, an estate, a filter, a button on the machine page
       if (g.e) { lv.est = g.e; draw(); window.scrollTo(0, 0); return; }
       if (g.fe !== undefined) { lv.fe = g.fe; draw(); return; }
@@ -592,7 +608,7 @@
   }
   EA.roomViews.fleet = {
     render: function (box, c) { var same = ctx && ctx.estate === c.estate; if (same && el === box && el.querySelector('.sv')) keep(); el = box; ctx = c; if (!same) { open = ''; pick = ''; form = {}; mt = {}; tab = 0; lv = { box: '', est: '', q: '', fe: '', fk: '' }; mg = ''; } draw(); },
-    reset: function () { who = ''; tab = 0; open = ''; pick = ''; form = {}; mt = {}; askedAt = {}; toast = ''; lv = { box: '', est: '', q: '', fe: '', fk: '' }; mg = ''; },
+    reset: function () { who = ''; tab = 0; open = ''; pick = ''; form = {}; mt = {}; askedAt = {}; toast = ''; clash = []; lv = { box: '', est: '', q: '', fe: '', fk: '' }; mg = ''; },
     calc: calc
   };
 })();

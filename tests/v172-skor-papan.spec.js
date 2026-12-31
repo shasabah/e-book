@@ -31,7 +31,7 @@ const P = (name, role, ests, pct) => ({ name, role, ests, n: 20, ok: pct / 5, la
 
   // ---------- beside the dashboard ----------
   for (const role of ['Staff', 'Clerk', 'Manager', 'HQ', 'Owner']) for (const w of role === 'Staff' || role === 'Owner' ? [390, 1280] : [390]) {
-    const A = await session(role, 'SSGT', true, { papan: true, w }), B = await session(role, 'SSGT', false, { papan: true, w }), own = role === 'Owner';
+    const [A, B] = await Promise.all([true, false].map(on => session(role, 'SSGT', on, { papan: true, w }))), own = role === 'Owner';
     const pp = s => s.p.evaluate(() => document.getElementById('papan').innerHTML);
     check(role + ' ' + w + ': dashboard on, the card is there', await A.p.isVisible('#papan') && await A.p.isVisible('#skor') && (own || !(await B.p.isVisible('#skor'))));
     check('  the dashboard itself is the same, word for word', await pp(A) === await pp(B));
@@ -45,11 +45,10 @@ const P = (name, role, ests, pct) => ({ name, role, ests, n: 20, ok: pct / 5, la
   // ---------- every key-in screen, with the scorecard on and off ----------
   const room = p => p.evaluate(() => { const r = document.getElementById('room').cloneNode(true); r.querySelectorAll('input,select,textarea').forEach(x => x.setAttribute('data-v', x.value)); return r.innerHTML.replace(/\s+/g, ' '); });
   for (const [role, est, screens] of [['Staff', 'SSGT', ['', '/work', '/collect', '/close']], ['Staff', 'PTAN', ['', '/work', '/collect', '/close']], ['Staff', 'MELU', ['', '/work', '/collect', '/close']], ['Clerk', 'SSGT', ['/ticket']], ['Clerk', 'MELU', ['/work', '/collect', '/ticket']], ['Manager', 'SSGT', ['/history']]]) {
-    const A = await session(role, est, true), B = await session(role, est, false);
+    const [A, B] = await Promise.all([true, false].map(on => session(role, est, on)));
     check(role + ' ' + est + ': the scorecard is on in one and off in the other', await A.p.isVisible('#skor') && !(await B.p.isVisible('#skor')) && B.sent.indexOf('score') < 0);
     for (const h of screens) {
-      const R = [];
-      for (const s of [A, B]) { await s.p.evaluate(x => { location.hash = 'field-harvest' + x; }, h); await s.p.waitForTimeout(400); R.push(await room(s.p)); await s.p.evaluate(() => { EA.ui.closeSheet(); location.hash = ''; }); await s.p.waitForTimeout(150); }
+      const R = await Promise.all([A, B].map(async s => { await s.p.evaluate(x => { location.hash = 'field-harvest' + x; }, h); await s.p.waitForTimeout(400); const x = await room(s.p); await s.p.evaluate(() => { EA.ui.closeSheet(); location.hash = ''; }); await s.p.waitForTimeout(150); return x; }));
       let i = 0; while (i < R[0].length && R[0][i] === R[1][i]) i++;
       check('  ' + (h || '/chit') + ' is the same screen', R[0] === R[1] && R[0].length > 200, R[0].slice(i - 40, i + 80) + ' <> ' + R[1].slice(i - 40, i + 80));
     }

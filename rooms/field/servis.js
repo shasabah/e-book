@@ -492,9 +492,20 @@
     else bad[k] = j && /unknown_action|bad_action/.test(String(j.error)) ? 'old' : 'no';
     if (el && document.body.contains(el) && !el.hidden && location.hash.indexOf('fleet') >= 0 && !el.querySelector('#sv-m, #sv-n, #sv-bn, [data-mt]')) draw();
   }
+  // One material ticked: only what the tick changes is put right (the ALL CHANGED button, step 2's mark, the count on the button).
+  function ticked() {
+    var bx = [].slice.call(el.querySelectorAll('[data-i]')), n = bx.filter(function (x) { return x.checked; }).length, all = el.querySelector('[data-all]');
+    function texts(b, f) { if (!b) return; var w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), t; while ((t = w.nextNode())) { var v = f(t.nodeValue); if (v !== t.nodeValue) t.nodeValue = v; } }   // the button's own words, in the language it shows
+    var first = true; texts(all, function (v) { if (!first || !v.trim()) return v; first = false; return (n === bx.length ? '✓ ' : '') + v.replace(/^\s*✓\s*/, ''); });
+    var st = all && all.closest('.sv-st'), sn = st && st.querySelector('.sv-sn'), done;
+    if (sn) { sn.classList.toggle('d', n > 0); sn.textContent = n > 0 ? '✓' : '2'; }
+    done = el.querySelectorAll('.sv-st .sv-sn.d').length; texts(el.querySelector('[data-save]'), function (v) { return v.replace(/\d(?= \/ 3)/, String(done)); });
+  }
   function draw() {
     var f = document.activeElement && document.activeElement.id === 'sv-q';   // 1.156: the search box keeps the keyboard when the office answers
+    var y0 = window.scrollY; el.style.minHeight = el.offsetHeight + 'px';   // the page keeps its height while it is rebuilt, so a phone does not jump
     el.innerHTML = '<div class="sv">' + html() + '</div>'; wire(); dif(); loadPics();
+    el.style.minHeight = ''; if (window.scrollY !== y0) window.scrollTo(0, y0);
     var q = f && el.querySelector('#sv-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) {} }
   }
   function wire() {
@@ -515,7 +526,7 @@
       if (t.id === 'sv-q') { lv.q = t.value; var qa = data(), box = el.querySelector('#sv-all'); if (qa && box) box.innerHTML = allRows(qa.units); } };
     el.onchange = function (e) {
       var t = e.target; if (!t.dataset) return;
-      if (t.dataset.i) { keep(); draw(); }
+      if (t.dataset.i) { keep(); ticked(); }   // 31 Dec 2026: a tick stays on the page as it is. Building the whole page again made a phone jump to another place
       else if (t.dataset.f && t.files && t.files.length) {
         keep(); var fn = t.dataset.f, fileF = t.files[0], fu = (open || pick) && data() ? find(data(), open || pick) : null, f0 = form;
         if (!EA.foto) { form['f' + fn] = 1; draw(); return; }

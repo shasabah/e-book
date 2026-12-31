@@ -211,6 +211,12 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   check('no material is ticked at the start', await p.locator('[data-i]:checked').count() === 0);
   await p.click('[data-save]');
   check('then the materials, and what he typed is kept', /^2 ·/.test(await p.innerText('#sv-err')) && await p.inputValue('#sv-m') === '110600');
+  // 31 Dec 2026: a tick must not move the page: the boxes are the same ones before and after, and the page stays where it was
+  await p.evaluate(() => { document.querySelector('[data-i="1"]').scrollIntoView({ block: 'center' }); document.querySelectorAll('[data-i]').forEach(x => { x.same = 1; }); window.y0 = window.scrollY; });
+  const step2 = () => p.evaluate(() => { const n = document.querySelectorAll('.sv-st .sv-sn')[1]; return n.textContent + (n.classList.contains('d') ? 'd' : '') + document.querySelector('[data-save]').textContent.match(/\d \/ 3/)[0]; });
+  const s0 = await step2(); await p.click('[data-i="1"]'); const s1 = await step2(), stay = await p.evaluate(() => document.querySelector('[data-i="1"]').checked && [...document.querySelectorAll('[data-i]')].every(x => x.same) && Math.abs(window.scrollY - window.y0) < 2);
+  await p.click('[data-i="1"]'); const s2 = await step2();
+  check('a tick leaves the page where it is, and step 2 and the count follow it both ways', stay && s0 === '21 / 3' && s1 === '✓d2 / 3' && s2 === s0, [stay, s0, s1, s2].join(' | '));
   await p.click('[data-all]'); await p.click('[data-i="2"]'); await p.waitForTimeout(80);
   await p.click('[data-by="bengkel"]'); await shot(p, '[data-f="1"]'); await shot(p, '[data-f="2"]');
   await p.click('[data-save]');

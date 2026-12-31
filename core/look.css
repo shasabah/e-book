@@ -1660,6 +1660,12 @@ button.sv-row { cursor: pointer; } .sv-row.red { border-color: var(--bad); } .sv
 .sv-kot small { color: var(--muted); } .sv-n { font-size: 2.2rem; line-height: 1.05; } .sv-kot.sv-q button { display: flex; justify-content: space-between; align-items: center; min-height: 52px; } .sv-kot.sv-q b { font-size: 1.3rem; } .sv-kot .sv-ns { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; min-height: 60px; } .sv-ns small { display: block; font-weight: 400; } .sv-ns b { font-size: 1.6rem; }
 .sv-allb { min-height: 48px; } .sv-row small.sv-x, .sv-x { color: var(--bad); font-weight: 700; } .sv-list { display: grid; gap: 10px; } .sv-list p { margin: 0; } .sv-card .sv-p { justify-self: start; }
 
+/* Peringkat baik pulih (baiki.js): one question on a screen, big answers; Liew's own Hari ini */
+.sv-ans { display: block; width: 100%; min-height: 58px; padding: 10px 14px; text-align: left; font: inherit; font-size: 1.05rem; font-weight: 700; line-height: 1.25; color: inherit; background: var(--surface); border: 2px solid var(--ok); border-radius: 14px; cursor: pointer; } .sv-ans small { color: var(--muted); }
+.sv-q1 { margin: 4px 0 0; font-size: 1.35rem; line-height: 1.25; } .sv-q1 small { color: var(--muted); } .sv-nowp { padding: 10px 12px; border-radius: 12px; background: var(--wait-soft); color: var(--wait-ink, #7a4a00); }
+.sv-ans > span { display: block; } .sv .btn-ghost { min-height: 48px; } .sv-log { display: grid; gap: 6px; } .sv-log .sv-sn { font-style: normal; font-weight: 700; } .sv-kot.sv-my [data-k="late"] { grid-column: 1 / -1; }
+body.liew-on #home-main > #papan, body.liew-on #home-main > #todo, body.liew-on #home-main > #late, body.liew-on #home-main > #today, body.liew-on #home-main > #rupa-card, body.liew-on #home-main > #layout { display: none !important; }
+
 /* Papan pemuka (Brief_Papan_Pemuka v1.0, 24 Dec 2026), the iPhone style YC Lee chose. Home page only, and only where
    Ciri baru "papan" is on (body.papan-on). The key-in screens keep their own look. */
 body.papan-on { --paper: #f2f2f7; --surface: #ffffff; --ink: #1c1c1e; --muted: #636366; --line: #e5e5ea; background: var(--paper); }

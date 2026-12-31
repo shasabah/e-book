@@ -102,7 +102,7 @@ var ROOM_TABS = {
   FH_TICKET_BLOCK: ['ticket_no', 'block', 'bunches', 'mt'],
   // source: 'dn' = lots from the delivery note; 'ticket' (or empty, before v19) = lots ticked on the ticket.
   FH_TICKET_HARV: ['ticket_no', 'work_id', 'date_cut', 'block', 'lot', 'worker_id', 'bunches', 'abw_kg', 'mt', 'source'],
-  // 1.156 Kawananan: hari penuai (Brief_Kawananan_Hari_Penuai v1.0, signed 29 Dec 2026): the day marks of the estate's bunches
+  // 1.157 Kawananan: hari penuai (Brief_Kawananan_Hari_Penuai v1.0, signed 29 Dec 2026): the day marks of the estate's bunches
   // book, loaded by the office as a record. kind M = one harvester's mark (A absent, RD rest, PR pruning, LD loading, L leave,
   // S sick, OT other); kind D = the day's counts over every name in the book, and its lines not loaded yet (held), by reason.
   // Not an FH_ tab: nobody keys it, and it asks no chit, muster, day close or pay.
@@ -542,7 +542,7 @@ function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && ((isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
   if (tab === 'FH_FORMCHECK') return formMay_(user, row, keraniKerja);   // 1.147
   if (tab === 'FH_MEET') return meetMay_(user, row);   // 1.152
-  if (tab === 'REC_HARVDAY') return false;   // 1.156: the office's daily load only, never a phone
+  if (tab === 'REC_HARVDAY') return false;   // 1.157: the office's daily load only, never a phone
   // v1.49 SEMAK PETAK: the Staf bertugas ticks which lots have had the round (LIST_LOTSTART), for his own estate.
   // It is a record of field work, not a shared list, so the staff may write it; every tick is a new row.
   if (tab === 'LIST_LOTSTART') return r === 'Staff' || r === 'Owner' || r === 'HQ';
@@ -3550,7 +3550,7 @@ function budgetFor_(estate, month, co) {
   });
   return b ? { mt: Number(b.budget_mt) || 0, abw: Number(b.abw_kg) || 0, days: Number(b.work_days) || 0, note: String(b.note || '') } : null;
 }
-// 1.156: the harvester days of an estate loaded as a record (Kawananan). null where there are none, so every other
+// 1.157: the harvester days of an estate loaded as a record (Kawananan). null where there are none, so every other
 // estate's answer stays exactly as before.
 function recDays_(estate, month, names) {
   var L = standingRows_('REC_HARVDAY', estate).filter(function (r) { return String(r.date).slice(0, 7) === month; });
@@ -3630,7 +3630,7 @@ function crop_(estate, month) {
   var all = build(null);
   var out = { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
     harvesters: all.harvesters, blocks: all.blocks, tickets: all.tickets, budget: all.budget, months: all.months, imp: all.imp, targets: targets(null) };
-  var rec = recDays_(estate, month, names); if (rec) out.rec = rec;   // 1.156
+  var rec = recDays_(estate, month, names); if (rec) out.rec = rec;   // 1.157
   // v1.137: an estate with more than one area (the Paitan group: SPLT, PJSB = TKRS, 43AC) also gets each area's own crop,
   // in the same shape. Every other estate's answer is exactly as before.
   standingRows_('LIST_BUDGET', estate).forEach(function (r) { if (String(r.month).slice(0, 4) === year && r.company) cos[String(r.company)] = true; });

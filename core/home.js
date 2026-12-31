@@ -958,7 +958,7 @@
     // #room-id or #room-id/screen (a room may have several screens)
     var parts = location.hash.replace('#', '').split('/');
     var rid = parts[0], screen = parts[1] || '';
-    var room = rid && EA.roomsFor(u, estate).find(function (r) { return r.id === rid && (enterable(r, estate) || (rid === 'field-harvest' && screen === 'history' && EA.recordOnly(u, estate))); });   // 1.156: a record estate opens in Rekod only
+    var room = rid && EA.roomsFor(u, estate).find(function (r) { return r.id === rid && (enterable(r, estate) || (rid === 'field-harvest' && screen === 'history' && EA.recordOnly(u, estate))); });   // 1.157: a record estate opens in Rekod only
     $('home-main').hidden = !!room;
     document.body.classList.toggle('papan-on', !room && !!(EA.papan && EA.papan.on(u, estate)));   // the new look, on the home page only
     // v1.62: the same four tabs inside a room; the tab lit is where the screen belongs

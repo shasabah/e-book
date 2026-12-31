@@ -209,7 +209,7 @@ window.EA = window.EA || {};
   EA.rupaBaru = function () { try { return EA.rupaEstate() || (EA.rupaBaruAllowed() && localStorage.getItem('ea.rupaBaru') === '1'); } catch (e) { return false; } };
   EA.setRupaBaru = function (on) { try { if (on) localStorage.setItem('ea.rupaBaru', '1'); else localStorage.removeItem('ea.rupaBaru'); } catch (e) {} };
   EA.testMode = function () { return !!EA.config.TEST_MODE && !EA.switches().testModeOff; };
-  // 1.156 (Brief_Kawananan_Hari_Penuai v1.0): estates that do not key E-Book but are loaded every day as a record from their
+  // 1.157 (Brief_Kawananan_Hari_Penuai v1.0): estates that do not key E-Book but are loaded every day as a record from their
   // Drive books. The Owner and HQ may read their crop in Rekod, and nothing else of the room opens there.
   EA.RECORD_ESTATES = ['KWNN'];
   // It is NOT asked of the Live list (KWNN stands in it on the Owner's own login, found 29 Dec 2026): an estate stays a record

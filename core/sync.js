@@ -196,7 +196,11 @@ window.EA = window.EA || {};
     // Brief_Muka_Depan_Pemilik v1.0 (signed by YC Lee 28 Dec 2026 10:40 pm): the Owner's own first page, by person
     { key: 'muka', bm: 'Muka depan Pemilik · ikut orang', en: 'Owner\'s first page · by person',
     nbm: 'Hanya untuk Pemilik: nombor besar mengira yang perlu keputusannya sahaja. Kerja lewat di bawah nama orang yang perlu membuatnya. Tiada baris dibuang.',
-    nen: 'The Owner only: the big number counts what needs his decision. Late work stands under the name of the person who must do it. No line is dropped.' }];
+    nen: 'The Owner only: the big number counts what needs his decision. Late work stands under the name of the person who must do it. No line is dropped.' },
+    // Kad skor (Brief_Semakan_Harian_Mingguan_Bulanan v1.0, line M4; sample agreed by YC Lee 25 Dec 2026 7:25 am)
+    { key: 'skor', bm: 'Kad skor · Prestasi saya', en: 'Scorecard',
+    nbm: 'Di Hari ini: peratus ikut masa bulan ini, minggu lepas dan minggu ini, apa yang perlu dibaiki dahulu. Tekan untuk butiran. Pengurus, Ibu Pejabat dan Pemilik nampak pasukan. Staf tidak nampak markah orang lain. Mula dikira 4 Jan 2027. Tiada isian baru.',
+    nen: 'On Today: percent on time this month, last week against this week, and what to fix first. Tap for the details. The Manager, HQ and the Owner see the team. Staff never see each other\'s score. Counting starts 4 Jan 2027. Nothing new to key.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

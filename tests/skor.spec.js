@@ -41,12 +41,12 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
 
   // ---------- the staff ----------
   let s = await open('adi', { ans: ANS(ADI) }), p = s.p, x = await txt(p, '#skor');
-  check('the staff: Prestasi saya with percent, grade, last week against this week and what to fix first', /Prestasi saya · Januari 90% ikut masa Bawah jangkaan · minggu lepas 85% → minggu ini 95% ↑ Baiki dahulu: Tutup hari · 2 tidak ikut masa/.test(x), x);
+  check('the staff: Prestasi saya with percent, grade, last week against this week and what to fix first', /Prestasi saya · Januari 90% ikut masa Baik · minggu lepas 85% → minggu ini 95% ↑ Baiki dahulu: Tutup hari · 2 tidak ikut masa/.test(x), x);
   check('one question to the office, with the public holidays from the app\'s one list', s.asks().length === 1 && s.asks()[0].month === '2027-01' && /2027-01-01/.test(s.asks()[0].rest) && !/2026-08-31|2027-05/.test(s.asks()[0].rest), JSON.stringify(s.asks()[0].rest));
   check('the staff sees no team list', await p.locator('.sk-team').count() === 0);
   await p.screenshot({ path: OUT + '/skor-card.png' });
   await p.click('#sk-me'); await p.waitForSelector('.sk-sheet'); x = await txt(p, '.sk-sheet');
-  check('the sheet: percent, grade, days in a row', /Prestasi saya · Januari setakat ini 90% · Bawah jangkaan ✓ 3 hari berturut ikut masa/.test(x), x);
+  check('the sheet: percent, grade, days in a row', /Prestasi saya · Januari setakat ini 90% · Baik ✓ 3 hari berturut ikut masa/.test(x), x);
   check('fix first: the late days named, and the score if it were on time', /Baiki dahulu Tutup hari Sel 5 Jan: lewat, 6 Jan 9:00 pagi Sab 9 Jan: belum ditutup Kalau ini ikut masa, markah anda 95%\./.test(x), x);
   check('the sheet opens at its top, not at its button', await p.evaluate(() => { const r = document.getElementById('sheet-title').getBoundingClientRect(); return r.top >= 0 && r.bottom < 300; }) || await p.evaluate(() => { const s = document.getElementById('sheet'); return s.scrollTop === 0 && document.getElementById('sheet-back').scrollTop === 0; }));
   await p.screenshot({ path: OUT + '/skor-top.png' });
@@ -66,7 +66,7 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
 
   // ---------- English, a small phone, the clerk of two estates ----------
   s = await open('eka', { ans: ANS(EKA), en: true, w: 320 }); p = s.p; x = await txt(p, '#skor');
-  check('English on an English phone', /My scorecard · January 80% on time Must explain · last week 100% → this week 50% ↓ Fix first: Ticket before 10:00 am · 2 not on time/.test(x), x);
+  check('English on an English phone', /My scorecard · January 80% on time Can improve · last week 100% → this week 50% ↓ Fix first: Ticket before 10:00 am · 2 not on time/.test(x), x);
   await p.click('#sk-me'); x = await txt(p, '.sk-sheet');
   check('two estates: each late day says which', /Fri 8 Jan \(Sugut\): late, 9 Jan 11:40 am/.test(x) && /Wed 13 Jan \(Paitan\): not keyed/.test(x) && /Thu 7 Jan \(Paitan\) · Ticket before 10:00 am: the driver had not sent the ticket photo/.test(x), x);
   check('it fits the smallest phone', await wide(p)); await s.cx.close();

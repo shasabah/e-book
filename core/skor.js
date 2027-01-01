@@ -27,8 +27,8 @@ window.EA = window.EA || {};
   function dm(d) { return Number(d.slice(8, 10)) + ' ' + t(EA.ui.monBm, EA.ui.monEn)[mi(d)]; }
   function day(d) { return t(EA.ui.dayBm, EA.ui.dayEn)[dt(d).getDay()].slice(0, 3) + ' ' + dm(d); }
   function clock(hm) { var h = Number(hm.slice(0, 2)), m = hm.slice(3, 5); return (h % 12 || 12) + ':' + m + ' ' + (h < 12 ? t('pagi', 'am') : h < 14 ? t('tgh hari', 'pm') : h < 19 ? t('ptg', 'pm') : t('mlm', 'pm')); }
-  function col(p) { return p === 100 ? 'ok' : p >= 90 ? 'wt' : 'bd'; }
-  function grade(p) { return p === 100 ? t('Baik', 'OK') : p >= 90 ? t('Bawah jangkaan', 'Below target') : t('Perlu penjelasan', 'Must explain'); }
+  function col(p) { return p >= 90 ? 'ok' : p >= 60 ? 'wt' : 'bd'; }
+  function grade(p) { return p >= 90 ? t('Baik', 'Good') : p >= 60 ? t('Boleh lebih baik', 'Can improve') : t('Perlu bantuan', 'Needs help'); }
   function item(o, k) { return o.items.filter(function (i) { return i.k === k; })[0]; }
   function arrow(o) { return o.last == null || o.now == null ? '' : o.now > o.last ? ' ↑' : o.now < o.last ? ' ↓' : ' ='; }
   function trend(o) { return (o.last == null ? '' : t('minggu lepas ', 'last week ') + o.last + '%') + (o.last != null && o.now != null ? ' → ' : '') + (o.now == null ? '' : t('minggu ini ', 'this week ') + o.now + '%') + arrow(o); }
@@ -118,10 +118,10 @@ window.EA = window.EA || {};
       if (o.weeks.length) h += head('Minggu demi minggu', 'Week by week') + o.weeks.map(function (w) {
         return '<div class="sk-wk"><span><span>' + (w.a === w.b ? '' : Number(w.a.slice(8)) + '–') + dm(w.b) + '</span><b class="sk-' + col(w.pct) + '">' + w.pct + '%</b></span><span class="sk-bar"><i class="' + col(w.pct) + '" style="width:' + w.pct + '%"></i></span></div>'; }).join('');
       h += head('Setiap perkara', 'Each item') + o.items.map(function (i) {
-        return '<div class="sk-it"><span>' + L(ITEM[i.k]) + '<small>' + (i.bad.length ? bads(i, o) : t('semua ikut masa', 'all on time')) + '</small></span><b class="sk-' + (i.ok === i.n ? 'ok' : i.bad.some(function (b) { return b.s === 'miss'; }) ? 'bd' : 'wt') + '">' + i.ok + ' / ' + i.n + '</b></div>'; }).join('');
+        return '<div class="sk-it"><span>' + L(ITEM[i.k]) + '<small>' + (i.bad.length ? bads(i, o) : t('semua ikut masa', 'all on time')) + '</small></span><b class="sk-' + col(Math.round(100 * i.ok / i.n)) + '">' + i.ok + ' / ' + i.n + '</b></div>'; }).join('');
     }
     if (o.nc.length) h += head('Tidak dikira', 'Not counted') + '<ul class="sk-nc">' + o.nc.slice(0, 12).map(function (x) { return '<li>' + esc(day(x.d) + (o.ests.length > 1 ? ' (' + EA.lists.estateName(x.e) + ')' : '') + ' · ' + L(ITEM[x.k]) + ': ' + L(WHY[x.why])) + '</li>'; }).join('') + (o.nc.length > 12 ? '<li>+' + (o.nc.length - 12) + t(' lagi', ' more') + '</li>' : '') + '</ul>';
-    return h + '<p class="hint">' + t('100% baik · 90–99% bawah jangkaan · bawah 90% perlu penjelasan. Cuti dirancang, hari rehat, cuti umum dan menunggu orang lain tidak dikira. Rekod dikira ikut masa dikunci, bukan masa sampai.', '100% OK · 90–99% below target · under 90% must explain. Planned leave, rest days, public holidays and waiting for another person are not counted. A record counts by the time it was keyed, not the time it arrived.') + '</p>' +
+    return h + '<p class="hint">' + t('90% ke atas baik · 60–89% boleh lebih baik · bawah 60% perlu bantuan. Cuti dirancang, hari rehat, cuti umum dan menunggu orang lain tidak dikira. Rekod dikira ikut masa dikunci, bukan masa sampai.', '90% and above good · 60–89% can improve · under 60% needs help. Planned leave, rest days, public holidays and waiting for another person are not counted. A record counts by the time it was keyed, not the time it arrived.') + '</p>' +
       '<p class="hint">' + (own ? t('Yang boleh lihat: anda, Pengurus anda, Ibu Pejabat dan Pemilik.', 'Who can see this: you, your Manager, HQ and the Owner.') : t('Yang boleh lihat: orang itu sendiri, Pengurusnya, Ibu Pejabat dan Pemilik.', 'Who can see this: the person, their Manager, HQ and the Owner.')) + '</p>';
   };
   function acts(d) {

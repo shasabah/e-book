@@ -19,19 +19,21 @@ const CROP = { 'SSGT 2026-12': { '01': [14, 15, 17, 19, 22, 26, 30], '02': [28, 
     const live = { 'field-harvest': E3.concat('KWNN') }; (o.papan ? ['papan', 'muka'] : []).concat(o.on ? ['pusingan'] : []).forEach(k => { live['baru:' + k] = E3.concat('KWNN'); });
     const sw = { testModeOff: true, live, cleanFrom: '', keraniKerja: ['MELU'], keraniDn: ['MELU'] };
     await p.route('https://script.google.com/**', rt => {
-      const q = JSON.parse(rt.request().postData() || '{}'); asks.push(q.action + ' ' + (q.estate || '') + (q.items ? ' ROWS' : ''));
+      const q = JSON.parse(rt.request().postData() || '{}'); asks.push(q.action + ' ' + (q.estate || '') + (q.month ? ' ' + q.month : '') + (q.items ? ' ROWS' : ''));
       let r = { ok: false, error: 'busy', sw };
       if (q.action === 'login') r = { ok: true, user: { code: 'X-1', name: 'Orang Contoh', role, estates: ests }, sw };
       else if (q.action === 'todo') r = { ok: true, estate: q.estate, sw, items: role === 'Owner' ? [] : [{ id: 'DN:77', p: 1, ic: 'DN', bm: 'Tiket contoh ' + q.estate, en: 'Sample ticket ' + q.estate, sub: 'contoh', go: '#field-harvest/ticket' }]
         .concat(q.estate === 'PTAN' ? [] : [{ id: 'RL:01', p: 2, ic: 'TU', bm: 'Pusingan tuai lewat · Blok 01', en: 'Harvest round late · Block 01', sub: 'petak 1-1 (23 hari)', go: '#field-harvest/work' }]) };
-      else if (q.action === 'crop') { const c = CROP[q.estate + ' ' + q.month] || {}; r = { ok: true, sw, estate: q.estate, month: q.month, tickets: [], harv: [], blocks: Object.keys(c).map(k => ({ block: k, days: Object.fromEntries(c[k].map(d => [String(d), 100])) })) }; }
+      else if (q.action === 'crop' && !o.dead) { const c = CROP[q.estate + ' ' + q.month] || {}; r = { ok: true, sw, estate: q.estate, month: q.month, tickets: [], harvesters: [], blocks: Object.keys(c).map(k => ({ block: k, days: Object.fromEntries(c[k].map(d => [String(d), 100])) })) }; }
+      else if (q.action === 'history') r = o.dead ? r : { ok: true, sw, at: '2027-01-05 09:30', days: [] };
+      else if (q.action === 'backlog') r = { ok: true, sw, estate: q.estate, field: [], fieldTotal: 0, ramp: { bunches: 0, blocks: [] }, checks: [], grading: [] };
       else if (q.action === 'rounds') r = { ok: true, sw, rounds: {}, lots: { HA: q.estate === 'SSGT' ? { '1-1': '2027-01-02', '1-2': '2026-12-30', '3-1': '2027-01-04' } : {} } };
       rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
     });
     await p.clock.setFixedTime(new Date(NOW));
     await p.goto('http://localhost:8765/index.html');
     await p.evaluate(a => { localStorage.clear(); const S = (k, v) => localStorage.setItem(k, JSON.stringify(v)); S('ea.phone', 'P21'); S('ea.sendLink', 'https://script.google.com/macros/s/X/exec'); S('ea.estate', a.est); S('ea.asked', { code: 'X-1', day: '2027-01-05' }); if (a.en) S('ea.lang', 'en'); S('ea.people.at', Date.now()); }, { est, en: !!o.en });
-    await p.reload(); await p.fill('#key', '123456'); await p.waitForSelector('#home:not([hidden])'); await p.waitForTimeout(2600);
+    await p.reload(); await p.fill('#key', '123456'); await p.waitForSelector('#home:not([hidden])'); await p.waitForTimeout(3200);
     await p.evaluate(() => EA.ui.closeSheet && EA.ui.closeSheet());
     return { p, cx, errs, asks };
   }
@@ -47,6 +49,8 @@ const CROP = { 'SSGT 2026-12': { '01': [14, 15, 17, 19, 22, 26, 30], '02': [28, 
     check('  one card, under the dashboard, inside the page', g.n === 1 && g.gap >= 0 && g.right <= g.w + 1 && g.sw <= g.w, JSON.stringify(g));
     const t = await A.p.innerText('#pusingan');
     check('  the round runs over New Year: Blk 01 day 23 late, Blk 02 day 9, Blk 03 day 2', /Blok 01[\s\S]*?\n23\nlewat[\s\S]*Blok 02[\s\S]*?\n9\nok[\s\S]*Blok 03[\s\S]*?\n2\nok/.test(t), t.slice(0, 500));
+    const q = A.asks.filter(x => /^(crop|history|backlog|rounds) /.test(x)), twice = q.filter((x, i) => q.indexOf(x) !== i);
+    check('  page and card together ask the office for each month once, the three months before too', !twice.length && q.includes('crop SSGT 2027-01') && q.includes('crop SSGT 2026-10') && q.includes('rounds SSGT'), 'twice: ' + twice.join() + ' of ' + q.join());
     if (role !== 'Manager') {
       const off = (await papan(B.p)), on = await papan(A.p);
       if (role === 'Owner') check('  switch on or off, the Owner has the card on his own login, and the dashboard is the same', on === off && await B.p.isVisible('#pusingan'));
@@ -81,6 +85,11 @@ const CROP = { 'SSGT 2026-12': { '01': [14, 15, 17, 19, 22, 26, 30], '02': [28, 
   await s.p.evaluate(() => EA.homePane('rekod')); await s.p.waitForTimeout(200);
   check('  and no Pusingan tuai tile; its crop tile is there', await s.p.locator('#pane-rekod [data-rec="pusingan"]').count() === 0 && await s.p.locator('#pane-rekod [data-rec=""]').count() === 1);
   check('  nothing is asked of the office for its round', !s.asks.some(x => /^rounds KWNN/.test(x)));
+  await shut(s);
+
+  // ---------- the office is busy ----------
+  s = await session('Owner', 'SSGT', { dead: true });
+  check('office busy: the card says not loaded, no number, and does not ask again and again', /Belum dimuat/.test(await s.p.innerText('#pusingan')) && s.asks.filter(x => /^(crop|rounds)/.test(x)).length <= 1, s.asks.join());
   await shut(s);
 
   // ---------- dark mode: the words can be read ----------

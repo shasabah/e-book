@@ -248,8 +248,9 @@ window.EA = window.EA || {};
 
   // One question at a time, each at most every 30 minutes; a refusal waits a minute. Never sends anything.
   var busy = false, failAt = 0;
-  P.load = function (u, est) {
-    if (PLAIN.test(u.role) || busy || !EA.sendLink() || !navigator.onLine || Date.now() - failAt < 60000) return;
+  // The next question of this page, if one is left. A card under the page (Pusingan tuai) waits for it, so no month is asked twice.
+  P.next = function (u, est) {
+    if (PLAIN.test(u.role)) return null;
     var now = EA.today(), m = now.slice(0, 7), pm = lastWork(now).slice(0, 7), at = EA.local.get('ea.papanAt', {}) || {}, jobs = [];
     estates(u, est).forEach(function (e) {
       jobs.push(['crop', e, m, 'fh.crop.' + e + '.' + m], ['history', e, m, 'fh.hist.' + e + '.' + m]);
@@ -257,7 +258,11 @@ window.EA = window.EA || {};
       jobs.push(['backlog', e, '', 'fh.backlog.' + e]);
     });
     records(u).forEach(function (e) { if (e !== est) jobs.push(['crop', e, m, 'fh.crop.' + e + '.' + m]); });   // 1.155: tonnes only
-    var j = jobs.filter(function (x) { return !at[x[3]] || Date.now() - at[x[3]] > 30 * 60000 || !EA.local.get(x[3], null); })[0];
+    return jobs.filter(function (x) { return !at[x[3]] || Date.now() - at[x[3]] > 30 * 60000 || !EA.local.get(x[3], null); })[0] || null;
+  };
+  P.load = function (u, est) {
+    if (busy || !EA.sendLink() || !navigator.onLine || Date.now() - failAt < 60000) return;
+    var j = P.next(u, est), at;
     if (!j) return;
     busy = true;
     EA.ask(j[0], j[2] ? { estate: j[1], month: j[2] } : { estate: j[1] }).then(function (r) {

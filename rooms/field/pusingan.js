@@ -238,12 +238,14 @@
   // The month going on: at most every 30 minutes. Months gone by: once a day (the office may load old records).
   function stale(key, m) {
     if (failed[key] && Date.now() - failed[key] < 120000) return false;
-    var at = (EA.local.get(AT, {}) || {})[key] || 0, est = key.split('|')[0];
+    var est = key.split('|')[0], at = Math.max((EA.local.get(AT, {}) || {})[key] || 0, (EA.local.get('ea.papanAt', {}) || {})[KC + est + '.' + m] || 0);   // the dashboard may have asked for the month already
     if (m !== 'lots' && !EA.local.get(KC + est + '.' + m, null)) return true;
     return Date.now() - at > (m === 'lots' || m === EA.today().slice(0, 7) ? 30 * 60000 : 24 * 3600000);
   }
   function load(est, m) {
     if (!EA.sendLink() || !navigator.onLine) return;
+    var u = EA.currentUser(), top = EA.local.get('ea.estate', '') || est;
+    if (!location.hash && u && EA.papan && EA.papan.on(u, top) && EA.papan.next(u, top)) return;   // the first page asks its own questions first; each answer draws this card again
     months(m).reverse().concat('lots').forEach(function (x) { var k = est + '|' + x; if (stale(k, x) && queue.indexOf(k) < 0) queue.push(k); });
     run();
   }

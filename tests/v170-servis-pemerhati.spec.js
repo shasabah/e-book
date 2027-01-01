@@ -140,6 +140,17 @@ const { chromium } = require('playwright');
 
   p = await open('clk', 'KWNN'); await go(p, 'fleet'); t = await txt(p); check('the clerk, a backup keeper, keys as a keeper does', /untuk anda/.test(t) && !/Kerja penjaga minggu ini/.test(t)); await p.click('#sv-tabs [data-t="1"]'); await settle(p); check('she can read the meter in', await p.locator('[data-msave]').count() === 1); await p.context().close();
   p = await open('liew', 'KWNN'); await go(p, 'fleet'); t = await txt(p); check('Liew: his one page of boxes, and he confirms, as before', await p.locator('[data-k="all"]').count() === 1 && !/Kerja penjaga minggu ini/.test(t)); await p.click('[data-k="wait"]'); await settle(p); if (!await p.locator('[data-o="KWNN|TR1"]').count()) { await p.click('[data-e="KWNN"]'); await settle(p); } await p.click('[data-o="KWNN|TR1"]'); await settle(p); check('Liew still has DISAHKAN', /DISAHKAN/.test(await txt(p))); await p.context().close();
+  // YC Lee 31 Dec 2026 ("Yes"): Hari ini tells Liew how many services wait for him, before he has opened the vehicle page
+  check('no line for him while the estate is off', !items('liew').some(x => /^SC:/.test(x.id)));
+  const sw1 = on => { const w = JSON.parse(props.SWITCHES || '{}'); w.live = { 'baru:servis': on ? ['KWNN'] : [] }; props.SWITCHES = JSON.stringify(w); clear(); }; sw1(true);   // the five ticks are another test's (v158)
+  const sc = items('liew').find(x => /^SC:/.test(x.id));
+  check('office: one line with the count, over his estates; nobody else gets it', !!sc && sc.bm === '1 servis untuk disahkan' && sc.en === '1 service to confirm' && /TR1/.test(sc.sub) && ['own', 'kp', 'clk', 'ast', 'hq'].filter(w => U[w]).every(w => !items(w).some(x => /^SC:/.test(x.id))), JSON.stringify(sc));
+  p = await open('liew', 'KWNN'); await settle(p); await settle(p); check('the line stands on his Hari ini', /1 servis untuk disahkan/.test(await txt(p, '#todo')), await txt(p, '#todo')); await pic(p, 'liew-hariini');
+  await p.locator('#todo .td-it', { hasText: 'servis untuk disahkan' }).click(); await settle(p); t = await txt(p);
+  check('a tap opens the box "Untuk disahkan"', /Untuk disahkan/.test(t) && await p.locator('#room [data-o="KWNN|TR1"]').count() === 1 && await p.evaluate(() => location.hash) === '#fleet', t); await p.context().close();
+  p = await open('kp', 'KWNN'); await go(p, 'fleet'); await p.click('#sv-tabs [data-t="2"]'); await settle(p); t = await txt(p); check('standby is called Simpanan on the vehicle page, not Sedia', /Simpanan \/ tiada pemandu/.test(t) && !/Sedia/.test(t), t.slice(0, 300)); await p.context().close();
+  save('liew', 'FL_SVCCHK', { svc_id: s1, reg_no: 'TR1', result: 'ok' }); check('after he confirms, the line is gone', !items('liew').some(x => /^SC:/.test(x.id))); sw1(false);
+
   p = await open('mgr', 'KWNN'); check('a manager who was not named has no vehicle page', await p.locator('[data-room="fleet"]').count() === 0); await p.context().close();
   p = await open('ast', 'KWNN', { off: true }); check('switch off: no vehicle page for him', await p.locator('[data-room="fleet"]').count() === 0); await p.context().close();
   name('svcView', 'ast', false); check('taken off again by the Owner', !post(Object.assign({ action: 'switches' }, key('ast'))).sw.svcView.length);

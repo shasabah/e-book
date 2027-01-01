@@ -102,6 +102,11 @@ var ROOM_TABS = {
   FH_TICKET_BLOCK: ['ticket_no', 'block', 'bunches', 'mt'],
   // source: 'dn' = lots from the delivery note; 'ticket' (or empty, before v19) = lots ticked on the ticket.
   FH_TICKET_HARV: ['ticket_no', 'work_id', 'date_cut', 'block', 'lot', 'worker_id', 'bunches', 'abw_kg', 'mt', 'source'],
+  // 1.157 Kawananan: hari penuai (Brief_Kawananan_Hari_Penuai v1.0, signed 29 Dec 2026): the day marks of the estate's bunches
+  // book, loaded by the office as a record. kind M = one harvester's mark (A absent, RD rest, PR pruning, LD loading, L leave,
+  // S sick, OT other); kind D = the day's counts over every name in the book, and its lines not loaded yet (held), by reason.
+  // Not an FH_ tab: nobody keys it, and it asks no chit, muster, day close or pay.
+  REC_HARVDAY: ['kind', 'worker_id', 'mark', 'phase', 'total', 'ha', 'a', 'rd', 'pr', 'ld', 'l', 's', 'ot', 'nm', 'held', 'held_bunches', 'held_why', 'note'],
   FH_ALERT: ['chit', 'kind', 'block', 'lot', 'detail', 'staff_note', 'direction', 'direction_by', 'ref', 'due'],   // v1.57 due: the promised time of an answer (kind "answer")
   // v1.94 Membaja (Brief_Membaja_Rupa_Baru, signed 24 Nov 2026): fertiliser, one row a lot. kind "bawa" (taken from the store,
   // on the chit), "guna" (used on the lot, with done Y/N and the reason when short, over or not finished), "pulang"
@@ -168,6 +173,10 @@ var ROOM_TABS = {
   // rule corrected (rule), a temporary number replaced by the real plate (plate). change: new, S lent, B for a period, T for good,
   // R back home, off written off. Only the office writes it (machAsk, machAnswer, machRule, machPlate).
   FL_MACH:   ['ref', 'step', 'change', 'reg_no', 'from_estate', 'to_estate', 'd_from', 'd_to', 'kind', 'model', 'owner_co', 'meter', 'reason', 'note'],
+  // Peringkat baik pulih (Brief_Peringkat_Baik_Pulih v1.0, signed by YC Lee 31 Dec 2026 11:21 am): one row per step of a repair, keyed by
+  // Liew. bd = which breakdown (its FL_STATUS id, or its first day where the chit says it); step = RP_NEXT_ below; ready = the
+  // promised date, may be empty. A wrong tap is taken back with a new row (undo_of). Broken and back to work are never kept here.
+  FL_REPAIR: ['bd', 'reg_no', 'step', 'note', 'ready', 'undo_of'],
   // 1.146: one row per picture kept (the picture itself is a file in the owner's Drive folder; see fotoSave_).
   FL_FOTO:   ['ref_id', 'reg_no', 'n', 'kind', 'file_id', 'bytes'],
   // 1.147 Borang penyelenggaraan (Brief_Borang_Penyelenggaraan v1.0, signed 25 Dec 2026): the maintenance forms are filled from
@@ -543,12 +552,14 @@ function canWrite_(user, tab, row, keraniDn, keraniKerja) {
   var r = user.role;
   if (tab === 'APP_ERROR' || tab === 'CHECK') return true;
   if (tab === 'FL_MACH' || tab === 'LIST_MACHINES' || tab === 'LIST_SVC') return false;   // Senarai jentera: only the office writes these, after the Owner's LULUS
+  if (tab === 'FL_FOTO' && FOTO_OK_) return true;        // fotoSave_ has checked who may send this picture
   if (/^FL_/.test(tab)) return svcMay_(user, tab);   // 1.144
   if (r === 'Clerk' && KERANI_DN_TABS.indexOf(tab) >= 0 && row && (keraniDn || switches_().keraniDn || []).indexOf(String(row.estate)) >= 0) return true;
   // 1.123: in Latihan (the practice book) at Meliau only, so it can be tried before the switch (YC Lee 9 Dec)
   if (r === 'Clerk' && KERANI_KERJA_TABS.indexOf(tab) >= 0 && row && ((isPractice_(user) && KERANI_KERJA_LATIHAN.indexOf(String(row.estate)) >= 0) || (keraniKerja || switches_().keraniKerja || []).indexOf(String(row.estate)) >= 0)) return true;
   if (tab === 'FH_FORMCHECK') return formMay_(user, row, keraniKerja);   // 1.147
   if (tab === 'FH_MEET') return meetMay_(user, row);   // 1.152
+  if (tab === 'REC_HARVDAY') return false;   // 1.157: the office's daily load only, never a phone
   // v1.49 SEMAK PETAK: the Staf bertugas ticks which lots have had the round (LIST_LOTSTART), for his own estate.
   // It is a record of field work, not a shared list, so the staff may write it; every tick is a new row.
   if (tab === 'LIST_LOTSTART') return r === 'Staff' || r === 'Owner' || r === 'HQ';
@@ -3571,6 +3582,28 @@ function budgetFor_(estate, month, co) {
   });
   return b ? { mt: Number(b.budget_mt) || 0, abw: Number(b.abw_kg) || 0, days: Number(b.work_days) || 0, note: String(b.note || '') } : null;
 }
+// 1.157: the harvester days of an estate loaded as a record (Kawananan). null where there are none, so every other
+// estate's answer stays exactly as before.
+function recDays_(estate, month, names) {
+  var L = standingRows_('REC_HARVDAY', estate).filter(function (r) { return String(r.date).slice(0, 7) === month; });
+  if (!L.length) return null;
+  var days = [], men = {}, held = { lines: 0, bunches: 0, why: {} };
+  L.forEach(function (r) {
+    var d = Number(String(r.date).slice(8, 10));
+    if (r.kind === 'M') {
+      var w = String(r.worker_id), o = men[w] || (men[w] = { id: w, name: (names[w] || {}).name || w, days: {} });
+      o.days[d] = String(r.mark); return;
+    }
+    if (r.kind !== 'D') return;
+    var x = { date: String(r.date).slice(0, 10) };
+    ['total', 'ha', 'a', 'rd', 'pr', 'ld', 'l', 's', 'ot', 'nm'].forEach(function (k) { x[k] = Number(r[k]) || 0; });
+    days.push(x);
+    held.lines += Number(r.held) || 0; held.bunches += Number(r.held_bunches) || 0;
+    String(r.held_why || '').split(' ').filter(String).forEach(function (s) { var p = s.split(':'), q = held.why[p[0]] || (held.why[p[0]] = [0, 0]); q[0] += Number(p[1]) || 0; q[1] += Number(p[2]) || 0; });
+  });
+  days.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  return { days: days, held: held, men: Object.keys(men).map(function (k) { return men[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }) };
+}
 function crop_(estate, month) {
   var names = {};
   readRows_('LIST_PEOPLE', estate).standing.forEach(function (r) { names[r.worker_id] = { name: String(r.name), old: String(r.active).toUpperCase() === 'N' }; });
@@ -3624,16 +3657,19 @@ function crop_(estate, month) {
     return { harvesters: Object.keys(byW).map(function (k) { return byW[k]; }).sort(function (a, b) { return a.old === b.old ? (a.name < b.name ? -1 : 1) : a.old ? 1 : -1; }),
       blocks: Object.keys(byB).sort().map(function (k) { return byB[k]; }), tickets: tickets, budget: budgetFor_(estate, month, only || null), months: list, imp: imp };
   }
+  // Brief_Tan_Ikut_Ladang v1.0 (signed 29 Dec 2026): every month's target of the year, by the same rule as the month's budget.
+  function targets(only) { var o = {}; for (var i = 1; i <= 12; i++) { var k = year + '-' + ('0' + i).slice(-2), b = budgetFor_(estate, k, only || null); if (b && b.mt) o[k] = b.mt; } return o; }
   var all = build(null);
   var out = { ok: true, estate: estate, month: month, at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'),
-    harvesters: all.harvesters, blocks: all.blocks, tickets: all.tickets, budget: all.budget, months: all.months, imp: all.imp };
+    harvesters: all.harvesters, blocks: all.blocks, tickets: all.tickets, budget: all.budget, months: all.months, imp: all.imp, targets: targets(null) };
+  var rec = recDays_(estate, month, names); if (rec) out.rec = rec;   // 1.157
   // v1.137: an estate with more than one area (the Paitan group: SPLT, PJSB = TKRS, 43AC) also gets each area's own crop,
   // in the same shape. Every other estate's answer is exactly as before.
   standingRows_('LIST_BUDGET', estate).forEach(function (r) { if (String(r.month).slice(0, 4) === year && r.company) cos[String(r.company)] = true; });
   var list = Object.keys(cos).filter(String);
   if (list.length > 1) {
     out.areas = {};
-    list.sort(function (a, b) { return a === own ? -1 : b === own ? 1 : a < b ? -1 : 1; }).forEach(function (co) { out.areas[co] = build(co); });
+    list.sort(function (a, b) { return a === own ? -1 : b === own ? 1 : a < b ? -1 : 1; }).forEach(function (co) { out.areas[co] = build(co); out.areas[co].targets = targets(co); });
   }
   return out;
 }
@@ -3649,7 +3685,7 @@ function svcMay_(user, tab) {
   if (user.role === 'Owner' || isPractice_(user)) return true;   // Latihan: any position practises both hands, no new login
   var sw = switches_(), c = String(user.user_code);
   if (tab === 'FL_AUDIT') return (sw.svcAudit || []).indexOf(c) >= 0;
-  return tab === 'FL_SVCCHK' ? (sw.svcLiew || []).indexOf(c) >= 0 : (sw.svcKeeper || []).indexOf(c) >= 0;
+  return tab === 'FL_SVCCHK' || tab === 'FL_REPAIR' ? (sw.svcLiew || []).indexOf(c) >= 0 : (sw.svcKeeper || []).indexOf(c) >= 0;
 }
 // Made-up machines for Latihan, so practice needs no loading. Dates are counted back from today so one is always due.
 function svcDemo_(estate) {
@@ -3684,6 +3720,26 @@ function svcMonths_(d, n) {
 }
 function svcDays_(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); }
 function svcAt_(r) { return String(r.date).slice(0, 10) + ' ' + String(r.keyed_at).slice(11, 16); }
+// Peringkat baik pulih: from each step, the steps that may follow (the same list as rooms/field/baiki.js). rep = the estate said
+// Rosak. trb own mechanic checks, tcn contractor checks, tsk SDK checks, fnd problem found, sam sample from the estate, buy SDK
+// is buying, way part on the way, mec / con / sdk who repairs. A step followed by itself is a new promised date.
+var RP_NEXT_ = { rep: ['fnd', 'trb', 'tcn', 'tsk'], trb: ['fnd', 'tcn', 'tsk'], tcn: ['fnd', 'tsk'], tsk: ['fnd', 'tcn'], fnd: ['buy', 'sam', 'mec', 'con', 'sdk'],
+  sam: ['buy'], buy: ['buy', 'way', 'sdk'], way: ['mec', 'con'], mec: ['mec', 'buy', 'sam', 'trb'], con: ['con', 'buy', 'sam', 'trb'], sdk: ['sdk', 'buy', 'sam', 'trb'] };
+// The steps that stand, in the order the office got them: a row that takes back the last one removes it.
+function rpStand_(rows) {
+  var o = [];
+  rows.forEach(function (r) { if (String(r.undo_of || '')) { if (o.length && String(o[o.length - 1].id) === String(r.undo_of)) o.pop(); } else o.push(r); });
+  return o;
+}
+// Latihan: three made-up machines stand broken at three stages, so Liew can try his page at once. Counted back from today.
+function rpDemo_() {
+  var t = todayKL_(), ago = function (n) { return dayAdd_(t, -n); };
+  function st(reg, n, why) { return { d: ago(n), k: ago(n) + ' 06:30', st: 'B', why: why, id: 'DEMO-B-' + reg }; }
+  function rp(reg, n, step, note, ready) { return { id: 'DEMO-R-' + reg + '-' + step, date: ago(n), keyed_at: ago(n) + ' 09:00', keyed_by: 'Contoh', bd: 'DEMO-B-' + reg, reg_no: reg, step: step, note: note || '', ready: ready || '', undo_of: '' }; }
+  return { sta: { LR9009: [st('LR9009', 6, 'Enjin')], BH8020: [st('BH8020', 12, 'Hidraulik')], GS8050: [st('GS8050', 1, 'Elektrik')] },
+    rp: [rp('LR9009', 5, 'trb'), rp('LR9009', 4, 'fnd', 'Pam air bocor'), rp('LR9009', 4, 'buy', '', ago(1)),
+      rp('BH8020', 12, 'trb'), rp('BH8020', 10, 'fnd', 'Hos hidraulik pecah'), rp('BH8020', 8, 'sdk', '', dayAdd_(t, 5))] };
+}
 // Everything the phone needs about one estate's machines: the plan, the last service, the meter, the status, what waits.
 function svcUnits_(estate) {
   var today = todayKL_(), un = {}, jen = (switches_().jentera || []).indexOf(estate) >= 0, fl = {};
@@ -3693,10 +3749,16 @@ function svcUnits_(estate) {
   list.forEach(function (L) { var g = rg(L.reg_no); if (L.moved) { far[g] = 1; any = true; } });
   // A moved machine keeps its records of every estate; the others read this estate only, as before.
   function rows(tab) { return any ? readRows_(tab, null).standing.filter(function (r) { return r.estate === estate || far[rg(r.reg_no)]; }) : standingRows_(tab, estate); }
+  var demo = list.some(function (r) { return /^DEMO-/.test(String(r.id)); }) ? rpDemo_() : null;
+  if (demo) jen = false;   // the made-up machines are on no chit: their status is keyed here
   if (jen) { try { (fleet_(estate, new Date()) || []).forEach(function (u) { fl[u.reg] = u; }); } catch (e) {} }
   var aud = {}; rows('FL_AUDIT').forEach(function (r) { var o = aud[r.svc_id]; if (!o || String(r.keyed_at) >= o.k) aud[r.svc_id] = { k: String(r.keyed_at), r: String(r.result), note: String(r.note || ''), by: un[r.keyed_by] || String(r.keyed_by), at: String(r.keyed_at).slice(0, 16) }; });
   var chk = {}; rows('FL_SVCCHK').forEach(function (r) { var o = chk[r.svc_id]; if (!o || String(r.keyed_at) >= o.at) chk[r.svc_id] = { r: String(r.result), note: String(r.note || ''), by: un[r.keyed_by] || String(r.keyed_by), at: String(r.keyed_at).slice(0, 16) }; });
   var svc = {}, met = {}, sta = {};
+  if (demo) Object.keys(demo.sta).forEach(function (g) { sta[g] = demo.sta[g].slice(); });
+  var rpr = {}, fot = {};
+  (demo ? demo.rp : []).concat(rows('FL_REPAIR')).forEach(function (r) { (rpr[rg(r.reg_no)] = rpr[rg(r.reg_no)] || []).push(r); });
+  if (jen || any) rows('FL_FOTO').forEach(function (r) { if (String(r.kind) === 'rosak') (fot[rg(r.reg_no)] = fot[rg(r.reg_no)] || []).push(r); });   // the chit's own photo of the fault
   rows('FL_SVC').forEach(function (r) { (svc[rg(r.reg_no)] = svc[rg(r.reg_no)] || []).push(r); });
   rows('FL_METER').forEach(function (r) { (met[rg(r.reg_no)] = met[rg(r.reg_no)] || []).push(r); });
   rows('FL_STATUS').forEach(function (r) { if (jen && !far[rg(r.reg_no)]) return; (sta[rg(r.reg_no)] = sta[rg(r.reg_no)] || []).push({ d: String(r.date).slice(0, 10), k: svcAt_(r), st: String(r.state), why: String(r.why || ''), id: String(r.id), est: r.estate, by: un[r.keyed_by] || String(r.keyed_by) }); });
@@ -3746,6 +3808,14 @@ function svcUnits_(estate) {
     u.st = now ? { st: now.st, since: now.from, why: now.why, by: now.by || '', days: svcDays_(now.from, today) + 1 } : { st: '', since: '', why: '', days: 0 };
     u.bd = []; runs.forEach(function (r, i) { if (r.st !== 'B') return; var end = runs[i + 1] ? runs[i + 1].from : ''; u.bd.push({ id: r.id || '', est: r.est && r.est !== estate ? r.est : undefined, from: r.from, to: end, why: r.why, days: end ? Math.max(1, svcDays_(r.from, end)) : svcDays_(r.from, today) + 1 }); });
     u.bd.reverse();
+    u.bd.forEach(function (b) {
+      b.key = jen || !b.id ? b.from : b.id;   // a machine moved here brings the breakdowns its old chit wrote: those have no id
+      if (jen || !b.id) (fot[reg] || []).forEach(function (f) { var d = String(f.date).slice(0, 10); if (d >= b.from && (!b.to || d < b.to)) b.id = String(f.ref_id); });
+      b.rp = rpStand_((rpr[reg] || []).filter(function (r) {
+        var d = String(r.date).slice(0, 10); if (d < b.from) return false;
+        return jen ? !b.to || d < b.to || String(r.bd) === b.key : String(r.bd) === b.key;   // the chit's first day may be corrected later: its steps go by the dates
+      })).map(function (r) { return { id: String(r.id), k: String(r.step), d: String(r.date).slice(0, 10), n: String(r.note || ''), r: String(r.ready || '').slice(0, 10), by: un[r.keyed_by] || String(r.keyed_by) }; });
+    });
     return u;
   });
 }
@@ -3755,7 +3825,7 @@ function servis_(user, estate, all) {
   ests.forEach(function (e) { try { units = units.concat(svcUnits_(e)); } catch (x) {} });
   var sw = switches_(), c = String(user.user_code), own = user.role === 'Owner' || isPractice_(user);
   return { ok: true, estate: estate, all: !!all, today: todayKL_(), at: Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd HH:mm'), units: units,
-    jentera: (sw.jentera || []).filter(function (e) { return ests.indexOf(e) >= 0; }), keeper: own || (sw.svcKeeper || []).indexOf(c) >= 0, liew: own || (sw.svcLiew || []).indexOf(c) >= 0, audit: own || (sw.svcAudit || []).indexOf(c) >= 0, soon: SVC_SOON,
+    jentera: (sw.jentera || []).filter(function (e) { return ests.indexOf(e) >= 0; }), keeper: own || (sw.svcKeeper || []).indexOf(c) >= 0, liew: own || (sw.svcLiew || []).indexOf(c) >= 0, audit: own || (sw.svcAudit || []).indexOf(c) >= 0, rp: 1, soon: SVC_SOON,
     ready: user.role === 'Owner' && !PRACTICE_ ? svcReady_(estate) : null };
 }
 // ---------------- Servis kenderaan, Part A second half (Brief_Servis_Kenderaan v1.0 §3 lines 3, 7, 8, 9 and §7) ----------------
@@ -3778,6 +3848,12 @@ function svcReady_(est) {
 // Perlu tindakan: the Owner and the estate's manager hear only of a late service and a breakdown of more than 3 days; the
 // keeper gets one line from Monday until every meter of the week is in.
 function svcTodo_(est, user, add, today) {
+  // The one who confirms (Liew): how many services wait for him, over every estate that is on (YC Lee 31 Dec 2026, "Yes").
+  if (user.role !== 'Owner' && (switches_().svcLiew || []).indexOf(String(user.user_code)) >= 0) {
+    var wt = [], ests = PRACTICE_ ? [est] : user.estates.filter(function (e) { return ESTATES_LIVE.indexOf(e) >= 0 && svcOnAt_(e); });
+    ests.forEach(function (e) { svcUnits_(e).forEach(function (u) { if (u.stage === 'wait') wt.push(u.reg); }); });
+    if (wt.length) add({ id: 'SC:' + today, p: 2, ic: 'JT', bm: wt.length + ' servis untuk disahkan', en: wt.length + (wt.length > 1 ? ' services to confirm' : ' service to confirm'), sub: wt.slice(0, 5).join(', ') + (wt.length > 5 ? ' +' + (wt.length - 5) : ''), go: '#fleet/wait' });
+  }
   if (!svcOnAt_(est)) return;
   var r = user.role, keeper = (switches_().svcKeeper || []).indexOf(String(user.user_code)) >= 0;
   if (r !== 'Owner' && r !== 'Manager' && !keeper) return;
@@ -3989,6 +4065,9 @@ function fotoSrc_(est, ref) {
   if (r) return { tab: 'FL_SVC', row: r };
   r = standingRows_('FL_STATUS', est).filter(function (x) { return x.id === ref; })[0];
   if (r) return { tab: 'FL_STATUS', row: r };
+  // the photo of a machine the chit calls broken. A chit corrected before its photo was sent still counts, so .all
+  r = readRows_('FH_MACHDAY', est).all.filter(function (x) { return x.id === ref && String(x.state) === 'B'; })[0];
+  if (r) return { tab: 'FH_MACHDAY', row: r };
   // 1.152: the proof photo of a meeting action (the "done" row), or the photo of the meeting itself (the "start" row)
   r = standingRows_('FH_MEET', est).filter(function (x) { return x.id === ref && (x.kind === 'done' || x.kind === 'start'); })[0];
   return r ? { tab: 'FH_MEET', row: r } : null;
@@ -3997,9 +4076,9 @@ function fotoSave_(user, req) {
   var est = String(req.estate || ''), ref = String(req.ref || ''), n = Number(req.n) || 0, data = String(req.data || '');
   if (user.estates.indexOf(est) < 0) return { ok: false, error: 'not_your_estate' };
   var meetF = standingRows_('FH_MEET', est).some(function (x) { return x.id === ref; });   // 1.152: a meeting photo needs no service role
-  if (!meetF && !svcMay_(user, 'FL_SVC')) return { ok: false, error: 'not_allowed' };
+  var src = fotoSrc_(est, ref), chitF = !!src && src.tab === 'FH_MACHDAY';   // the one who keyed that chit sends its photo; checked below
+  if (!meetF && !chitF && !svcMay_(user, 'FL_SVC') && !canWrite_(user, 'FH_MACHDAY', { estate: est })) return { ok: false, error: 'not_allowed' };
   if (!ref || n < 1 || n > 3 || data.length < 200 || data.length > FOTO_MAX_B64 || !/^[A-Za-z0-9+\/]+=*$/.test(data)) return { ok: false, error: 'bad_foto' };
-  var src = fotoSrc_(est, ref);
   if (!src) return { ok: false, error: 'foto_wait' };            // its record has not arrived yet: the phone tries again
   if (String(src.row.keyed_by) !== String(user.user_code)) return { ok: false, error: 'not_allowed' };
   if (standingRows_('FL_FOTO', est).some(function (x) { return x.ref_id === ref && Number(x.n) === n; })) return { ok: true, dup: true };
@@ -4070,6 +4149,17 @@ function svcErr_(user, tab, row, adding) {
     if (row.result !== 'ok' && row.result !== 'back') return 'bad_svc';
     if (row.result === 'back' && !String(row.note || '').trim()) return 'need_note';
     if (s.code === String(user.user_code) && user.role !== 'Owner' && !isPractice_(user)) return 'svc_same';   // never one's own key-in
+    return '';
+  }
+  if (tab === 'FL_REPAIR') {
+    var b = u.st.st === 'B' && u.bd[0] && !u.bd[0].to ? u.bd[0] : null;
+    if (!b) return 'rp_fixed';                                      // the estate has already keyed it back to work
+    if (u.src !== 'chit' && String(row.bd) !== b.key) return 'rp_moved';
+    var run = rpStand_(b.rp.concat(mine)), last9 = run[run.length - 1], now9 = last9 ? String(last9.k || last9.step) : 'rep';
+    if (String(row.undo_of || '')) return last9 && String(last9.id) === String(row.undo_of) ? '' : 'rp_moved';
+    if ((RP_NEXT_[now9] || []).indexOf(String(row.step)) < 0) return 'rp_moved';   // somebody else keyed a step first
+    if (row.step === 'fnd' && !String(row.note || '').trim()) return 'need_fault';
+    if (String(row.ready || '') && (!/^\d{4}-\d{2}-\d{2}$/.test(String(row.ready)) || String(row.ready) < String(row.date) || ['buy', 'mec', 'con', 'sdk'].indexOf(String(row.step)) < 0)) return 'bad_ready';
     return '';
   }
   if (u.src === 'chit') return 'from_kerja';   // this estate keys the machine day and the meter in the chit and Kerja

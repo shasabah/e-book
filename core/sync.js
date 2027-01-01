@@ -181,6 +181,10 @@ window.EA = window.EA || {};
     { key: 'jenteralist', bm: 'Senarai jentera', en: 'Machine list',
     nbm: 'Senarai › Jentera: setiap jentera ikut estet. Liew atau Ibu Pejabat minta kenderaan baharu, pindah atau lupus; senarai berubah hanya selepas Pemilik tekan LULUS. Rekod servis ikut jentera. Setiap perubahan direkod: siapa minta, siapa lulus, bila.',
     nen: 'Lists › Machines: every machine by estate. Liew or HQ asks for a new vehicle, a move or a write-off; the list changes only after the Owner taps APPROVE. The service history goes with the machine. Every change is kept: who asked, who approved, when.' },
+    // Brief_Peringkat_Baik_Pulih v1.0 (signed by YC Lee 31 Dec 2026 11:21 am): the stages of a repair, and Liew's own first page
+    { key: 'baiki', bm: 'Baik pulih · peringkat dan skrin Liew', en: 'Repair stages and Liew\'s page',
+    nbm: 'Perlu Servis kenderaan. Estet kunci Rosak (apa yang rosak, gambar) dan Kerja semula sahaja. Liew jawab satu soalan pada satu skrin: diperiksa, punca, alat ganti, siapa baiki, bila siap. Hari ini Liew hanya tunjuk kerja dia: lewat, alat ganti, kenderaan, servis.',
+    nen: 'Needs Vehicle service. The estate keys only Broken (what is broken, a photo) and Back to work. Liew answers one question on a screen: checking, the fault, parts, who repairs, ready when. Liew\'s Hari ini shows only his work: late, parts, vehicles, service.' },
     // 1.147 (Brief_Borang_Penyelenggaraan v1.0, signed by YC Lee 25 Dec 2026): the group's paper forms, filled from Kerja
     { key: 'borang', bm: 'Borang penyelenggaraan', en: 'Maintenance forms',
     nbm: 'Rekod › Borang: baja, racun, tebas, buah gugur dan kerja lain dalam susunan borang kertas, diisi dari Kerja. Kerani tanda setiap hari sama atau beza dengan kertas, kemudian DISEMAK; Pengurus lulus bulan itu. Kerja dan gaji tidak berubah.',
@@ -213,6 +217,20 @@ window.EA = window.EA || {};
   EA.rupaBaru = function () { try { return EA.rupaEstate() || (EA.rupaBaruAllowed() && localStorage.getItem('ea.rupaBaru') === '1'); } catch (e) { return false; } };
   EA.setRupaBaru = function (on) { try { if (on) localStorage.setItem('ea.rupaBaru', '1'); else localStorage.removeItem('ea.rupaBaru'); } catch (e) {} };
   EA.testMode = function () { return !!EA.config.TEST_MODE && !EA.switches().testModeOff; };
+  // 1.157 (Brief_Kawananan_Hari_Penuai v1.0): estates that do not key E-Book but are loaded every day as a record from their
+  // Drive books. The Owner and HQ may read their crop in Rekod, and nothing else of the room opens there.
+  EA.RECORD_ESTATES = ['KWNN'];
+  // It is NOT asked of the Live list (KWNN stands in it on the Owner's own login, found 29 Dec 2026): an estate stays a record
+  // estate until the office holds a muster chit of its own for it.
+  EA.isRecord = function (estate) {
+    if (EA.RECORD_ESTATES.indexOf(estate) < 0) return false;
+    var m = EA.today().slice(0, 7), p = new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 2, 1), pm = p.getFullYear() + '-' + ('0' + (p.getMonth() + 1)).slice(-2);
+    return ![m, pm].some(function (k) { var c = EA.local.get('fh.hist.' + estate + '.' + k, null); return !!(c && c.days) && c.days.some(function (d) { return (d.chits || []).some(function (x) { return !x.imp; }); }); });
+  };
+  EA.recordOnly = function (u, estate) {
+    if (!u || (u.role !== 'Owner' && u.role !== 'HQ') || u.estates.indexOf(estate) < 0) return false;
+    return EA.isRecord(estate) && !EA.testMode() && !(EA.practice && EA.practice());
+  };
   EA.roomLive = function (r, estate) { if (!r) return false; if (r.state === 'live') return true; var l = (EA.switches().live || {})[r.id] || []; return l.indexOf(estate) >= 0; };
 
   // ID pattern from the rule book: ROOM-ESTATE-PHONE-000123, plus a short tag made once per

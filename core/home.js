@@ -782,7 +782,7 @@
   function renderPanes(u, estate) {
     var p = pane();
     var fhR = EA.rooms.find(function (r) { return r.id === 'field-harvest'; });
-    var fh = !!fhR && EA.roomsFor(u, estate).some(function (r) { return r.id === 'field-harvest'; }) && enterable(fhR, estate) && u.role !== 'Worker';
+    var fh = !!fhR && EA.roomsFor(u, estate).some(function (r) { return r.id === 'field-harvest'; }) && enterable(fhR, estate) && u.role !== 'Worker' && !EA.recordOnly(u, estate);   // a record estate: its own tiles, also when it is Live
     var dur = EA.roomsFor(u, estate).find(function (r) { return r.id === 'durian'; });
     // Hari ini: greeting, what is late, the day's steps, the work rooms
     $('home-main').setAttribute('data-pane', p);   // CSS hides Hari ini's cards on the other tabs (they may redraw later, from the office)
@@ -800,6 +800,7 @@
           (EA.baru && EA.baru('borang', estate) ? recTile('borang', 'Borang', 'Forms', 'Borang penyelenggaraan, sama susunan dengan kertas', 'Maintenance forms, laid out as on paper') : '') +
           (EA.baru && EA.baru('kadar', estate) ? recTile('kadar', 'Kadar upah', 'Piece rate', 'Borang kadar upah bulan ini, kuantiti dari Kerja', 'The month\'s piece rate form, quantities from Kerja') : '') +
           (dur ? '<button class="tile live" type="button" data-room="durian"><span class="mark" aria-hidden="true">DR</span><span class="name"><span class="bm">Durian</span><span class="en">Durian farm</span></span><span class="when"><span class="bm">Buka DMS</span><span class="en">Opens the DMS</span></span></button>' : '') + '</div>' :
+          EA.recordOnly(u, estate) ? '<div class="tiles" id="rec-tiles">' + recTile('', 'Hasil', 'Crop', 'Tandan ikut penuai, tiket dan tan. Rekod dari Drive', 'Bunches by harvester, tickets and tonnes. A record from Drive') + '</div>' :
           '<p class="hint">' + EA.t('Tiada rekod untuk ' + esc(estate) + ' lagi.', 'No records for ' + esc(estate) + ' yet.') + '</p>');
       $('pane-rekod').querySelectorAll('[data-rec]').forEach(function (b) {
         b.onclick = function () { if (EA.fh && EA.fh.recView) EA.fh.recView(b.dataset.rec); if (EA.fh && EA.fh.history && EA.fh.history.reset) EA.fh.history.reset(); location.hash = 'field-harvest/history'; };
@@ -837,7 +838,7 @@
     var items = [['today', 'Hari ini', 'Today'], ['rekod', 'Rekod', 'Records'], ['laporan', 'Laporan', 'Reports'], ['lists', 'Senarai', 'Lists']];
     var u = EA.currentUser(), est = u ? currentEstate(u) : '', pp = !!(EA.papan && EA.papan.on(u, est));
     var kn = pp ? EA.papan.keyCount(u, est, screensFor(u, est, barFh)) : 0;
-    var late = pp ? EA.papan.count(u, est) : (document.querySelectorAll('#todo .td-it').length || 0);
+    var late = EA.baiki && EA.baiki.home(u, est) ? EA.roomViews.fleet.lateN() : pp ? EA.papan.count(u, est) : (document.querySelectorAll('#todo .td-it').length || 0);
     $('home-bar').className = 'tabs botbar';
     // v1.65: on a laptop (a wide screen) the same four tabs stand down the left side, with Rekod's three records
     // under it (the mock's laptop view). The brand and the sub-lines are hidden on a phone by the style sheet.
@@ -948,6 +949,9 @@
     if (EA.renderToday) EA.renderToday($('today'), u, estate);                            // v1.61: Hari ini, the day's steps (staff in charge)
     if (EA.papan) { EA.papan.render($('papan'), u, estate); if (EA.papan.on(u, estate)) { EA.papan.peek(u, estate); EA.papan.load(u, estate); } }   // Papan pemuka (Ciri baru)
     renderPanes(u, estate);                                                                // v1.61: the four tabs
+    var lh = !!(EA.baiki && EA.baiki.home(u, estate));                                      // Peringkat baik pulih: Liew's Hari ini is his own page
+    $('liew-home').hidden = !lh || pane() !== 'today'; document.body.classList.toggle('liew-on', lh);
+    if (lh && pane() === 'today' && !location.hash) EA.roomViews.fleet.home($('liew-home'), { user: u, estate: estate });
     renderRupa();                                                                          // v1.92: Rupa Baru door
     // v1.16: fetch the trial switches from the office now and then (a phone may stay logged in for weeks).
     var sw = EA.switches();
@@ -959,7 +963,7 @@
     // #room-id or #room-id/screen (a room may have several screens)
     var parts = location.hash.replace('#', '').split('/');
     var rid = parts[0], screen = parts[1] || '';
-    var room = rid && EA.roomsFor(u, estate).find(function (r) { return r.id === rid && enterable(r, estate); });
+    var room = rid && EA.roomsFor(u, estate).find(function (r) { return r.id === rid && (enterable(r, estate) || (rid === 'field-harvest' && screen === 'history' && EA.recordOnly(u, estate))); });   // 1.157: a record estate opens in Rekod only
     $('home-main').hidden = !!room;
     document.body.classList.toggle('papan-on', !room && !!(EA.papan && EA.papan.on(u, estate)));   // the new look, on the home page only
     // v1.62: the same four tabs inside a room; the tab lit is where the screen belongs
@@ -1014,6 +1018,11 @@
     svc_same: ['Orang yang kunci tidak boleh sahkan servis yang sama.', 'The person who keyed a service may not confirm it too.'],
     from_kerja: ['Estet ini kunci meter dan status dalam chit dan Kerja. Tidak perlu kunci di sini.', 'This estate keys the meter and status in the chit and Kerja. Nothing to key here.'],
     need_why: ['Rosak: pilih apa yang rosak dan ambil satu gambar.', 'Breakdown: pick what is wrong and take one photo.'],
+    // Peringkat baik pulih
+    rp_fixed: ['Estet sudah kunci jentera ini kerja semula. Muat semula.', 'The estate has already keyed this machine back to work. Reload.'],
+    rp_moved: ['Orang lain sudah kunci peringkat jentera ini. Muat semula dan jawab soalan yang baharu.', 'Someone else has keyed a stage for this machine. Reload and answer the new question.'],
+    need_fault: ['Tulis apa yang rosak.', 'Write what is wrong.'],
+    bad_ready: ['Tarikh siap mesti hari ini atau selepasnya.', 'The ready date must be today or later.'],
     bad_state: ['Status tidak dikenali.', 'Unknown status.'],
     bad_svc: ['Rekod servis ini tidak boleh disimpan. Muat semula dan cuba lagi.', 'This service record cannot be saved. Reload and try again.'],
     // 1.152 Mesyuarat mingguan

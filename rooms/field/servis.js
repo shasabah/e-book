@@ -18,7 +18,7 @@
   EA.roomViews = EA.roomViews || {};
   var el, ctx, who = '', tab = 0, open = '', sub = 0, pick = '', form = {}, mt = {}, cm = 0, toast = '', busy = '', askedAt = {}, bad = {};
   var lv = { box: '', est: '', q: '', fe: '', fk: '' }, mg = '';   // 1.156: where Liew stands in his boxes, and the button on the machine page
-  var ST = { W: ['Kerja', 'Working', 'ok'], S: ['Sedia', 'Standby', ''], B: ['Rosak', 'Breakdown', 'bad'], N: ['Tiada pemandu', 'No driver', ''] };
+  var ST = { W: ['Kerja', 'Working', 'ok'], S: ['Simpanan', 'Standby', ''], B: ['Rosak', 'Breakdown', 'bad'], N: ['Tiada pemandu', 'No driver', ''], X: ['Tiada status', 'No status', ''] };
   var WHY = [['Enjin', 'Engine'], ['Hidraulik', 'Hydraulic'], ['Tayar', 'Tyre'], ['Elektrik', 'Electrical'], ['Lain-lain', 'Other']];
   var KIND = { tractor: ['Traktor', 'Tractor'], excavator: ['Excavator', 'Excavator'], mini: ['Mini excavator', 'Mini excavator'], backhoe: ['Backhoe', 'Backhoe'], lorry: ['Lori', 'Lorry'], pickup: ['Pacuan', 'Pickup'], genset: ['Genset', 'Genset'] };
   var MB = 'Januari Februari Mac April Mei Jun Julai Ogos September Oktober November Disember'.split(' '), ME = 'January February March April May June July August September October November December'.split(' ');
@@ -58,7 +58,7 @@
   function canKey(u) { return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcKeeper(u); }
   function canConf(u) { return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcLiew(u); }
   function canAud(u) { return u.role === 'Owner' || !!(EA.practice && EA.practice()) || EA.svcAudit(u); }
-  function view() { var u = ctx.user; if (both(u)) return who || 'P'; return canKey(u) ? 'P' : EA.svcAudit(u) ? 'A' : EA.svcLiew(u) ? 'L' : EA.svcView(u) ? 'V' : 'L'; }
+  function view() { var u = ctx.user; if (both(u)) return who || (u.role !== 'Owner' && EA.svcLiew(u) ? 'L' : 'P'); return canKey(u) ? 'P' : EA.svcAudit(u) ? 'A' : EA.svcLiew(u) ? 'L' : EA.svcView(u) ? 'V' : 'L'; }
   function wide() { return view() !== 'P' && view() !== 'V'; }   // Liew, the auditor and the Owner see every estate
 
   function key(e, all) { return 'fl.servis.' + e + (all ? '.all' : ''); }
@@ -85,12 +85,17 @@
       } else if (it.tab === 'FL_AUDIT') {
         var sa = u.svc.find(function (x) { return x.id === r.svc_id; }); if (sa) sa.aud = { r: r.result, note: r.note, by: me.name, at: r.keyed_at };
       } else if (it.tab === 'FL_METER') { u.cur = Math.max(u.cur, Number(r.meter) || 0); u.week = true; }
-      else if (it.tab === 'FL_STATUS') {
+      else if (it.tab === 'FL_REPAIR') {
+        var b0 = u.bd[0]; if (!b0 || b0.to || !b0.rp || b0.rp.some(function (x) { return x.id === r.id; })) return;
+        if (r.undo_of) { if (b0.rp.length && b0.rp[b0.rp.length - 1].id === r.undo_of) b0.rp.pop(); }
+        else b0.rp.push({ id: r.id, k: r.step, d: r.date, n: r.note || '', r: r.ready || '', by: me.name });
+      } else if (it.tab === 'FL_STATUS') {
         if (u.st.st === 'B' && r.state !== 'B' && u.bd[0] && !u.bd[0].to) { u.bd[0].to = r.date; u.bd[0].days = Math.max(1, dDiff(u.bd[0].from, r.date)); }
-        if (r.state === 'B' && u.st.st !== 'B') u.bd.unshift({ from: r.date, to: '', why: r.why, days: dDiff(r.date, a.today) + 1 });
+        if (r.state === 'B' && u.st.st !== 'B') u.bd.unshift({ id: r.id, key: r.id, rp: [], from: r.date, to: '', why: r.why, days: dDiff(r.date, a.today) + 1 });
         if (u.st.st !== r.state) u.st = { st: r.state, since: r.date, why: r.why, days: dDiff(r.date, a.today) + 1 };
       }
   }
+  function bk(a) { return !!(a && a.rp && EA.baiki && EA.baiki.on(ctx.user, ctx.estate)); }   // Peringkat baik pulih: the switch, and an office that knows it
   // The office's answer, with this phone's own records that are still waiting to be sent laid on top.
   function data() {
     var all = wide(), a = EA.local.get(key(ctx.estate, all), null); if (!a || !a.units) return null;
@@ -106,7 +111,8 @@
   function waiting() { return (EA.local.get('ea.queue', []) || []).filter(function (it) { return it && /^FL_/.test(it.tab) && !!it.pr === !!EA.practice(); }).length; }
   function late(u) { return u.stage === 'due'; }
   function fromChit(u) { return u.src === 'chit'; }
-  function stOf(u) { return ST[u.st.st] ? u.st.st : 'W'; }
+  // X: nobody has keyed a status for it yet. It is never counted as working (YC Lee 30 Dec 2026).
+  function stOf(u) { return ST[u.st.st] ? u.st.st : 'X'; }
   function dueText(u) {
     if (u.stage === 'wait') return T('sudah dikunci · menunggu Liew', 'keyed · waiting for Liew');
     if (u.left !== null && u.left <= 0) return '<b class="sv-red">' + T('Sampai masa · ', 'Due · ') + num(u.cur - u.last.meter) + ' ' + unitName(u) + T(' sejak servis', ' since service') + '</b>';
@@ -199,7 +205,7 @@
   function putPics(r, est, reg, kinds) {
     if (!EA.foto || !r || !r.id) return;
     var jobs = []; kinds.forEach(function (k, i) { var d = form['d' + (i + 1)]; if (d && form['f' + (i + 1)] === 1) jobs.push(EA.foto.put({ ref: r.id, n: i + 1, kind: k, est: est, reg: reg, data: d, at: r.keyed_at || '' })); });
-    Promise.all(jobs).then(function () { return EA.send ? EA.send() : 0; }).catch(function () {}).then(function () { return EA.foto.sendAll(); }).catch(function () {}).then(function () { if (el && document.body.contains(el) && !el.querySelector('#sv-m, #sv-n, #sv-bn, #sv-an, [data-mt]')) draw(); });
+    Promise.all(jobs).then(function () { return EA.send ? EA.send() : 0; }).catch(function () {}).then(function () { return EA.foto.sendAll(); }).catch(function () {}).then(function () { if (el && document.body.contains(el) && !el.querySelector('#sv-m, #sv-n, #sv-bn, #sv-an, #rp-n, #rp-d, [data-mt]')) draw(); });
   }
   function foto(n, bm, en, sbm, sen) { return '<label class="sv-foto' + (form['f' + n] ? ' on' : '') + '"><input type="file" accept="image/*" capture="environment" data-f="' + n + '" hidden>' + (form['f' + n] === 2 ? '⏳ ' : form['f' + n] ? '✅ ' : '📷 ') + T(bm, en) + '<small>' + T(sbm, sen) + '</small></label>'; }
   function keyIn(u, a) {
@@ -343,7 +349,8 @@
       return wrap(h, T('Bacaan meter mingguan', 'Weekly meter reading'), nm(ctx.estate));
     }
     if (name === 'Status') {
-      h += '<div class="sv-sum">' + [['W', T('Kerja', 'Working'), 'sv-okt'], ['SN', T('Sedia / tiada pemandu', 'Standby / no driver'), ''], ['B', T('Rosak', 'Breakdown'), 'sv-red']].map(function (x) { return '<div><b class="' + x[2] + '">' + units.filter(function (u) { return x[0].indexOf(stOf(u)) >= 0; }).length + '</b>' + x[1] + '</div>'; }).join('') + '</div>' +
+      h += '<div class="sv-sum">' + [['W', T('Kerja', 'Working'), 'sv-okt'], ['SN', T('Simpanan / tiada pemandu', 'Standby / no driver'), ''], ['B', T('Rosak', 'Breakdown'), 'sv-red']].map(function (x) { return '<div><b class="' + x[2] + '">' + units.filter(function (u) { return x[0].indexOf(stOf(u)) >= 0; }).length + '</b>' + x[1] + '</div>'; }).join('') + '</div>' +
+        (units.some(function (u) { return stOf(u) === 'X'; }) ? '<p class="sv-amb"><b>' + T('Tiada status', 'No status') + ' · ' + mach(units.filter(function (u) { return stOf(u) === 'X'; }).length) + '</b></p>' : '') +
         (L || V ? '' : '<p>' + T('Tekan hanya bila status berubah.', 'Tap only when the status changes.') + '<small class="sv-mut">' + T('Ia kekal sehingga anda tukar.', 'It stays until you change it.') + '</small></p>') +
         units.slice().sort(function (x, z) { return (stOf(z) === 'B') - (stOf(x) === 'B'); }).map(function (u) {
           var can = !L && !fromChit(u) && canKey(ctx.user), s = stOf(u), t = can ? 'button type="button" data-p="' + esc(u.est + '|' + u.reg) + '"' : 'div';
@@ -374,7 +381,9 @@
   // ---------- 1.156: Liew's and the Owner's view. One page of boxes, then estates, then machines (YC Lee 30 Dec 2026) ----------
   // Four boxes that need action (to confirm, to prepare, breakdown, no driver), two quiet ones (working, standby) and all
   // machines with a search. Worst first everywhere. Only what the office already sends is used; nothing is keyed here.
-  var BOX = { wait: ['Untuk disahkan', 'To confirm'], prep: ['Untuk disediakan', 'To prepare'], bd: ['Rosak', 'Breakdown'], nd: ['Tiada pemandu', 'No driver'], work: ['Bekerja', 'Working'], stby: ['Simpanan', 'Standby'] };
+  var BOX = { wait: ['Untuk disahkan', 'To confirm'], prep: ['Untuk disediakan', 'To prepare'], bd: ['Rosak', 'Breakdown'], nd: ['Tiada pemandu', 'No driver'], work: ['Bekerja', 'Working'], stby: ['Simpanan', 'Standby'], none: ['Tiada status', 'No status'],
+    late: ['Lewat dari tarikh janji', 'Past the promised date'], part: ['Alat ganti', 'Parts'], veh: ['Kenderaan rosak', 'Vehicles broken'] };   // Peringkat baik pulih: these three stand in place of Rosak
+  var BOX2 = { prep: ['Servis untuk disediakan', 'Service to prepare'], wait: ['Servis untuk disahkan', 'Service to confirm'] };
   function dys(n, bm, en1, en) { return num(n) + (EA.t(' ' + bm, ' ' + (n === 1 ? en1 : en))); }
   function duePill(u) {
     if (u.stage === 'wait') return ['', T('Untuk disahkan', 'To confirm')];
@@ -400,20 +409,33 @@
   function soonSort(x, z) { var r = { due: 0, soon: 1, wait: 2, none: 2 }; return r[x.stage] - r[z.stage] || (x.stage === 'due' || x.stage === 'soon' ? prepSort(x, z) : big9(x.days) - big9(z.days) || big9(x.left) - big9(z.left)); }
   function daySort(x, z) { return (z.st.days || 0) - (x.st.days || 0); }
   function waitAt(u) { var s = u.svc.find(function (x) { return x.id === u.open; }); return s ? String(s.date) + ' ' + String(s.at) : ''; }
+  function rpNow(u) { return EA.baiki.now(u, today()); }
   function groups(units) {
-    var G = { wait: [], prep: [], bd: [], nd: [], work: [], stby: [] };
+    var G = { wait: [], prep: [], bd: [], nd: [], work: [], stby: [], none: [], late: [], part: [], veh: [] };
     units.forEach(function (u) {
       var s = stOf(u);
       if (u.stage === 'wait') G.wait.push(u); else if (u.stage === 'due' || u.stage === 'soon') G.prep.push(u);
-      G[s === 'B' ? 'bd' : s === 'N' ? 'nd' : s === 'S' ? 'stby' : 'work'].push(u);
+      G[s === 'B' ? 'bd' : s === 'N' ? 'nd' : s === 'S' ? 'stby' : s === 'W' ? 'work' : 'none'].push(u);
     });
-    G.wait.sort(function (x, z) { return waitAt(x) < waitAt(z) ? -1 : 1; }); G.prep.sort(prepSort); G.bd.sort(daySort); G.nd.sort(daySort); G.work.sort(soonSort); G.stby.sort(soonSort);
+    if (EA.baiki) {
+      G.bd.forEach(function (u) { var n = rpNow(u); if (!n) return; G[n.stage === 4 ? 'part' : 'veh'].push(u); if (n.late) G.late.push(u); });
+      G.late.sort(function (x, z) { return rpNow(z).late - rpNow(x).late; });
+      ['part', 'veh'].forEach(function (k) { G[k].sort(function (x, z) { return rpNow(z).all - rpNow(x).all; }); });
+    }
+    G.wait.sort(function (x, z) { return waitAt(x) < waitAt(z) ? -1 : 1; }); G.prep.sort(prepSort); G.bd.sort(daySort); G.nd.sort(daySort); G.work.sort(soonSort); G.stby.sort(soonSort); G.none.sort(soonSort);
     return G;
   }
-  function boxPill(u, k) { return k === 'bd' || k === 'nd' ? dayPill(u, k === 'bd') : k === 'all' ? stPill(u) : duePill(u); }
+  function boxPill(u, k) {
+    if (k === 'late' || k === 'part' || k === 'veh') { var n = rpNow(u); return k === 'late' ? ['bad', dys(n.late, 'hari lewat', 'day late', 'days late')] : [n.d > 7 ? 'bad' : '', EA.baiki.days(n.d)]; }   // the days at this stage
+    return k === 'bd' || k === 'nd' ? dayPill(u, k === 'bd') : k === 'all' ? stPill(u) : duePill(u);
+  }
   // One machine on Liew's lists. The red line shows only where two problems meet on one machine.
   function lrow(u, k) {
     var s = stOf(u), p = boxPill(u, k), l2 = '', x = '';
+    if (k === 'late' || k === 'part' || k === 'veh') {
+      var n = rpNow(u);
+      return '<button type="button" class="sv-row" data-o="' + esc(u.est + '|' + u.reg) + '">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(nm(u.est)) + ' · ' + esc(n.fault || u.st.why || T('rosak', 'breakdown')) + ' · ' + T('rosak ', 'broken ') + EA.baiki.days(n.all) + '</small><small><b>' + n.stage + '. ' + esc(EA.baiki.full(n.k)) + '</b></small></span><span class="sv-p ' + p[0] + '">' + esc(p[1]) + '</span></button>';
+    }
     if (k === 'bd') { l2 = esc(u.st.why || T('rosak', 'breakdown')); if (u.stage === 'due') x = T('Servis juga lewat', 'Service is also late'); }
     else if (k === 'nd') { if (u.stage === 'due') x = T('Servis juga lewat', 'Service is also late'); }
     else if (k === 'all') l2 = esc(u.model);
@@ -439,6 +461,16 @@
       chips(T('Estet', 'Estate'), 'data-fe', lv.fe, ests, nm) + chips(T('Jenis', 'Kind'), 'data-fk', lv.fk, kinds, function (c) { return kd({ kind: c }); }) +
       '<div class="sv-list" id="sv-all">' + allRows(units) + '</div>', T('Semua jentera', 'All machines'), mach(units.length));
   }
+  // Liew's page: what is past its promised date first, then parts, vehicles, service. The same on his Hari ini and here.
+  function myPage(G, units, box, quiet, first) {
+    var hr = function (u) { return T('paling lama ', 'longest ') + EA.baiki.days(rpNow(u).all); };
+    return '<div class="sv-kot sv-my">' + box('late', 'sv-red', first(G.late, function (u) { return u.reg + ' · ' + boxPill(u, 'late')[1]; })) +
+      box('part', 'sv-amb', first(G.part, hr)) + box('veh', 'sv-red', first(G.veh, hr)) +
+      box('prep', G.prep.some(late) ? 'sv-red' : 'sv-amb', first(G.prep, function (u) { return duePill(u)[1]; })) + box('wait', 'sv-amb', first(G.wait, function (u) { return T('paling lama ', 'oldest ') + dmy(waitAt(u).slice(0, 10)); })) +
+      (G.none.length ? '<button type="button" class="sv-ns" data-k="none"><span>' + T(BOX.none[0], BOX.none[1]) + '<small>' + T('Estet belum kunci status', 'The estate has not keyed a status') + '</small></span><b class="sv-amb">' + G.none.length + '</b></button>' : '') + '</div>' +
+      '<div class="sv-kot sv-q">' + quiet('nd') + quiet('work') + quiet('stby') + quiet2(units) + '</div>';
+  }
+  function quiet2(units) { return '<button type="button" data-k="all"><span>' + T('Semua jentera', 'All machines') + '</span><b>' + num(units.length) + '</b></button>'; }
   function kotak(a, units) {
     var G = groups(units), k = lv.box;
     if (k === 'all') return allPage(units);
@@ -446,26 +478,28 @@
       var list = G[k], inner;
       if (lv.est) list = list.filter(function (u) { return u.est === lv.est; });
       if (!list.length) inner = '<p class="hint">' + T('Tiada', 'None') + '</p>';
-      else if (lv.est || list.length <= 3) inner = list.map(function (u) { return lrow(u, k); }).join('');
+      else if (lv.est || list.length <= 3 || k === 'late' || k === 'part' || k === 'veh') inner = list.map(function (u) { return lrow(u, k); }).join('');
       else inner = uniq(list.map(function (u) { return u.est; })).map(function (e) {
         var m = list.filter(function (u) { return u.est === e; }), p = boxPill(m[0], k);
         return '<button type="button" class="sv-row" data-e="' + esc(e) + '"><span><b>' + esc(nm(e)) + '</b><small>' + mach(m.length) + '</small></span><span class="sv-p ' + p[0] + '">' + esc(p[1]) + '</span></button>';
       }).join('');
       return wrap(toastHtml() + inner, T(BOX[k][0], BOX[k][1]), (lv.est ? nm(lv.est) + ' · ' : '') + mach(list.length));
     }
-    lv.box = ''; lv.est = '';
+    lv.box = ''; lv.est = ''; lv.my = bk(a);
     var first = function (l, f) { return l.length ? f(l[0]) : T('Tiada', 'None'); };
     var box = function (key, cls, line) {
       var n = G[key].length;
-      return '<button type="button" data-k="' + key + '"><b class="sv-n ' + (n ? cls : 'sv-mut') + '">' + n + '</b><span>' + T(BOX[key][0], BOX[key][1]) + '</span><small>' + esc(line) + '</small></button>';
+      return '<button type="button" data-k="' + key + '"><b class="sv-n ' + (n ? cls : 'sv-mut') + '">' + n + '</b><span>' + T((lv.my && BOX2[key] || BOX[key])[0], (lv.my && BOX2[key] || BOX[key])[1]) + '</span><small>' + esc(line) + '</small></button>';
     };
     var quiet = function (key) { return '<button type="button" data-k="' + key + '"><span>' + T(BOX[key][0], BOX[key][1]) + '</span><b>' + G[key].length + '</b></button>'; };
+    if (bk(a)) return wrap((lv.at === 'home' ? '' : whoSeg() + toastHtml()) + myPage(G, units, box, quiet, first), T('Kenderaan & jentera · semua estet', 'Vehicles & machines · all estates'), mach(units.length));
     return wrap(whoSeg() + toastHtml() +
       '<h2 class="sv-h">' + T('Perlu tindakan', 'Needs action') + '</h2><div class="sv-kot">' +
       box('wait', 'sv-amb', first(G.wait, function (u) { return T('paling lama ', 'oldest ') + dmy(waitAt(u).slice(0, 10)); })) +
       box('prep', G.prep.some(late) ? 'sv-red' : 'sv-amb', first(G.prep, function (u) { return duePill(u)[1]; })) +
       box('bd', 'sv-red', first(G.bd, function (u) { return T('hari ', 'day ') + num(u.st.days || 1); })) +
-      box('nd', 'sv-amb', first(G.nd, function (u) { return T('hari ', 'day ') + num(u.st.days || 1); })) + '</div>' +
+      box('nd', 'sv-amb', first(G.nd, function (u) { return T('hari ', 'day ') + num(u.st.days || 1); })) +
+      (G.none.length ? '<button type="button" class="sv-ns" data-k="none"><span>' + T(BOX.none[0], BOX.none[1]) + '<small>' + T('Estet belum kunci status', 'The estate has not keyed a status') + '</small></span><b class="sv-amb">' + G.none.length + '</b></button>' : '') + '</div>' +
       '<h2 class="sv-h">' + T('Berjalan baik', 'Running fine') + '</h2><div class="sv-kot sv-q">' + quiet('work') + quiet('stby') + '</div>' +
       '<button type="button" class="btn btn-ghost sv-allb" data-k="all">' + T('Semua ' + num(units.length) + ' jentera', 'All ' + mach(units.length)) + '</button>',
       T('Servis kenderaan · semua estet', 'Vehicle service · all estates'), mach(units.length));
@@ -483,15 +517,22 @@
     return '<div class="sv-sum sv-two"><div><b>' + n + '</b>' + T('rosak dalam 90 hari', 'breakdowns in 90 days') + '</div><div><b>' + d + '</b>' + T('hari rosak dalam 90 hari', 'days down in 90 days') + '</div></div>' +
       (rep ? '<p class="sv-red"><b>' + T('Rosak berulang', 'Repeat fault') + ' · ' + esc(rep) + '</b></p>' : '') +
       '<h2 class="sv-h">' + T('Rosak sebelum ini', 'Earlier breakdowns') + '<small>' + T('Terbaru dahulu', 'Newest first') + '</small></h2>' +
-      (past.map(function (b) { return '<div class="sv-row"><span><b>' + dmy(b.from) + ' · ' + esc(b.why || T('rosak', 'breakdown')) + '</b></span><span class="sv-p gy">' + dys(b.days, 'hari', 'day', 'days') + '</span></div>'; }).join('') || '<p class="hint">' + T('Tiada', 'None') + '</p>');
+      (past.map(function (b) { return '<div class="sv-row"><span><b>' + dmy(b.from) + ' · ' + esc(b.why || T('rosak', 'breakdown')) + '</b></span><span class="sv-p gy">' + dys(b.days, 'hari', 'day', 'days') + '</span></div>' + (bk(a) && b.rp && b.rp.length ? EA.baiki.log(b, t) : ''); }).join('') || '<p class="hint">' + T('Tiada', 'None') + '</p>');
   }
   function statusL(u, a) {
+    if (bk(a) && rpNow(u)) {
+      var n9 = rpNow(u), b9 = n9.b;
+      return EA.baiki.ask(u, form.rp || {}, a.today, canConf(ctx.user)) + (form.rp && (form.rp.k || form.rp.q) ? '' :
+        '<h2 class="sv-h">' + T('Peringkat', 'Stages') + '<small>' + esc(u.st.why || '') + ' · ' + T('rosak sejak ', 'broken since ') + dmy(b9.from) + ', ' + EA.baiki.days(n9.all) + '</small></h2>' + EA.baiki.log(b9, a.today) + (b9.id && !/^DEMO-/.test(b9.id) ? picBox(u.est, b9.id, 1) : '') + spare(u, a));
+    }
     var s = stOf(u), since = '<dt>' + T('Sejak', 'Since') + '</dt><dd>' + (dmy(u.st.since) || '—') + ' · ' + T('hari ', 'day ') + num(u.st.days || 1) + '</dd>';
     if (s !== 'B') return '<dl class="sv-kv">' + since + '</dl>';
     var cur = u.bd[0] && !u.bd[0].to ? u.bd[0] : null;
+    return '<dl class="sv-kv"><dt>' + T('Apa yang rosak', 'What is broken') + '</dt><dd>' + esc(u.st.why || '—') + '</dd>' + since + '</dl>' + (cur && cur.id ? picBox(u.est, cur.id, 1) : '') + spare(u, a);
+  }
+  function spare(u, a) {
     var sp = a.units.filter(function (x) { return x !== u && x.kind === u.kind && x.st.st === 'S'; }).sort(function (x, z) { return (z.est === u.est) - (x.est === u.est) || (x.reg < z.reg ? -1 : 1); });
-    return '<dl class="sv-kv"><dt>' + T('Apa yang rosak', 'What is broken') + '</dt><dd>' + esc(u.st.why || '—') + '</dd>' + since + '</dl>' + (cur && cur.id ? picBox(u.est, cur.id, 1) : '') +
-      '<h2 class="sv-h">' + T('Jentera ganti', 'Spare') + '<small>' + T('Jenis sama, dalam simpanan', 'Same kind, on standby') + '</small></h2>' +
+    return '<h2 class="sv-h">' + T('Jentera ganti', 'Spare') + '<small>' + T('Jenis sama, dalam simpanan', 'Same kind, on standby') + '</small></h2>' +
       (sp.map(function (x) { return '<div class="sv-row sv-sp">' + ico(x) + '<span><b>' + esc(x.reg) + '</b><small>' + esc(nm(x.est)) + (x.model ? ' · ' + esc(x.model) : '') + '</small></span></div>'; }).join('') || '<p class="hint">' + T('Tiada', 'None') + '</p>');
   }
   function servisL(u, a, s) {
@@ -509,14 +550,36 @@
     var st = stOf(u), s = u.open ? u.svc.find(function (x) { return x.id === u.open; }) : null, h = head(u.reg, nm(u.est) + ' · ' + kd(u));
     if (sub === 1) return h + jadual(u, a, true);
     var tabs = st === 'B' ? ['st', 'hi', 'sv'] : st === 'N' ? ['st', 'sv'] : [], g = !tabs.length ? 'sv' : tabs.indexOf(mg) >= 0 ? mg : s ? 'sv' : 'st';
-    var NAME = { st: 'Status', hi: T('Sejarah', 'History'), sv: T('Servis', 'Service') }, sp = stPill(u), x = tabs.length && u.stage === 'due';
+    var NAME = { st: bk(a) && st === 'B' ? T('Baik pulih', 'Repair') : 'Status', hi: T('Sejarah', 'History'), sv: T('Servis', 'Service') }, sp = stPill(u), x = tabs.length && u.stage === 'due';
     h += toastHtml() + '<div class="sv-box sv-card"><dl class="sv-kv">' + (u.model ? '<dt>Model</dt><dd>' + esc(u.model) + '</dd>' : '') + (u.drv ? '<dt>' + T('Pemandu', 'Driver') + '</dt><dd>' + esc(u.drv) + '</dd>' : '') + '</dl><span class="sv-p ' + sp[0] + '">' + esc(sp[1]) + '</span>' +
       (x ? '<b class="sv-red sv-x">' + T('Servis juga lewat', 'Service is also late') + '</b>' : '') + '</div>';
     if (tabs.length) h += '<div class="sv-seg" id="sv-mg" style="grid-template-columns:repeat(' + tabs.length + ',minmax(0,1fr))">' + tabs.map(function (k) { return '<button type="button" data-g="' + k + '" aria-pressed="' + (k === g) + '">' + NAME[k] + '</button>'; }).join('') + '</div>';
     return h + (g === 'st' ? statusL(u, a) : g === 'hi' ? sejarah(u, a) : servisL(u, a, s));
   }
+  // Peringkat baik pulih: the estate's three taps, one question on a screen. A status with nothing more to ask is saved at once.
+  function step1(u, s) {
+    var back = '<button type="button" class="btn btn-ghost" data-nsb="1">BACK TO THE LAST QUESTION<small>Balik ke soalan tadi</small></button>', e = '<p id="sv-err" class="sv-err" role="alert"></p>';
+    var ans = function (at, k, t, s2) { return '<button type="button" class="sv-ans" ' + at + '="' + k + '"><span>' + t + '</span>' + (s2 ? '<small>' + s2 + '</small>' : '') + '</button>'; };
+    var tap3 = function (n) { return '<p class="sv-mut">' + T('Tekan ' + n + ' daripada 3', 'Tap ' + n + ' of 3') + '</p>'; };
+    if (form.ns === 'B' && !form.why) return tap3(2) + '<h2 class="sv-q1">' + T('Apa yang rosak?', 'What is broken?') + '</h2>' + WHY.map(function (w) { return ans('data-why', w[0], T(w[0], w[1])); }).join('') + back;
+    if (form.ns === 'B') return tap3(3) + '<h2 class="sv-q1">' + T('Ambil gambar kerosakan', 'Take a photo of the fault') + '<small>' + T(form.why, (WHY.find(function (w) { return w[0] === form.why; }) || [])[1]) + '</small></h2>' + foto(1, 'AMBIL GAMBAR DAN SIMPAN', 'TAKE A PHOTO AND SAVE', 'Disimpan sendiri selepas gambar diambil', 'It is saved by itself once the photo is taken') + e + back;
+    if (s === 'B' && form.ns === undefined) return '<p><b class="sv-red">' + T('Rosak sejak ', 'Broken since ') + dmy(u.st.since) + ' · ' + EA.baiki.days(u.st.days) + '</b><small class="sv-mut">' + esc(u.st.why || '') + '</small></p>' + (rpNow(u) ? EA.baiki.log(rpNow(u).b, today()) : '') +
+      '<button type="button" class="btn btn-main" data-fix="1">BACK TO WORK<small>KERJA SEMULA</small></button><p class="hint">' + T('Tekan bila jentera betul-betul sudah kerja.', 'Press only when the machine is really working again.') + '</p>' + e + '<button type="button" class="btn btn-ghost" data-ns="X">ANOTHER STATUS<small>Tukar status lain</small></button>';
+    return '<h2 class="sv-q1">' + T('Status hari ini?', 'Status today?') + '</h2>' + ['W', 'S', 'B', 'N'].filter(function (k) { return k !== 'B' || s !== 'B'; }).map(function (k) { return ans('data-ns1', k, T(ST[k][0], ST[k][1]), s === k ? T('Status sekarang', 'Status now') : ''); }).join('') + e;
+  }
+  function saveSt(pu) {
+    var rst = save('FL_STATUS', pu.est, { reg_no: pu.reg, state: form.ns, why: form.ns === 'B' ? form.why : '', photos: form.ns === 'B' ? 1 : 0, note: '' });
+    if (form.ns === 'B') putPics(rst, pu.est, pu.reg, ['rosak']);
+    toast = pu.reg + ' · ' + T(ST[form.ns][0], ST[form.ns][1]) + (form.ns === 'B' ? T(' · Liew nampak terus', ' · Liew sees it at once') : ''); pick = ''; form = {}; draw(); window.scrollTo(0, 0);
+  }
+  function saveRp(u, step, note, ready, undo) {
+    var n = rpNow(u); if (!n) return;
+    save('FL_REPAIR', u.est, { bd: n.b.key, reg_no: u.reg, step: step, note: note || '', ready: ready || '', undo_of: undo || '' });
+    toast = undo ? T('Langkah akhir dibuang · ', 'The last step was taken back · ') + u.reg : u.reg + ' · ' + EA.baiki.full(step); form = {}; draw(); window.scrollTo(0, 0);
+  }
   function statusPick(u) {
     var s = stOf(u), h = head(u.reg, kd(u) + ' · ' + nm(u.est) + T(' · status sekarang: ', ' · status now: ') + T(ST[s][0], ST[s][1]));
+    if (bk(data())) return h + step1(u, s);
     if (s === 'B' && form.ns === undefined) return h + '<p><b class="sv-red">' + T('Rosak sejak ', 'Down since ') + dmy(u.st.since) + ' · ' + u.st.days + T(' hari', ' days') + '</b><small class="sv-mut">' + esc(u.st.why || '') + '</small></p><button type="button" class="btn btn-main" data-fix="1">REPAIRED<small>SUDAH BAIK · ' + T('kerja semula hari ini', 'back to work today') + '</small></button><button type="button" class="btn btn-ghost" data-ns="X">ANOTHER STATUS<small>Tukar status lain</small></button>';
     return h + '<h2 class="sv-h">' + T('Status baharu', 'New status') + '<small>' + T('Mulai hari ini', 'From today') + '</small></h2><div class="sv-two">' + ['W', 'S', 'B', 'N'].map(function (k) { return '<button type="button" class="sv-foto' + (form.ns === k ? ' on' : '') + '" data-ns="' + k + '"><b>' + T(ST[k][0], ST[k][1]) + '</b></button>'; }).join('') + '</div>' +
       (form.ns === 'B' ? '<h2 class="sv-h">' + T('Apa yang rosak?', 'What is wrong?') + '</h2><div class="sv-chips">' + WHY.map(function (w) { return '<button type="button" data-why="' + w[0] + '" aria-pressed="' + (form.why === w[0]) + '">' + T(w[0], w[1]) + '</button>'; }).join('') + '</div>' + foto(1, 'Ambil gambar', 'Take a photo', 'Satu gambar kerosakan', 'One photo of the fault') : '') +
@@ -538,6 +601,8 @@
     if (q('#sv-n')) form.n = q('#sv-n').value;
     if (q('#sv-bn')) form.bn = q('#sv-bn').value;
     if (q('#sv-an')) form.an = q('#sv-an').value;
+    if (q('#rp-n') && form.rp) form.rp.n = q('#rp-n').value;
+    if (q('#rp-d') && form.rp) form.rp.d = q('#rp-d').value;
     if (q('[data-i]')) form.x = [].slice.call(el.querySelectorAll('[data-i]')).filter(function (c) { return c.checked; }).map(function (c) { return Number(c.dataset.i); });
   }
   function dif() {
@@ -563,17 +628,29 @@
     return r;
   }
   async function ask() {
-    if (EA.foto) EA.foto.sendAll().then(function (n) { if (n && el && document.body.contains(el) && !el.querySelector('#sv-m, #sv-n, #sv-bn, #sv-an, [data-mt]')) draw(); }).catch(function () {});   // 1.146
+    if (EA.foto) EA.foto.sendAll().then(function (n) { if (n && el && document.body.contains(el) && !el.querySelector('#sv-m, #sv-n, #sv-bn, #sv-an, #rp-n, #rp-d, [data-mt]')) draw(); }).catch(function () {});   // 1.146
     var all = wide(), k = key(ctx.estate, all); if (busy === k) return; busy = k; askedAt[k] = Date.now();
     var j = null; try { j = EA.askFull ? await EA.askFull('servis', { estate: ctx.estate, all: all ? 1 : 0 }) : await EA.ask('servis', { estate: ctx.estate, all: all ? 1 : 0 }); } catch (e) {}
     busy = '';
-    if (j && j.ok && j.units) { bad[k] = ''; EA.local.set(k, { at: j.at, today: j.today, units: j.units, keeper: j.keeper, liew: j.liew, ready: j.ready || null }); }
+    if (j && j.ok && j.units) { bad[k] = ''; EA.local.set(k, { at: j.at, today: j.today, units: j.units, keeper: j.keeper, liew: j.liew, rp: j.rp, ready: j.ready || null }); }
     else bad[k] = j && /unknown_action|bad_action/.test(String(j.error)) ? 'old' : 'no';
-    if (el && document.body.contains(el) && !el.hidden && location.hash.indexOf('fleet') >= 0 && !el.querySelector('#sv-m, #sv-n, #sv-bn, #sv-an, [data-mt]')) draw();
+    if (!location.hash) hdraw();
+    if (el && document.body.contains(el) && !el.hidden && location.hash.indexOf('fleet') >= 0 && !el.querySelector('#sv-m, #sv-n, #sv-bn, #sv-an, #rp-n, #rp-d, [data-mt]')) draw();
+  }
+  // One material ticked: only what the tick changes is put right (the ALL CHANGED button, step 2's mark, the count on the button).
+  function ticked() {
+    var bx = [].slice.call(el.querySelectorAll('[data-i]')), n = bx.filter(function (x) { return x.checked; }).length, all = el.querySelector('[data-all]');
+    function texts(b, f) { if (!b) return; var w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), t; while ((t = w.nextNode())) { var v = f(t.nodeValue); if (v !== t.nodeValue) t.nodeValue = v; } }   // the button's own words, in the language it shows
+    var first = true; texts(all, function (v) { if (!first || !v.trim()) return v; first = false; return (n === bx.length ? '✓ ' : '') + v.replace(/^\s*✓\s*/, ''); });
+    var st = all && all.closest('.sv-st'), sn = st && st.querySelector('.sv-sn'), done;
+    if (sn) { sn.classList.toggle('d', n > 0); sn.textContent = n > 0 ? '✓' : '2'; }
+    done = el.querySelectorAll('.sv-st .sv-sn.d').length; texts(el.querySelector('[data-save]'), function (v) { return v.replace(/\d(?= \/ 3)/, String(done)); });
   }
   function draw() {
     var f = document.activeElement && document.activeElement.id === 'sv-q';   // 1.156: the search box keeps the keyboard when the office answers
+    var y0 = window.scrollY; el.style.minHeight = el.offsetHeight + 'px';   // the page keeps its height while it is rebuilt, so a phone does not jump
     el.innerHTML = '<div class="sv">' + html() + '</div>'; wire(); dif(); loadPics();
+    el.style.minHeight = ''; if (window.scrollY !== y0) window.scrollTo(0, y0);
     var q = f && el.querySelector('#sv-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) {} }
   }
   function wire() {
@@ -585,6 +662,7 @@
         if (open && sub) { sub = 0; cm = 0; draw(); return; }
         if (open) { open = ''; form = {}; mg = ''; draw(); window.scrollTo(0, 0); return; }
         if (lv.est) { lv.est = ''; draw(); return; }
+        if (lv.box && lv.home) { lv = { box: '', est: '', q: '', fe: '', fk: '' }; toast = ''; location.hash = ''; return; }
         if (lv.box) { lv = { box: '', est: '', q: '', fe: '', fk: '' }; toast = ''; draw(); return; }
       }
       if (open || pick) { open = ''; pick = ''; form = {}; sub = 0; cm = 0; draw(); return; }
@@ -595,12 +673,12 @@
       if (t.id === 'sv-q') { lv.q = t.value; var qa = data(), box = el.querySelector('#sv-all'); if (qa && box) box.innerHTML = allRows(qa.units); } };
     el.onchange = function (e) {
       var t = e.target; if (!t.dataset) return;
-      if (t.dataset.i) { keep(); draw(); }
+      if (t.dataset.i) { keep(); ticked(); }   // 31 Dec 2026: a tick stays on the page as it is. Building the whole page again made a phone jump to another place
       else if (t.dataset.f && t.files && t.files.length) {
         keep(); var fn = t.dataset.f, fileF = t.files[0], fu = (open || pick) && data() ? find(data(), open || pick) : null, f0 = form;
         if (!EA.foto) { form['f' + fn] = 1; draw(); return; }
         form['f' + fn] = 2; draw();                                   // 2 = being made small
-        EA.foto.take(fileF, stamp(fu ? fu.reg : '')).then(function (pc) { if (f0 !== form) return; keep(); form['f' + fn] = 1; form['d' + fn] = pc.data; draw(); })
+        EA.foto.take(fileF, stamp(fu ? fu.reg : '')).then(function (pc) { if (f0 !== form) return; keep(); form['f' + fn] = 1; form['d' + fn] = pc.data; if (pick && fu && form.ns === 'B' && form.why && bk(data())) { saveSt(fu); return; } draw(); })
           .catch(function () { if (f0 !== form) return; keep(); form['f' + fn] = 0; delete form['d' + fn]; err(T('Gambar tidak dapat dibaca. Ambil semula.', 'The photo could not be read. Take it again.')); });
       }
     };
@@ -632,6 +710,18 @@
       if (g.g) { keep(); mg = g.g; form.back = 0; draw(); return; }
       if (g.jd) { sub = 1; cm = 0; draw(); window.scrollTo(0, 0); return; }
       if (g.sub) { keep(); sub = Number(g.sub); cm = 0; draw(); return; }
+      if (u && (g.rk || g.rn || g.rd !== undefined || g.rod || g.rdate || g.rb || g.ru)) {   // Peringkat baik pulih: Liew's answers
+        keep(); var rp = form.rp = form.rp || {}, nw = rpNow(u); toast = '';
+        if (!nw || !canConf(ctx.user)) { form = {}; draw(); return; }
+        if (g.rb) { if (rp.od) rp.od = 0; else form.rp = rp.k && rp.q ? { q: rp.q } : {}; draw(); return; }
+        if (g.ru) { var lr = nw.b.rp[nw.b.rp.length - 1]; if (lr) saveRp(u, lr.k, '', '', lr.id); return; }
+        if (g.rn) { if (!String(rp.n || '').trim()) return err(T('Tulis apa yang rosak.', 'Write what is wrong.')); saveRp(u, 'fnd', String(rp.n).trim()); return; }
+        if (g.rod) { rp.od = 1; draw(); return; }
+        if (g.rdate) { if (!/^\d{4}-\d{2}-\d{2}$/.test(rp.d || '') || rp.d < today()) return err(T('Pilih tarikh, hari ini atau selepasnya.', 'Pick a date, today or later.')); saveRp(u, rp.k, '', rp.d); return; }
+        if (g.rd !== undefined) { saveRp(u, rp.k, '', g.rd); return; }
+        if (g.rk[0] === '#') { rp.q = g.rk; delete rp.k; } else if (g.rk === 'fnd' || EA.baiki.READY[g.rk]) rp.k = g.rk; else { saveRp(u, g.rk); return; }
+        draw(); window.scrollTo(0, 0); return;
+      }
       if (g.big) { b.classList.toggle('big'); return; }   // 1.146: tap a picture to see it large, tap again to make it small
       if (g.cm) { cm += Number(g.cm); draw(); return; }
       if (g.p) { pick = g.p; form = {}; toast = ''; draw(); window.scrollTo(0, 0); return; }
@@ -673,6 +763,8 @@
         toast = ks.length + T(' bacaan disimpan', ' readings saved'); mt = {}; draw(); return;
       }
       var pu = a && pick ? find(a, pick) : null;
+      if (g.nsb) { if (form.why) delete form.why; else form = pu && stOf(pu) === 'B' ? { ns: null } : {}; draw(); return; }
+      if (g.ns1 && pu) { form.ns = g.ns1; if (g.ns1 === 'B') { draw(); window.scrollTo(0, 0); } else saveSt(pu); return; }
       if (g.ns) { form.ns = g.ns === 'X' ? null : g.ns; draw(); return; }
       if (g.why) { form.why = g.why; draw(); return; }
       if (g.fix && pu) { save('FL_STATUS', pu.est, { reg_no: pu.reg, state: 'W', why: '', photos: 0, note: '' }); toast = pu.reg + T(' · Kerja semula', ' · Working again'); pick = ''; form = {}; draw(); return; }
@@ -689,8 +781,26 @@
     if (!askedAt[k] || Date.now() - askedAt[k] > 45000) ask();
   }
   EA.roomViews.fleet = {
-    render: function (box, c) { var same = ctx && ctx.estate === c.estate; if (same && el === box && el.querySelector('.sv')) keep(); el = box; ctx = c; if (!same) { open = ''; pick = ''; form = {}; mt = {}; tab = 0; lv = { box: '', est: '', q: '', fe: '', fk: '' }; mg = ''; } draw(); },
+    render: function (box, c) { var same = ctx && ctx.estate === c.estate; if (same && el === box && el.querySelector('.sv')) keep(); el = box; ctx = c; if (!same) { open = ''; pick = ''; form = {}; mt = {}; tab = 0; lv = { box: '', est: '', q: '', fe: '', fk: '' }; mg = ''; }
+      // Liew's line on Hari ini (YC Lee 31 Dec 2026, "Yes") opens the box of services that wait for him
+      if (location.hash === '#fleet/wait') { history.replaceState(null, '', '#fleet'); if (EA.svcLiew(ctx.user)) { who = 'L'; open = ''; pick = ''; form = {}; mg = ''; lv = { box: 'wait', est: '', q: '', fe: '', fk: '' }; } }
+      draw(); },
     reset: function () { who = ''; tab = 0; open = ''; pick = ''; form = {}; mt = {}; askedAt = {}; toast = ''; lv = { box: '', est: '', q: '', fe: '', fk: '' }; mg = ''; },
-    calc: calc
+    calc: calc,
+    // Peringkat baik pulih: Liew's Hari ini. The same boxes; a box opens its list in the room, and BACK comes home.
+    home: function (box, c) {
+      if (!ctx || ctx.estate !== c.estate || !el || el.hidden || !document.body.contains(el)) ctx = c;
+      hb = box; hdraw();
+      var k = key(ctx.estate, true); if (!askedAt[k] || Date.now() - askedAt[k] > 45000) ask();
+    },
+    lateN: function () { var a = ctx && data(); return a && bk(a) ? groups(a.units).late.length : 0; }
   };
+  var hb = null;
+  function hdraw() {
+    if (!hb || !ctx || !EA.baiki.home(ctx.user, ctx.estate)) return;
+    var w0 = lv, a = data(); lv = { box: '', est: '', q: '', fe: '', fk: '', at: 'home' };
+    hb.innerHTML = '<div class="sv">' + (a && bk(a) ? kotak(a, a.units).replace(/^<div class="room-top">.*?<\/h1>.*?<\/div><\/div>/, '') : '<p class="hint">' + (a ? T('Pejabat perlu dikemas kini dahulu.', 'The office must be updated first.') : T('Sedang tanya pejabat…', 'Asking the office…')) + '</p>') + '</div>';
+    lv = w0;
+    hb.onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; open = ''; pick = ''; form = {}; sub = 0; mg = ''; toast = ''; lv = { box: b.dataset.k, est: '', q: '', fe: '', fk: '', home: 1 }; location.hash = 'fleet'; window.scrollTo(0, 0); };
+  }
 })();

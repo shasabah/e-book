@@ -87,7 +87,7 @@ check('office: Paitan 240 bunches (2 Nov 190 + 15 Nov 50), TKRS 300 (12 Nov, one
 check('office: the TKRS ticket keyed as SPLT goes to TKRS by its lorry (DN on T3); the old 43AC ticket by its own company', A.PJSB.tickets.length === 1 && A.PJSB.tickets[0].no === '1002' && A['43AC'].tickets[0].no === '1003' && A.SPLT.tickets[0].no === '1001');
 check('office: each area its own budget (58 / 48) and ABW by month (TKRS Oct 1.00 MT ÷ 70)', A.PJSB.budget.mt === 58 && A['43AC'].budget.mt === 48 && A.PJSB.months.find(m => m.month === '2026-10').abw === 14.29, JSON.stringify(A.PJSB.months));
 const s = post({ key: OWN, action: 'crop', phone: 'P01', estate: 'SSGT', month: '2026-11' });
-check('office: Sugut has one area: no areas in its answer, same fields as before', s.ok && !('areas' in s) && Object.keys(s).sort().join(',') === 'at,blocks,budget,estate,harvesters,imp,month,months,ok,tickets' && s.budget.mt === 230, Object.keys(s).join(','));
+check('office: Sugut has one area: no areas in its answer, the fields as before and the year\'s targets (Brief_Tan_Ikut_Ladang, 29 Dec 2026)', s.ok && !('areas' in s) && Object.keys(s).sort().join(',') === 'at,blocks,budget,estate,harvesters,imp,month,months,ok,targets,tickets' && s.budget.mt === 230, Object.keys(s).join(','));
 const pg = post({ key: OWN, action: 'program', phone: 'P01', estate: 'PTAN', month: '2026-11' });
 const nov = pg.ok && (pg.crop || []).find(x => x.month === '2026-11');
 check('office: Program keeps Paitan\'s own budget (297), not another area\'s', !nov || nov.budget === 297, JSON.stringify(nov));

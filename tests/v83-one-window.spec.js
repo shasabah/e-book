@@ -52,7 +52,7 @@ const root = path.resolve(__dirname, '..');
   const fixDays = await p.evaluate(() => {
     const c = document.querySelector('#fh-today-card');
     return [...c.querySelectorAll('.list-line')].filter(l => l.querySelector('[data-fix]'))
-      .map(l => l.getAttribute('data-date') || ((m => m ? m[1].padStart(2, '0') + '/' + m[2] : '')(l.innerText.match(/(\d{1,2})\/(\d\d)/)))).filter(Boolean).sort();   // "1/12" on the 1st: the day may be one digit (failed 1 Dec 2026)
+      .map(l => l.getAttribute('data-date') || ((m => m ? m[1].padStart(2, '0') + '/' + m[2].padStart(2, '0') : '')(l.innerText.match(/(\d{1,2})\/(\d{1,2})/)))).filter(Boolean).sort();   // "1/12" on the 1st: the day may be one digit (failed 1 Dec 2026), and "1/1" in January, the month too (1 Jan 2027)
   });
   const workDays = await p.evaluate(() => (EA.fh.allChits() || [])
     .filter(c => EA.fh.workChitOpen(c)).map(c => c.date.slice(8) + '/' + c.date.slice(5, 7)).sort());

@@ -1649,8 +1649,9 @@
     Object.keys(c.mach).forEach(function (g) {
       var m = c.mach[g]; if (!m.st) return;
       var row = jtRow(c, g, m), sig = JSON.stringify(row), o = oldR[g];
-      if (o && o.sig === sig) { c.machRows[g] = o; return; }
-      c.machRows[g] = { id: EA.save(TAB_MACH, ROOM, ctx.estate, row, o ? o.id : '').id, sig: sig };
+      if (o && o.sig === sig) c.machRows[g] = o;
+      else c.machRows[g] = { id: EA.save(TAB_MACH, ROOM, ctx.estate, row, o ? o.id : '').id, sig: sig };
+      if (row.state === 'B' && EA.foto && draft && draft.mach && draft.mach[g] && draft.mach[g].foto === 1) EA.foto.release(c.estate + '|' + c.date + '|' + g, c.machRows[g].id, stamp).then(function (ok) { if (ok) setTimeout(function () { EA.foto.sendAll(); }, 8000); }).catch(function () {});
     });
     Object.keys(oldR).forEach(function (g) {
       if (c.machRows[g]) return;
@@ -1790,6 +1791,7 @@
       }
       if (m.st === 'B') {
         h += '<p class="rb-st">' + (n++) + ' · ' + EA.t('Apa yang rosak', 'What is broken') + '</p><div class="jt-opts">' + EA.jt.WHY.map(function (w) { return btn('data-jtwhy', w[0], m.why === w[0], esc(EA.t(w[0], w[1])), '', 'jt-bad'); }).join('') + '</div>' +
+          (m.why && EA.foto && EA.baru && EA.baru('baiki', ctx.estate) ? '<p class="rb-st">' + (n++) + ' · ' + EA.t('Gambar kerosakan', 'Photo of the fault') + '</p><label class="sv-foto' + (m.foto === 1 ? ' on' : '') + '" id="jt-foto"><input type="file" accept="image/*" capture="environment" hidden>' + (m.foto === 2 ? '⏳ ' : m.foto === 1 ? '✅ ' : '📷 ') + EA.t('Ambil gambar', 'Take a photo') + '<small>' + (m.foto === 3 ? EA.t('Gambar tidak dapat dibaca. Ambil semula.', 'The photo could not be read. Take it again.') : EA.t('Satu gambar pada hari ia rosak. Liew nampak gambar ini.', 'One photo on the day it breaks. Liew sees it.')) + '</small></label>' : '') +
           '<p class="jt-tell">' + EA.t('Liew dan Pengurus nampak pagi ini juga. Kiraan hari bermula. Lebih 2 hari: Pengurus beri arahan. 4 hari: Tuan.', 'Liew and the Pengurus see it this morning. The day count starts. Past 2 days: the Pengurus gives a direction. 4 days: the Owner.') + '</p>';
       }
       if ((m.st === 'S' || m.st === 'B') && m.sdrv) h += '<p class="rb-st">' + (n++) + ' · ' + esc(person(m.sdrv)) + EA.t(' buat apa hari ini', ' does what today') + '</p><div class="jt-opts two">' +
@@ -1821,6 +1823,13 @@
         m.ld = 'Y'; jtSetLds(u, now.indexOf(id) >= 0 ? now.filter(function (x) { return x !== id; }) : now.concat([id])); redo();
       }; });
       sh.querySelectorAll('[data-jtwhy]').forEach(function (b) { b.onclick = function () { jtM(reg).why = b.dataset.jtwhy; redo(); }; });
+      var fi = sh.querySelector('#jt-foto input'); if (fi) fi.onchange = function () {   // Peringkat baik pulih: the picture waits in the phone until the chit is saved
+        if (!fi.files || !fi.files.length) return;
+        var m = jtM(reg), d = new Date(), z = function (x) { return String(x).padStart(2, '0'); }, dt = draft, st = EA.today() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ' · ' + ctx.user.name + ' · ' + reg, est = ctx.estate, file = fi.files[0];
+        var done = function (v) { m.foto = v; if (draft === dt) { keepDraft(); if (document.body.contains(sh) && sh.querySelector('#jt-foto')) draw(sh); } };
+        m.foto = 2; redo();
+        EA.foto.take(file, st).then(function (pc) { return EA.foto.hold(est + '|' + dt.date + '|' + reg, { kind: 'rosak', est: est, reg: reg, data: pc.data }); }).then(function () { done(1); }).catch(function () { done(3); });
+      };
       sh.querySelectorAll('[data-jtsdo]').forEach(function (b) { b.onclick = function () { jtSetSdo(u, b.dataset.jtsdo); redo(); }; });
       sh.querySelectorAll('[data-jtmore]').forEach(function (b) { b.onclick = function () { more[b.dataset.jtmore] = true; redo(); }; });
       sh.querySelectorAll('[data-jtfind]').forEach(function (inp) { inp.oninput = function () {

@@ -3499,7 +3499,7 @@ function todoDirect_(user, req) {
 // Brief_Semakan_Harian_Mingguan_Bulanan v1.0, line M4 (signed by YC Lee 22 Dec 2026); Brief_Amaran 0.7; the sample agreed
 // 25 Dec 2026, 7:25 am ("score card ok"). One read, 'score': each person's month so far, worked out from the records
 // already keyed. It writes nothing, raises nothing and changes no line of Perlu tindakan.
-// - Percent = done on time ÷ all that was due. A thing counts once it is done, or once its time is past.
+// - Mark = on time 1, late half, not done 0, over all that was due. A thing counts once it is done, or once its time is past.
 // - A record counts by the time it was KEYED on the phone, not the time it arrived (no signal is not late).
 // - Counted for the person who keys it at that estate (switches keraniKerja and keraniDn), from SCORE_FROM.
 // - Not counted (nc), each with its reason: a planned leave day, a row keyed or loaded by the office, fruit held by rain
@@ -3674,7 +3674,7 @@ function scoreLines_(P, F, from, today, now, rest, lim) {
   return out;
 }
 function scoreSum_(P, L, month, today) {
-  function tot(a) { var o = { ok: 0, late: 0, miss: 0 }; a.forEach(function (x) { if (x.s !== 'nc') o[x.s]++; }); o.n = o.ok + o.late + o.miss; o.pct = o.n ? Math.floor(o.ok * 100 / o.n) : null; return o; }
+  function tot(a) { var o = { ok: 0, late: 0, miss: 0 }; a.forEach(function (x) { if (x.s !== 'nc') o[x.s]++; }); o.n = o.ok + o.late + o.miss; o.pts = o.ok + o.late / 2; o.pct = o.n ? Math.floor(o.pts * 100 / o.n) : null; return o; }   // on time = 1 mark, late = half, not done = 0 (YC Lee, 2 Jan 2027, 7:52 am)
   function between(a, b) { return L.filter(function (x) { return x.d >= a && x.d <= b; }); }
   function monday(d) { return dayAdd_(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7)); }
   var M = L.filter(function (x) { return x.d.slice(0, 7) === month; }), T = tot(M), cur = today.slice(0, 7) === month, mon = monday(today);
@@ -3682,11 +3682,11 @@ function scoreSum_(P, L, month, today) {
     last: cur ? tot(between(dayAdd_(mon, -7), dayAdd_(mon, -1))).pct : null, now: cur ? tot(between(mon, today)).pct : null };
   SCORE_ORDER.forEach(function (k) {
     var a = M.filter(function (x) { return x.k === k; }), t = tot(a); if (!t.n) return;
-    var it = { k: k, ok: t.ok, n: t.n, bad: a.filter(function (x) { return x.s === 'late' || x.s === 'miss'; }).sort(function (p, q) { return p.d < q.d ? -1 : 1; }).map(function (x) { return { d: x.d, e: x.e, s: x.s, at: x.at, x: x.x }; }) };
+    var it = { k: k, ok: t.ok, late: t.late, n: t.n, pct: t.pct, pts: t.pts, bad: a.filter(function (x) { return x.s === 'late' || x.s === 'miss'; }).sort(function (p, q) { return p.d < q.d ? -1 : 1; }).map(function (x) { return { d: x.d, e: x.e, s: x.s, at: x.at, x: x.x }; }) };
     o.items.push(it);
   });
-  var worst = o.items.slice().sort(function (p, q) { return (q.n - q.ok) - (p.n - p.ok); })[0];
-  if (worst && worst.n > worst.ok) { o.fix = worst.k; o.ifPct = Math.floor((T.ok + worst.n - worst.ok) * 100 / T.n); }
+  var worst = o.items.slice().sort(function (p, q) { return (q.n - q.pts) - (p.n - p.pts); })[0];
+  if (worst && worst.n > worst.ok) { o.fix = worst.k; o.ifPct = Math.floor((T.pts + worst.n - worst.pts) * 100 / T.n); }
   o.nc = M.filter(function (x) { return x.s === 'nc'; }).sort(function (p, q) { return p.d < q.d ? -1 : p.d > q.d ? 1 : 0; }).map(function (x) { return { d: x.d, e: x.e, k: x.k, why: x.why }; });
   var end = cur ? today : dayAdd_(month + '-01', 31).slice(0, 8) + '01', w;   // the first day after the month
   for (w = monday(month + '-01'); w <= today && (cur ? w <= end : w < end); w = dayAdd_(w, 7)) {

@@ -41,7 +41,7 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
 
   // ---------- the staff ----------
   let s = await open('adi', { ans: ANS(ADI) }), p = s.p, x = await txt(p, '#skor');
-  check('the staff: Prestasi saya with percent, grade, last week against this week and what to fix first', /Prestasi saya · Januari 90% ikut masa Baik · minggu lepas 85% → minggu ini 95% ↑ Baiki dahulu: Tutup hari · 2 tidak ikut masa/.test(x), x);
+  check('the staff: Prestasi saya with percent, grade, last week against this week and what to fix first', /Prestasi saya · Januari 90 markah Baik · minggu lepas 85% → minggu ini 95% ↑ Baiki dahulu: Tutup hari · 2 tidak ikut masa/.test(x), x);
   check('one question to the office, with the public holidays from the app\'s one list', s.asks().length === 1 && s.asks()[0].month === '2027-01' && /2027-01-01/.test(s.asks()[0].rest) && !/2026-08-31|2027-05/.test(s.asks()[0].rest), JSON.stringify(s.asks()[0].rest));
   check('the staff sees no team list', await p.locator('.sk-team').count() === 0);
   await p.screenshot({ path: OUT + '/skor-card.png' });
@@ -66,17 +66,17 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
 
   // ---------- English, a small phone, the clerk of two estates ----------
   s = await open('eka', { ans: ANS(EKA), en: true, w: 320 }); p = s.p; x = await txt(p, '#skor');
-  check('English on an English phone', /My scorecard · January 80% on time Can improve · last week 100% → this week 50% ↓ Fix first: Ticket before 10:00 am · 2 not on time/.test(x), x);
+  check('English on an English phone', /My scorecard · January 80 marks Can improve · last week 100% → this week 50% ↓ Fix first: Ticket before 10:00 am · 2 not on time/.test(x), x);
   await p.click('#sk-me'); x = await txt(p, '.sk-sheet');
   check('two estates: each late day says which', /Fri 8 Jan \(Sugut\): late, 9 Jan 11:40 am/.test(x) && /Wed 13 Jan \(Paitan\): not keyed/.test(x) && /Thu 7 Jan \(Paitan\) · Ticket before 10:00 am: the driver had not sent the ticket photo/.test(x), x);
   check('it fits the smallest phone', await wide(p)); await s.cx.close();
 
   // ---------- the Pengurus, HQ, the Owner ----------
   s = await open('gani', { ans: ANS(GANI, [EKA, ADI, BUDI], 90) }); p = s.p; x = await txt(p, '#skor');
-  check('the Pengurus: his own card, then his people, lowest first, with the average', /Prestasi saya · Januari 50%/.test(x) && /Prestasi pasukan Januari/.test(x) && (await p.$$eval('.sk-row .sk-pc', a => a.map(e => e.textContent).join())) === '80,90,100', x);
+  check('the Pengurus: his own card, then his people, lowest first, with the average', /Prestasi saya · Januari 50 markah/.test(x) && /Prestasi pasukan Januari/.test(x) && (await p.$$eval('.sk-row .sk-pc', a => a.map(e => e.textContent).join())) === '80,90,100', x);
   check('one line each: a dot, the mark and an arrow; nothing open yet', (await p.$$eval('.sk-row .pp-td', a => a.map(e => e.className.slice(-1)).join(''))) === 'agg' && /Eka.*↓ 80 \+/.test(x) && await p.locator('.sk-dt:visible').count() === 0, x);
   await p.click('.sk-row[data-sk="0"]'); x = await txt(p, '.sk-dt:visible');
-  check('a press opens it: each item, what to fix first, and who he waits for', /Tiket \d+\/\d+/.test(x) && /Baiki dahulu: Kunci tiket sebelum 10:00 pagi esoknya\./.test(x), x);
+  check('a press opens it: each item, what to fix first, and who he waits for', /Tiket \d+ ikut masa lewat, separuh markah belum dikunci/.test(x) && /Baiki dahulu: Kunci tiket sebelum 10:00 pagi esoknya\./.test(x), x);
   await p.click('.sk-row[data-sk="0"]'); check('a second press closes it', await p.locator('.sk-dt:visible').count() === 0); x = await txt(p, '#skor');
   check('a name is shown as text, never as code', await p.locator('.sk-row b b').count() === 0 && /Eka <b>Contoh<\/b>/.test(x));
   await p.screenshot({ path: OUT + '/skor-team.png', fullPage: true });

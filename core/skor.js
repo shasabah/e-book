@@ -67,7 +67,7 @@ window.EA = window.EA || {};
     if (o.pct == null) return '<section class="card sk-card"><span class="sk-eye">' + t('Prestasi saya', 'My scorecard') + ' · ' + esc(mon(d.month)) + '</span><p class="hint">' + t('Belum ada yang dikira bulan ini.', 'Nothing counted yet this month.') + '</p></section>';
     var f = fixLine(o), st = streak(o), tr = trend(o);
     return '<button type="button" class="card sk-card" id="sk-me"><span class="sk-eye">' + t('Prestasi saya', 'My scorecard') + ' · ' + esc(mon(d.month)) + '</span>' +
-      '<span class="sk-big">' + o.pct + '<i>% ' + t('ikut masa', 'on time') + '</i></span>' +
+      '<span class="sk-big">' + o.pct + '<i> ' + t('markah', 'marks') + '</i></span>' +
       '<small><b class="sk-' + col(o.pct) + '">' + grade(o.pct) + '</b>' + (tr ? ' · ' + tr : '') + '</small>' +
       '<small>' + (f ? '<b>' + t('Baiki dahulu', 'Fix first') + ':</b> ' + esc(f) : esc(st)) + '</small><span class="sk-ar" aria-hidden="true">›</span></button>';
   }
@@ -77,14 +77,17 @@ window.EA = window.EA || {};
     tutup: ['Tutup hari ikut masa.', 'Close the day on time.'], tiket: ['Kunci tiket sebelum 10:00 pagi esoknya.', 'Key the ticket before 10:00 am the next day.'], lewat: ['Jawab perkara lewat pada hari yang sama.', 'Answer late items the same day.'], lulus: ['Luluskan atau tolak esoknya.', 'Approve or reject by the next day.']
   };
   var SHORT = { chit: ['Chit pagi', 'Morning chit'], kerja: ['Kerja', 'Work'], ramp: ['Buah ke ramp', 'Fruit to the ramp'], dn: ['DN', 'DN'], tutup: ['Tutup hari', 'Day closed'], tiket: ['Tiket', 'Ticket'], lewat: ['Perkara lewat', 'Late items'], lulus: ['Kelulusan', 'Approvals'] };
-  function pc(i) { return Math.round(100 * i.ok / i.n); }
+  // on time = 1 mark, late = half, not done = 0 (YC Lee, 2 Jan 2027, 7:52 am)
+  function late(i) { return i.late != null ? i.late : i.bad.filter(function (b) { return b.s === 'late'; }).length; }
+  function pc(i) { return Math.floor(100 * (i.ok + late(i) / 2) / i.n); }
+  function bar2(i) { return '<span class="sk-bar sk-b2"><i style="width:' + 100 * i.ok / i.n + '%"></i><i class="wt" style="width:' + 100 * late(i) / i.n + '%"></i></span>'; }
   function waits(o) {
     var n = {}, k = ['chit', 'kerja', 'dn', 'photo'].filter(function (w) { return (n[w] = o.nc.filter(function (x) { return x.why === w; }).length); });
     return k.length ? '<p class="hint">' + t('Tidak dikira: ', 'Not counted: ') + k.map(function (w) { return n[w] + ' ' + esc(L(WHY[w])); }).join(', ') + '.</p>' : '';
   }
   function detail(o, i) {
     return (o.pct == null ? '<p class="hint">' + t('Belum ada yang dikira bulan ini.', 'Nothing counted yet this month.') + '</p>' : o.items.map(function (x) {
-      return '<div class="sk-j"><span>' + L(SHORT[x.k]) + '</span><span class="sk-bar"><i class="' + col(pc(x)) + '" style="width:' + pc(x) + '%"></i></span><b>' + x.ok + '/' + x.n + '</b></div>'; }).join('') +
+      return '<div class="sk-j"><span>' + L(SHORT[x.k]) + '</span>' + bar2(x) + '<b>' + pc(x) + '</b></div>'; }).join('') + '<p class="sk-lg"><span><i class="pp-td g"></i>' + t('ikut masa', 'on time') + '</span><span><i class="pp-td a"></i>' + t('lewat, separuh markah', 'late, half mark') + '</span><span><i class="pp-td n"></i>' + t('belum dikunci', 'not keyed') + '</span></p>' +
       (o.fix ? '<p class="sk-do"><b>' + t('Baiki dahulu', 'Fix first') + ':</b> ' + esc(L(DO[o.fix])) + '</p>' : '') + waits(o)) +
       '<button type="button" class="btn btn-ghost" data-ska="' + i + '">SEE THE DAYS<small>Lihat harinya</small></button>';
   }
@@ -152,10 +155,10 @@ window.EA = window.EA || {};
       if (o.weeks.length) h += head('Minggu demi minggu', 'Week by week') + o.weeks.map(function (w) {
         return '<div class="sk-wk"><span><span>' + (w.a === w.b ? '' : Number(w.a.slice(8)) + '–') + dm(w.b) + '</span><b class="sk-' + col(w.pct) + '">' + w.pct + '%</b></span><span class="sk-bar"><i class="' + col(w.pct) + '" style="width:' + w.pct + '%"></i></span></div>'; }).join('');
       h += head('Setiap perkara', 'Each item') + o.items.map(function (i) {
-        return '<div class="sk-it"><span>' + L(ITEM[i.k]) + '<small>' + (i.bad.length ? bads(i, o) : t('semua ikut masa', 'all on time')) + '</small></span><b class="sk-' + col(Math.round(100 * i.ok / i.n)) + '">' + i.ok + ' / ' + i.n + '</b></div>'; }).join('');
+        return '<div class="sk-it"><span>' + L(ITEM[i.k]) + '<small>' + (i.bad.length ? bads(i, o) : t('semua ikut masa', 'all on time')) + '</small></span><b class="sk-' + col(pc(i)) + '">' + i.ok + ' / ' + i.n + '</b></div>'; }).join('');
     }
     if (o.nc.length) h += head('Tidak dikira', 'Not counted') + '<ul class="sk-nc">' + o.nc.slice(0, 12).map(function (x) { return '<li>' + esc(day(x.d) + (o.ests.length > 1 ? ' (' + EA.lists.estateName(x.e) + ')' : '') + ' · ' + L(ITEM[x.k]) + ': ' + L(WHY[x.why])) + '</li>'; }).join('') + (o.nc.length > 12 ? '<li>+' + (o.nc.length - 12) + t(' lagi', ' more') + '</li>' : '') + '</ul>';
-    return h + '<p class="hint">' + t('90% ke atas baik · 60–89% boleh lebih baik · bawah 60% perlu bantuan. Cuti dirancang, hari rehat, cuti umum dan menunggu orang lain tidak dikira. Rekod dikira ikut masa dikunci, bukan masa sampai.', '90% and above good · 60–89% can improve · under 60% needs help. Planned leave, rest days, public holidays and waiting for another person are not counted. A record counts by the time it was keyed, not the time it arrived.') + '</p>' +
+    return h + '<p class="hint">' + t('Ikut masa 1 markah, lewat separuh, belum dikunci 0. 90% ke atas baik · 60–89% boleh lebih baik · bawah 60% perlu bantuan. Cuti dirancang, hari rehat, cuti umum dan menunggu orang lain tidak dikira. Rekod dikira ikut masa dikunci, bukan masa sampai.', 'On time 1 mark, late half, not keyed 0. 90% and above good · 60–89% can improve · under 60% needs help. Planned leave, rest days, public holidays and waiting for another person are not counted. A record counts by the time it was keyed, not the time it arrived.') + '</p>' +
       '<p class="hint">' + (own ? t('Yang boleh lihat: anda, Pengurus anda, Ibu Pejabat dan Pemilik.', 'Who can see this: you, your Manager, HQ and the Owner.') : t('Yang boleh lihat: orang itu sendiri, Pengurusnya, Ibu Pejabat dan Pemilik.', 'Who can see this: the person, their Manager, HQ and the Owner.')) + '</p>';
   };
   function acts(d) {

@@ -196,7 +196,11 @@ window.EA = window.EA || {};
     // Brief_Muka_Depan_Pemilik v1.0 (signed by YC Lee 28 Dec 2026 10:40 pm): the Owner's own first page, by person
     { key: 'muka', bm: 'Muka depan Pemilik · ikut orang', en: 'Owner\'s first page · by person',
     nbm: 'Hanya untuk Pemilik: nombor besar mengira yang perlu keputusannya sahaja. Kerja lewat di bawah nama orang yang perlu membuatnya. Tiada baris dibuang.',
-    nen: 'The Owner only: the big number counts what needs his decision. Late work stands under the name of the person who must do it. No line is dropped.' }];
+    nen: 'The Owner only: the big number counts what needs his decision. Late work stands under the name of the person who must do it. No line is dropped.' },
+    // Brief_Pusingan_Tuai v1.0, signed by YC Lee 17 Dec 2026 3:04 pm ("sign b"): the harvesting round, read only
+    { key: 'pusingan', bm: 'Pusingan tuai', en: 'Harvesting round',
+    nbm: 'Hari ke- pusingan setiap blok, dikira dari Kerja: Rekod › Pusingan tuai dengan cetakan, kotak di chit pagi, kad di Hari ini, dan satu baris Perlu tindakan bagi setiap blok lebih 15 hari (ganti amaran petak demi petak). Tiada isian baru.',
+    nen: 'The round day of each block, counted from Kerja: Records › Harvesting round with a print, a box on the morning chit, a card on Today, and one Needs action line for each block over 15 days (in place of the lot-by-lot alert). Nothing new to key.' }];
   // 1.128: the User keeper (Penjaga pengguna), an HQ login the Owner names in Pengguna & PIN.
   EA.userKeeper = function (u) { u = u || EA.currentUser(); return !!u && u.role === 'HQ' && ((EA.switches().userKeeper) || []).indexOf(u.code) >= 0; };
   EA.baru = function (key, est) {

@@ -16,6 +16,7 @@ const { chromium } = require('playwright');
     else if (bd.action === 'rates') o = role === 'Owner' ? { ok: true, estate: bd.estate, rates: [{ id: 'R1', task_code: 'HA', pay_unit: 'MT', band: 'Kadar contoh panjang untuk menguji lebar skrin telefon · 30mt & above', rate_rm: 12.5, target_day: '1.5MT', from_date: '2025-05-01', note: 'Harvesting', approved_by: 'HQ contoh' }, { id: 'R2', task_code: '', pay_unit: 'month', band: 'Elaun contoh', rate_rm: 0.015, target_day: '', from_date: '', note: 'Mandore · x', approved_by: 'HQ contoh' }] } : { ok: false, error: 'not_allowed' };
     rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
   });
+  await p.clock.setFixedTime(new Date('2026-12-15T09:00:00+08:00'));   // the estates' off days are 2026's (failed 1 Jan 2027)
   await p.goto('http://localhost:8765/index.html');
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P13')); localStorage.setItem('ea.sendLink', JSON.stringify('https://script.google.com/macros/s/X/exec')); });
   await p.reload(); await p.fill('#key', '123456'); await p.waitForSelector('#home:not([hidden])'); await p.waitForTimeout(500);

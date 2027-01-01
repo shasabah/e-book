@@ -177,6 +177,10 @@ window.EA = window.EA || {};
     { key: 'servis', bm: 'Servis kenderaan', en: 'Vehicle service',
     nbm: 'Jubin Kenderaan & Jentera di Hari ini. Penjaga kenderaan kunci servis (tarikh, meter, bahan, gambar), meter seminggu sekali dan status bila berubah. Liew sahkan atau pulangkan. Sampai masa ikut jam atau bulan, mana dahulu. Namakan Penjaga dan Pengesah di Pengguna & PIN.',
     nen: 'The Fleet tile on Hari ini. The vehicle keeper keys a service (date, meter, materials, photos), the meter once a week and the status when it changes. Liew confirms or sends back. Due by hours or months, whichever comes first. Name the keeper and the confirmer in Users & PIN.' },
+    // Brief_Peringkat_Baik_Pulih v1.0 (signed by YC Lee 31 Dec 2026 11:21 am): the stages of a repair, and Liew's own first page
+    { key: 'baiki', bm: 'Baik pulih · peringkat dan skrin Liew', en: 'Repair stages and Liew\'s page',
+    nbm: 'Perlu Servis kenderaan. Estet kunci Rosak (apa yang rosak, gambar) dan Kerja semula sahaja. Liew jawab satu soalan pada satu skrin: diperiksa, punca, alat ganti, siapa baiki, bila siap. Hari ini Liew hanya tunjuk kerja dia: lewat, alat ganti, kenderaan, servis.',
+    nen: 'Needs Vehicle service. The estate keys only Broken (what is broken, a photo) and Back to work. Liew answers one question on a screen: checking, the fault, parts, who repairs, ready when. Liew\'s Hari ini shows only his work: late, parts, vehicles, service.' },
     // 1.147 (Brief_Borang_Penyelenggaraan v1.0, signed by YC Lee 25 Dec 2026): the group's paper forms, filled from Kerja
     { key: 'borang', bm: 'Borang penyelenggaraan', en: 'Maintenance forms',
     nbm: 'Rekod › Borang: baja, racun, tebas, buah gugur dan kerja lain dalam susunan borang kertas, diisi dari Kerja. Kerani tanda setiap hari sama atau beza dengan kertas, kemudian DISEMAK; Pengurus lulus bulan itu. Kerja dan gaji tidak berubah.',

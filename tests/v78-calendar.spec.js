@@ -13,6 +13,7 @@ const { chromium } = require('playwright');
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.route('https://script.google.com/**', rt => { const bd = JSON.parse(rt.request().postData() || '{}'); const sw = { testModeOff: true, live: { 'field-harvest': ['SSGT', 'PTAN'] }, cleanFrom: '' };
     rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bd.action === 'login' ? { ok: true, user: { code: 'STF-SSGT-01', name: 'Staf Contoh', role: 'Staff', estates: ['SSGT'] }, sw } : bd.action === 'todo' ? { ok: true, estate: 'SSGT', items: [] } : { ok: false, error: 'busy' }) }); });
+  await p.clock.setFixedTime(new Date('2026-12-15T09:00:00+08:00'));   // the estates' off days are 2026's: the sheet shows them in 2026 only (failed 1 Jan 2027)
   await p.goto('http://localhost:8765/index.html');
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem('ea.phone', JSON.stringify('P13')); localStorage.setItem('ea.sendLink', JSON.stringify('https://script.google.com/macros/s/X/exec')); });
   await p.reload(); await p.fill('#key', '123456'); await p.waitForSelector('#home:not([hidden])'); await p.waitForTimeout(500);

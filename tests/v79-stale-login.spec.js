@@ -29,7 +29,7 @@ const { chromium } = require('playwright');
   await p.evaluate(() => EA.homePane('lists')); await p.waitForTimeout(300);
   check('Meliau: the Cuti umum tile shows, and the lot map since its land went in (18 Nov)', await p.locator('[data-ref="hol"]').count() === 1 && await p.locator('[data-ref="map"]').count() === 1);
   await p.click('[data-ref="hol"]'); await p.waitForTimeout(200);
-  check('Meliau: the sheet has its own calendar', /Meliau/.test(await p.textContent('#sheet-title')) && await p.locator('#sheet .ref-tab tr').count() === 14);
+  check('Meliau: the sheet has its own calendar', /Meliau/.test(await p.textContent('#sheet-title')) && await p.locator('#sheet .ref-tab tr').count() === (await p.evaluate(() => EA.lists.calendar.MELU.year === EA.today().slice(0, 4)) ? 14 : 0));   // a new year: no off days until its plan is loaded
   // a login that is TKRS only is never stripped bare
   check('a TKRS-only login keeps its one code (never left with no estate)', await p.evaluate(() => { const u = JSON.parse(localStorage.getItem('ea.user')); u.estates = ['TKRS']; localStorage.setItem('ea.user', JSON.stringify(u)); return EA.currentUser().estates.join(','); }) === 'TKRS');
   // the rate list: Owner and HQ only (Yu Chen: "owner and hq"); made-up rates

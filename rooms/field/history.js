@@ -561,7 +561,7 @@
     var dm = daysIn(month), last = opts && opts.upTo ? opts.upTo : (elapsed(month) || dm), todayN = month === EA.today().slice(0, 7) ? Number(EA.today().slice(8, 10)) : 0;
     var rows = opts && opts.block ? cr.blocks.map(function (b) { return { name: b.block === '?' ? EA.t('Blok ?', 'Block ?') : 'Blk ' + b.block, days: b.days }; }) 
       : cr.harvesters;
-    // 1.156: an estate loaded as a record (Kawananan) shows its book's mark on a day with no bunches; a man with marks only is a row too.
+    // 1.157: an estate loaded as a record (Kawananan) shows its book's mark on a day with no bunches; a man with marks only is a row too.
     var MK = {}; if (cr.rec && !(opts && (opts.block || opts.print))) {
       cr.rec.men.forEach(function (m) { MK[m.id] = m.days; });
       var inn = {}; rows.forEach(function (r) { inn[r.id] = 1; });

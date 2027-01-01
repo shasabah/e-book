@@ -85,7 +85,7 @@ put('APP_ERROR', { where: 'tanya: Kerja Ladang › Tutup hari', message: 'Contoh
     for (const est of ['SDK', 'SSGT']) {
       await p.evaluate(e => { localStorage.setItem('ea.estate', JSON.stringify(e)); location.hash = ''; }, est); await p.reload(); await p.waitForSelector('#home:not([hidden])'); await p.waitForTimeout(900);
       for (const pane of ['today', 'rekod', 'laporan', 'lists']) { await p.evaluate(x => { try { EA.homePane(x); } catch (e) {} }, pane); await p.waitForTimeout(500); await look('first page, ' + pane, est); }
-      for (const h of ['admin/log', 'admin/switches', 'admin/phones', 'admin/problems', 'users'].concat(est === 'SSGT' ? ['field-harvest', 'field-harvest/work', 'field-harvest/collect', 'field-harvest/history', 'field-harvest/ticket'] : [])) {
+      for (const h of ['admin/log', 'admin/switches', 'admin/phones', 'admin/problems', 'users'].concat(est === 'SSGT' ? ['field-harvest', 'field-harvest/work', 'field-harvest/collect', 'field-harvest/history', 'field-harvest/ticket', 'tan/SSGT'] : ['tan/KWNN'])) {
         await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(900);
         if (h === 'admin/log' && !(await p.$('.us-logline'))) check(scheme + ', ' + est + ': the change log has lines to look at', false);
         if (h === 'admin/problems' && est === 'SDK') check(scheme + ': the question has its ANSWER button', await p.locator('[data-pba]').count() === 1);

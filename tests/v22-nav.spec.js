@@ -35,6 +35,7 @@ const { chromium } = require('playwright');
   await p.click('#hs-prev'); await p.waitForTimeout(200);
   const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   check('‹ goes to last month', (await p.textContent('#hs-pick')).includes(bmFull[prev.getMonth()]));
+  if (prev.getFullYear() !== now.getFullYear()) { await p.click('#hs-next'); await p.waitForTimeout(200); }   // in January last month is in last year's grid
   await p.click('#hs-pick'); await p.waitForSelector('.mgrid');
   const grid = await p.$$eval('.mgrid button', a => a.map(x => ({ t: x.textContent, off: x.disabled, dot: !!x.querySelector('.dot'), on: x.classList.contains('on') })));
   check('year grid: 12 months, months to come are off', grid.length === 12 && grid.slice(now.getMonth() + 1).every(g => g.off) && !grid[now.getMonth()].off);

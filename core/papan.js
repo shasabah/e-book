@@ -341,7 +341,7 @@ window.EA = window.EA || {};
           f.n === 1 ? t('Tiada lori baharu untuk ', 'No new lorry for ') + dm(f.want) : t('Rekod lewat ', 'Record is ') + f.n + t(' hari kerja', ' working days late')) +
         (last ? ' · ' + t('lori terakhir ', 'last lorry ') + dm(last) : '') + '</' + tag + '>';
   }
-  // 1.156 (Brief_Kawananan_Hari_Penuai v1.0, signed 29 Dec 2026): how many of the book's harvesters harvested on its newest
+  // 1.157 (Brief_Kawananan_Hari_Penuai v1.0, signed 29 Dec 2026): how many of the book's harvesters harvested on its newest
   // day, and the lines still waiting for a fix. Counts only, no names. Red under 75% (30 of 40) on a working day.
   var REC_NEED = 0.75;
   var HELD = { NAMA: ['nama tiada dalam senarai pekerja', 'name is not on the worker list'], KOD2: ['kod dikongsi dua orang', 'code shared by two people'], KOD: ['kod pekerja tidak betul', 'worker code is not right'],

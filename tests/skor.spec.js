@@ -61,7 +61,7 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
   check('the card is on Hari ini only', !(await p.isVisible('#skor')));
   await p.evaluate(() => EA.homePane('today')); await p.waitForTimeout(150);
   await s.cx.setOffline(true); await p.evaluate(() => EA.renderHome()); await p.waitForTimeout(150);
-  check('no signal: the last score still shows, with its time', /90%/.test(await txt(p, '#skor')) && /Setakat 14 Jan 9:30 pagi/.test(await txt(p, '#skor')));
+  check('no signal: the last score still shows, with its time', /90 markah/.test(await txt(p, '#skor')) && /Setakat 14 Jan 9:30 pagi/.test(await txt(p, '#skor')));
   check('no page errors (staff)', !s.errs.length, s.errs.join(' | ')); await s.cx.close();
 
   // ---------- English, a small phone, the clerk of two estates ----------

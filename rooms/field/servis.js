@@ -96,8 +96,17 @@
       var r = it && it.row; if (!r || !!it.pr !== !!EA.practice() || !/^FL_/.test(it.tab)) return;
       lay(a, it.tab, r, me);
     });
+    var no = rpNo().map(function (x) { return x.id; });   // a step the office refused never stands, also before the office answers again
+    if (no.length) a.units.forEach(function (u) { u.bd.forEach(function (b) { if (b.rp) b.rp = b.rp.filter(function (s) { return no.indexOf(s.id) < 0; }); }); });
     a.units.forEach(function (u) { calc(u, a.today); });
     return a;
+  }
+  // This person's repair steps that the office refused (kept whole in ea.refused). Until OK is pressed, the machine's page says why.
+  function rpNo() { var me = EA.currentUser() || {}; return (EA.local.get('ea.refused', []) || []).filter(function (x) { return x && x.tab === 'FL_REPAIR' && x.row && x.row.keyed_by === me.code && !!x.pr === !!EA.practice(); }); }
+  function rpNoOf(u) { return rpNo().filter(function (x) { return !x.done && x.row.estate === u.est && x.row.reg_no === u.reg; }); }
+  function rpNoHtml(u) {
+    var l = rpNoOf(u); if (!l.length) return '';
+    return '<div class="sv-box red" id="rp-no" role="alert"><b>' + T('Tidak disimpan · ', 'Not saved · ') + l.map(function (x) { return x.row.undo_of ? T('buang langkah akhir', 'take back the last step') : esc(EA.baiki.full(x.row.step)); }).join(', ') + '</b><span>' + esc(EA.refusalText(l[l.length - 1].error)) + '</span><button type="button" class="btn btn-ghost" data-rno="1">OK<small>Faham</small></button></div>';
   }
   function waiting() { return (EA.local.get('ea.queue', []) || []).filter(function (it) { return it && /^FL_/.test(it.tab) && !!it.pr === !!EA.practice(); }).length; }
   function late(u) { return u.stage === 'due'; }
@@ -470,7 +479,7 @@
     if (sub === 1) return h + jadual(u, a, true);
     var tabs = st === 'B' ? ['st', 'hi', 'sv'] : st === 'N' ? ['st', 'sv'] : [], g = !tabs.length ? 'sv' : tabs.indexOf(mg) >= 0 ? mg : s ? 'sv' : 'st';
     var NAME = { st: bk(a) && st === 'B' ? T('Baik pulih', 'Repair') : 'Status', hi: T('Sejarah', 'History'), sv: T('Servis', 'Service') }, sp = stPill(u), x = tabs.length && u.stage === 'due';
-    h += toastHtml() + '<div class="sv-box sv-card"><dl class="sv-kv">' + (u.model ? '<dt>Model</dt><dd>' + esc(u.model) + '</dd>' : '') + (u.drv ? '<dt>' + T('Pemandu', 'Driver') + '</dt><dd>' + esc(u.drv) + '</dd>' : '') + '</dl><span class="sv-p ' + sp[0] + '">' + esc(sp[1]) + '</span>' +
+    h += rpNoHtml(u) + toastHtml() + '<div class="sv-box sv-card"><dl class="sv-kv">' + (u.model ? '<dt>Model</dt><dd>' + esc(u.model) + '</dd>' : '') + (u.drv ? '<dt>' + T('Pemandu', 'Driver') + '</dt><dd>' + esc(u.drv) + '</dd>' : '') + '</dl><span class="sv-p ' + sp[0] + '">' + esc(sp[1]) + '</span>' +
       (x ? '<b class="sv-red sv-x">' + T('Servis juga lewat', 'Service is also late') + '</b>' : '') + '</div>';
     if (tabs.length) h += '<div class="sv-seg" id="sv-mg" style="grid-template-columns:repeat(' + tabs.length + ',minmax(0,1fr))">' + tabs.map(function (k) { return '<button type="button" data-g="' + k + '" aria-pressed="' + (k === g) + '">' + NAME[k] + '</button>'; }).join('') + '</div>';
     return h + (g === 'st' ? statusL(u, a) : g === 'hi' ? sejarah(u, a) : servisL(u, a, s));
@@ -612,6 +621,7 @@
       if (g.t) { tab = Number(g.t); toast = ''; form = {}; draw(); return; }
       if (g.o) { open = g.o; sub = 0; cm = 0; form = {}; toast = ''; mg = ''; draw(); window.scrollTo(0, 0); return; }
       if (g.sub) { keep(); sub = Number(g.sub); cm = 0; draw(); return; }
+      if (g.rno && u) { EA.bantuan.done(rpNoOf(u).map(function (x) { return x.id; })); draw(); return; }
       if (u && (g.rk || g.rn || g.rd !== undefined || g.rod || g.rdate || g.rb || g.ru)) {   // Peringkat baik pulih: Liew's answers
         keep(); var rp = form.rp = form.rp || {}, nw = rpNow(u); toast = '';
         if (!nw || !canConf(ctx.user)) { form = {}; draw(); return; }
@@ -694,6 +704,8 @@
     },
     lateN: function () { var a = ctx && data(); return a && bk(a) ? groups(a.units).late.length : 0; }
   };
+  // The office refused something: no green line stays, and the page asks the office how things stand now.
+  window.addEventListener('ea:refused', function () { if (!ctx || !rpNo().length) return; toast = ''; askedAt = {}; ask(); });
   var hb = null;
   function hdraw() {
     if (!hb || !ctx || !EA.baiki.home(ctx.user, ctx.estate)) return;

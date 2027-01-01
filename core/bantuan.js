@@ -51,6 +51,7 @@
   B.done = function (ids) { var r = EA.local.get('ea.refused', []); r.forEach(function (x) { if (ids.indexOf(x.id) >= 0) x.done = Date.now(); }); EA.local.set('ea.refused', r); };
   B.globalStops = function (u, est) {
     var out = [], open = B.refusedOpen(), by = {};
+    open = open.filter(function (x) { return !/^rp_(moved|fixed)$/.test(String(x.error)); });   // a repair step: its reason stands on the machine's page (servis.js)
     open.forEach(function (x) { var k = String(x.error || '').split(':')[0] || 'x'; (by[k] = by[k] || []).push(x); });
     var closed = (by.day_closed || []).concat(by.already_closed || []);
     var again = closed.filter(function (x) { return x.row && !tooOld(x) && !closedNow(x); }), old = closed.filter(tooOld), shut = closed.filter(function (x) { return again.indexOf(x) < 0 && old.indexOf(x) < 0; });

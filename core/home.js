@@ -1066,6 +1066,7 @@
   }
   window.addEventListener('ea:refused', function (e) { var n = e && e.detail && e.detail.n; if (n) toast(refusedText(n), 'bad', true); });   // 1.141: stays until tapped
   EA.refusedText = refusedText;
+  EA.refusalText = refusalText;
   function refusalText(e) {
     var k = String(e).split(':')[0], m = REFUSED[k];
     return m ? EA.t(m[0], m[1]) : EA.t('Pejabat menolak (', 'Office refused (') + e + EA.t('). Hantar tangkapan skrin kepada Yu Chen.', '). Send a screenshot to Yu Chen.');

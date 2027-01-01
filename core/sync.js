@@ -387,6 +387,9 @@ window.EA = window.EA || {};
           // 1.130 Pekerja estet lain: the man is already present on another estate's chit that day (one man, one chit; the first
           // saved wins). It can never be accepted: kept apart with the reason, like a closed day.
           else if (/^on_chit:/.test(String(r.error))) { done[r.id] = true; refused.push(r.id); }
+          // Peringkat baik pulih: somebody else keyed a stage first, or the estate has keyed the machine back to work. The step
+          // can never be accepted: kept apart, and the machine's own page says why (rooms/field/servis.js).
+          else if (/^rp_(moved|fixed)$/.test(String(r.error))) { done[r.id] = true; refused.push(r.id); }
           else if (!firstErr) firstErr = r.error;
         });
         if (refused.length) {

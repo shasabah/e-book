@@ -3751,7 +3751,11 @@ function svcUnits_(estate) {
   function rows(tab) { return any ? readRows_(tab, null).standing.filter(function (r) { return r.estate === estate || far[rg(r.reg_no)]; }) : standingRows_(tab, estate); }
   var demo = list.some(function (r) { return /^DEMO-/.test(String(r.id)); }) ? rpDemo_() : null;
   if (demo) jen = false;   // the made-up machines are on no chit: their status is keyed here
-  if (jen) { try { (fleet_(estate, new Date()) || []).forEach(function (u) { fl[u.reg] = u; }); } catch (e) {} }
+  var flOk = false;
+  if (jen) { try { var F0 = fleet_(estate, new Date()); if (F0) { flOk = true; F0.forEach(function (u) { fl[u.reg] = u; }); } } catch (e) {} }
+  // Found 1 Jan 2027: the chit holds only the machines that are on it (not a genset or a pickup), and Kerja asks the meter of a
+  // backhoe and an excavator only. So each machine says for itself where its status (src) and its meter (msrc) are keyed.
+  function onChit(g) { return jen && (!flOk || !!fl[g]); }
   var aud = {}; rows('FL_AUDIT').forEach(function (r) { var o = aud[r.svc_id]; if (!o || String(r.keyed_at) >= o.k) aud[r.svc_id] = { k: String(r.keyed_at), r: String(r.result), note: String(r.note || ''), by: un[r.keyed_by] || String(r.keyed_by), at: String(r.keyed_at).slice(0, 16) }; });
   var chk = {}; rows('FL_SVCCHK').forEach(function (r) { var o = chk[r.svc_id]; if (!o || String(r.keyed_at) >= o.at) chk[r.svc_id] = { r: String(r.result), note: String(r.note || ''), by: un[r.keyed_by] || String(r.keyed_by), at: String(r.keyed_at).slice(0, 16) }; });
   var svc = {}, met = {}, sta = {};
@@ -3761,7 +3765,7 @@ function svcUnits_(estate) {
   if (jen || any) rows('FL_FOTO').forEach(function (r) { if (String(r.kind) === 'rosak') (fot[rg(r.reg_no)] = fot[rg(r.reg_no)] || []).push(r); });   // the chit's own photo of the fault
   rows('FL_SVC').forEach(function (r) { (svc[rg(r.reg_no)] = svc[rg(r.reg_no)] || []).push(r); });
   rows('FL_METER').forEach(function (r) { (met[rg(r.reg_no)] = met[rg(r.reg_no)] || []).push(r); });
-  rows('FL_STATUS').forEach(function (r) { if (jen && !far[rg(r.reg_no)]) return; (sta[rg(r.reg_no)] = sta[rg(r.reg_no)] || []).push({ d: String(r.date).slice(0, 10), k: svcAt_(r), st: String(r.state), why: String(r.why || ''), id: String(r.id), est: r.estate, by: un[r.keyed_by] || String(r.keyed_by) }); });
+  rows('FL_STATUS').forEach(function (r) { if (onChit(rg(r.reg_no)) && !far[rg(r.reg_no)]) return; (sta[rg(r.reg_no)] = sta[rg(r.reg_no)] || []).push({ d: String(r.date).slice(0, 10), k: svcAt_(r), st: String(r.state), why: String(r.why || ''), id: String(r.id), est: r.estate, by: un[r.keyed_by] || String(r.keyed_by) }); });
   if (jen || any) {
     var day = {};
     try { rows('FH_MACHDAY').forEach(function (r) {
@@ -3773,7 +3777,7 @@ function svcUnits_(estate) {
   if (any) standingRows_('FL_MACH', null).forEach(function (r) { var g = rg(r.reg_no); if (String(r.step) === 'ok' && Number(r.meter) > 0 && far[g]) (met[g] = met[g] || []).push({ meter: r.meter, date: String(r.date), moved: true }); });   // the reading on the day it was approved to move
   return list.map(function (L) {
     var reg = rg(L.reg_no), unit = String(L.unit || 'jam') === 'km' ? 'km' : 'jam', ivm = Number(L.iv_meter) || 0, ivmo = Number(L.iv_months) || 0, every = Math.max(1, Number(L.major_every) || 2);
-    var u = { est: estate, reg: reg, kind: String(L.kind || ''), model: String(L.model || ''), unit: unit, ivm: ivm, ivmo: ivmo, drv: String(L.driver || ''), src: jen ? 'chit' : '',
+    var u = { est: estate, reg: reg, kind: String(L.kind || ''), model: String(L.model || ''), unit: unit, ivm: ivm, ivmo: ivmo, drv: String(L.driver || ''), src: onChit(reg) ? 'chit' : '', msrc: onChit(reg) && /^(backhoe|excavator|mini)$/.test(String(L.kind || '')) ? 'kerja' : '',
       items: { minor: String(L.items_minor || '').split('|').filter(String), major: String(L.items_major || '').split('|').filter(String) } };
     var all = (svc[reg] || []).slice().sort(function (a, b) { return svcAt_(a) < svcAt_(b) ? -1 : 1; });
     var last = { date: String(L.last_date || '').slice(0, 10), meter: Number(L.last_meter) || 0, type: '' }, since = Number(L.since_major) || 0, bad = String(L.meter_ok || 'Y').toUpperCase() === 'N', open = null, back = null;
@@ -3809,11 +3813,11 @@ function svcUnits_(estate) {
     u.bd = []; runs.forEach(function (r, i) { if (r.st !== 'B') return; var end = runs[i + 1] ? runs[i + 1].from : ''; u.bd.push({ id: r.id || '', est: r.est && r.est !== estate ? r.est : undefined, from: r.from, to: end, why: r.why, days: end ? Math.max(1, svcDays_(r.from, end)) : svcDays_(r.from, today) + 1 }); });
     u.bd.reverse();
     u.bd.forEach(function (b) {
-      b.key = jen || !b.id ? b.from : b.id;   // a machine moved here brings the breakdowns its old chit wrote: those have no id
-      if (jen || !b.id) (fot[reg] || []).forEach(function (f) { var d = String(f.date).slice(0, 10); if (d >= b.from && (!b.to || d < b.to)) b.id = String(f.ref_id); });
+      b.key = u.src || !b.id ? b.from : b.id;   // a machine moved here brings the breakdowns its old chit wrote: those have no id
+      if (u.src || !b.id) (fot[reg] || []).forEach(function (f) { var d = String(f.date).slice(0, 10); if (d >= b.from && (!b.to || d < b.to)) b.id = String(f.ref_id); });
       b.rp = rpStand_((rpr[reg] || []).filter(function (r) {
         var d = String(r.date).slice(0, 10); if (d < b.from) return false;
-        return jen ? !b.to || d < b.to || String(r.bd) === b.key : String(r.bd) === b.key;   // the chit's first day may be corrected later: its steps go by the dates
+        return u.src ? !b.to || d < b.to || String(r.bd) === b.key : String(r.bd) === b.key;   // the chit's first day may be corrected later: its steps go by the dates
       })).map(function (r) { return { id: String(r.id), k: String(r.step), d: String(r.date).slice(0, 10), n: String(r.note || ''), r: String(r.ready || '').slice(0, 10), by: un[r.keyed_by] || String(r.keyed_by) }; });
     });
     return u;
@@ -3867,7 +3871,7 @@ function svcTodo_(est, user, add, today) {
     });
   }
   if (keeper) {
-    var left = units.filter(function (u) { return u.src !== 'chit' && !u.bad && !u.week; });
+    var left = units.filter(function (u) { return u.msrc !== 'kerja' && !u.bad && !u.week; });
     if (left.length) add({ id: 'SM:' + dayAdd_(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7)), p: 3, ic: 'JT', bm: 'Meter kenderaan minggu ini: ' + left.length + ' belum dikunci', en: 'Vehicle meters this week: ' + left.length + ' not keyed yet', sub: left.slice(0, 5).map(function (u) { return u.reg; }).join(', ') + (left.length > 5 ? ' +' + (left.length - 5) : ''), go: '#fleet' });
   }
 }
@@ -4162,7 +4166,7 @@ function svcErr_(user, tab, row, adding) {
     if (String(row.ready || '') && (!/^\d{4}-\d{2}-\d{2}$/.test(String(row.ready)) || String(row.ready) < String(row.date) || ['buy', 'mec', 'con', 'sdk'].indexOf(String(row.step)) < 0)) return 'bad_ready';
     return '';
   }
-  if (u.src === 'chit') return 'from_kerja';   // this estate keys the machine day and the meter in the chit and Kerja
+  if (tab === 'FL_METER' ? u.msrc === 'kerja' : u.src === 'chit') return 'from_kerja';   // this machine's status is keyed in the chit, or its meter in Kerja
   if (tab === 'FL_METER') return u.bad ? 'bad_meter' : Number(row.meter) >= u.cur && Number(row.meter) > 0 ? '' : 'bad_meter';
   if (tab === 'FL_STATUS') {
     if (SVC_STATES.indexOf(String(row.state)) < 0) return 'bad_state';

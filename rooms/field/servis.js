@@ -110,7 +110,8 @@
   }
   function waiting() { return (EA.local.get('ea.queue', []) || []).filter(function (it) { return it && /^FL_/.test(it.tab) && !!it.pr === !!EA.practice(); }).length; }
   function late(u) { return u.stage === 'due'; }
-  function fromChit(u) { return u.src === 'chit'; }
+  function fromChit(u) { return u.src === 'chit'; }                                            // its status is keyed in the chit
+  function fromKerja(u) { return u.msrc === undefined ? fromChit(u) : u.msrc === 'kerja'; }    // its meter is keyed in Kerja (backhoe, excavator)
   // X: nobody has keyed a status for it yet. It is never counted as working (YC Lee 30 Dec 2026).
   function stOf(u) { return ST[u.st.st] ? u.st.st : 'X'; }
   function dueText(u) {
@@ -315,7 +316,7 @@
     function who1(n) { return P[n] || (P[n] = { s: 0, m: 0, t: 0 }); }
     units.forEach(function (u) {
       u.svc.forEach(function (s) { if (String(s.at || s.date).slice(0, 10) >= mon) who1(s.by).s++; });
-      if (u.wby && !fromChit(u)) who1(u.wby).m++;
+      if (u.wby && !fromKerja(u)) who1(u.wby).m++;
       if (u.st.by && u.st.since >= mon && !fromChit(u)) who1(u.st.by).t++;
     });
     var n = Object.keys(P).sort(), lt = units.filter(late).length;
@@ -328,22 +329,22 @@
     var L = wide(), units = L ? a.units : a.units.filter(function (u) { return u.est === ctx.estate; });
     if (view() === 'L' && units.length) return kotak(a, units);   // 1.156: Liew's and the Owner's one page of boxes (the L parts below now serve only the empty list)
     var TABS = view() === 'A' ? ['Semakan', 'Servis', 'Status'] : L ? ['Servis', 'Status'] : ['Servis', 'Meter', 'Status']; if (tab >= TABS.length) tab = 0;
-    var keyed = units.filter(function (u) { return !fromChit(u) && !u.bad; });
+    var keyed = units.filter(function (u) { return !fromKerja(u) && !u.bad; });
     var B = { Servis: L ? units.filter(function (u) { return u.stage === 'wait'; }).length : units.filter(late).length, Meter: keyed.filter(function (u) { return !u.week; }).length, Status: units.filter(function (u) { return stOf(u) === 'B'; }).length };
     var tb = seg('sv-tabs', TABS.map(function (x) { return x + bdg(B[x]); }), tab, 'data-t'), name = TABS[tab], h = whoSeg() + tb + toastHtml();
     if (!units.length) return wrap(whoSeg() + '<p class="hint">' + T('Tiada kenderaan dalam senarai servis untuk estet ini. Pejabat muatkan senarai sekali.', 'No vehicle on the service list for this estate. The office loads the list once.') + '</p>', T('Servis kenderaan', 'Vehicle service'), nm(ctx.estate));
     if (name === 'Semakan') return wrap(h + auditHtml(a), T('Audit servis · semua estet', 'Service audit · all estates'), units.length + T(' jentera', ' machines'));
     var V = view() === 'V';
     if (name === 'Meter' && V) return wrap(h + '<p>' + T('Siapa sudah baca meter minggu ini.', 'Who has read the meter this week.') + '</p>' + units.slice().sort(function (x, z) { return (x.week ? 1 : 0) - (z.week ? 1 : 0); }).map(function (u) {
-      var p = fromChit(u) ? ['gy', T('dari Kerja', 'from Kerja')] : u.bad ? ['bad', T('Meter rosak', 'Meter broken')] : u.week ? ['ok', T('✓ minggu ini', '✓ this week')] : ['bad', T('Belum', 'Not yet')];
-      return '<div class="sv-row">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(kd(u)) + ' · ' + num(u.cur) + ' ' + unitName(u) + (u.week && u.wby && !fromChit(u) ? ' · ' + esc(u.wby) : '') + '</small></span><span class="sv-p ' + p[0] + '">' + p[1] + '</span></div>';
+      var p = fromKerja(u) ? ['gy', T('dari Kerja', 'from Kerja')] : u.bad ? ['bad', T('Meter rosak', 'Meter broken')] : u.week ? ['ok', T('✓ minggu ini', '✓ this week')] : ['bad', T('Belum', 'Not yet')];
+      return '<div class="sv-row">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(kd(u)) + ' · ' + num(u.cur) + ' ' + unitName(u) + (u.week && u.wby && !fromKerja(u) ? ' · ' + esc(u.wby) : '') + '</small></span><span class="sv-p ' + p[0] + '">' + p[1] + '</span></div>';
     }).join(''), T('Bacaan meter mingguan', 'Weekly meter reading'), nm(ctx.estate));
     if (name === 'Meter') {
-      var mine = units.filter(fromChit);
+      var mine = units.filter(fromKerja);
       h += '<p>' + T('Satu nombor bagi setiap kenderaan, seminggu sekali.', 'One number per vehicle, once a week.') + '<small class="sv-mut">' + T('Langkau yang tidak bergerak.', 'Skip one that did not move.') + '</small></p>' +
         units.map(function (u) {
           return '<div class="sv-row sv-mrow"><span class="sv-mh">' + ico(u) + '<span><b>' + esc(u.reg) + '</b><small>' + esc(kd(u)) + T(' · bacaan lepas ', ' · last reading ') + num(u.cur) + ' ' + unitName(u) + (u.week ? ' · <b class="sv-okt">✓ ' + T('minggu ini', 'this week') + '</b>' : '') + '</small><small>' + dueText(u) + '</small></span></span>' +
-            (fromChit(u) ? '<span class="sv-p gy">' + T('dari Kerja · tidak perlu kunci', 'from Kerja · nothing to key') + '</span>' : u.bad ? '<span class="sv-p bad">' + T('Meter rosak', 'Meter broken') + '</span>' :
+            (fromKerja(u) ? '<span class="sv-p gy">' + T('dari Kerja · tidak perlu kunci', 'from Kerja · nothing to key') + '</span>' : u.bad ? '<span class="sv-p bad">' + T('Meter rosak', 'Meter broken') + '</span>' :
               '<input class="sv-num" data-mt="' + esc(u.reg) + '" inputmode="numeric" aria-label="Meter ' + esc(u.reg) + '" placeholder="' + num(u.cur) + '" value="' + esc(mt[u.reg] || '') + '"><small class="sv-dif" data-md="' + esc(u.reg) + '"></small>') + '</div>';
         }).join('') + (mine.length === units.length ? '' : '<div class="sv-sticky"><p id="sv-err" class="sv-err" role="alert"></p><button type="button" class="btn btn-main" data-msave="1">SAVE THE READINGS<small>SIMPAN BACAAN</small></button></div>');
       return wrap(h, T('Bacaan meter mingguan', 'Weekly meter reading'), nm(ctx.estate));

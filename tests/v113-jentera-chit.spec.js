@@ -82,7 +82,15 @@ const { chromium } = require('playwright');
   check('backhoe line: driver · Baiki jalan · Blk 02', /Baiki jalan · Blk 02/.test(await line('SD3894R')) && /^OPR/.test(await line('SD3894R')), await line('SD3894R'));
   await tap('#fh-mach [data-jt="SAA9052R"]'); await tap('#jt-sh [data-jst="B"]');
   check('ROSAK: SIMPAN shut until what broke is picked', await p.$eval('#jt-ok', x => x.disabled) && /PILIH APA ROSAK/.test(await p.innerText('#jt-ok')));
-  await tap('#jt-sh [data-jtwhy="Hidraulik"]'); await tap('#jt-ok');
+  await tap('#jt-sh [data-jtwhy="Hidraulik"]');
+  // Peringkat baik pulih (Ciri baru "baiki"): the third tap, a photo of the fault; off, the sheet is as before
+  check('no photo is asked while Ciri baru "baiki" is off', await p.locator('#jt-foto').count() === 0);
+  await p.evaluate(() => { window.EA_TEST_BARU_baiki = 1; }); await tap('#jt-sh [data-jtwhy="Hidraulik"]');
+  check('baiki on: the photo is offered, and the chit does not wait for it', await p.locator('#jt-foto').count() === 1 && await p.isEnabled('#jt-ok'));
+  await p.setInputFiles('#jt-foto input', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from(await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 200; c.getContext('2d').fillRect(0, 0, 300, 200); return c.toDataURL('image/png').split(',')[1]; }), 'base64') });
+  await p.waitForSelector('#jt-foto.on'); await p.waitForTimeout(200);
+  check('the photo is taken and waits in the phone, not counted as unsent', /✅/.test(await p.innerText('#jt-foto')) && await p.evaluate(() => EA.foto.recount().then(c => c.p + c.r)) === 0);
+  await tap('#jt-ok');
   check('excavator line: ROSAK · Hidraulik · hari 1 · Liew dimaklumkan', /Hidraulik · hari 1 · Liew dimaklumkan/.test(await line('SAA9052R')) && /ROSAK/.test(await line('SAA9052R')), await line('SAA9052R'));
   await tap('#fh-mach [data-jt="SJQ6259"]'); await tap('#jt-sh [data-jst="W"]'); await tap('#jt-sh [data-jtmore="drv"]'); await tap('#jt-sh [data-jtdrv="' + ids.d3 + '"]');
   check('a lorry has no "Di mana" step', !/Di mana/.test(await p.innerText('#jt-sh')));
@@ -124,6 +132,8 @@ const { chromium } = require('playwright');
     return { md: q.filter(x => x.tab === 'FH_MACHDAY').map(x => x.row), mu: q.filter(x => x.tab === 'FH_MUSTER').map(x => x.row), c };
   });
   const md = r => out.md.find(x => x.reg_no === r) || {};
+  const ph = await p.evaluate(id => EA.foto.local(id).then(l => l.map(x => x.kind + x.reg)), out.md.find(x => x.reg_no === 'SAA9052R').id);
+  check('the photo now belongs to that machine\'s row of the chit', ph.join() === 'rosakSAA9052R', ph.join());
   check('five FH_MACHDAY rows, one per machine', out.md.length === 5, out.md.map(x => x.reg_no + ':' + x.state).join(' '));
   check('… tractor W, its driver, ffb, ITF, Blk 01, loader Y', md('SMQ6237').state === 'W' && md('SMQ6237').worker_id === ids.d1 && md('SMQ6237').work === 'ffb,workers' && md('SMQ6237').task_code === 'ITF' && md('SMQ6237').block === '01' && md('SMQ6237').loader === 'Y', JSON.stringify(md('SMQ6237')));
   check('… stand by S, broken B with why Hidraulik, backhoe road OPR Blk 02, lorry mill ETF', md('SD4867U').state === 'S' && md('SAA9052R').state === 'B' && md('SAA9052R').why === 'Hidraulik' &&

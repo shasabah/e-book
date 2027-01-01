@@ -37,7 +37,8 @@ window.EA = window.EA || {};
   function streak(o) { return o.streak ? '✓ ' + o.streak + t(' hari berturut ikut masa', o.streak > 1 ? ' days in a row on time' : ' day on time') : ''; }
 
   // ---------- who sees it, and asking the office ----------
-  function estates(u) { return (u.estates || []).filter(function (e) { return e !== 'SDK' && EA.baru && EA.baru('skor', e); }); }
+  function estates(u) { var live = (EA.switches().live || {})['baru:skor'] || [], own = EA.realRole && EA.realRole() === 'Owner';   // YC Lee, 2 Jan 2027, 7:33 am: he looks at it himself first, so Latihan does not show it to the others yet
+    return (u.estates || []).filter(function (e) { return e !== 'SDK' && EA.baru && (own || live.indexOf(e) >= 0) && EA.baru('skor', e); }); }
   K.on = function (u) { return !!u && /^(Staff|Clerk|Manager|HQ|Owner)$/.test(u.role) && !!EA.baru && estates(u).length > 0; };
   function who(u) { return u.code + '|' + u.role + (EA.practice && EA.practice() ? '|L' : ''); }
   function cached(u) { var c = EA.local.get(CACHE, null); return c && c.who === who(u) ? c : null; }
@@ -70,17 +71,36 @@ window.EA = window.EA || {};
       '<small><b class="sk-' + col(o.pct) + '">' + grade(o.pct) + '</b>' + (tr ? ' · ' + tr : '') + '</small>' +
       '<small>' + (f ? '<b>' + t('Baiki dahulu', 'Fix first') + ':</b> ' + esc(f) : esc(st)) + '</small><span class="sk-ar" aria-hidden="true">›</span></button>';
   }
+  // What puts it right, in plain words (one line under each person)
+  var DO = {
+    chit: ['Hantar chit pagi ikut masa.', 'Send the morning chit on time.'], kerja: ['Kunci Kerja sebaik chit pagi masuk.', 'Key the work as soon as the chit is in.'], ramp: ['Hantar semua buah ke ramp esoknya.', 'Bring all the fruit to the ramp the next day.'], dn: ['Kunci DN ikut masa.', 'Key the DN on time.'],
+    tutup: ['Tutup hari ikut masa.', 'Close the day on time.'], tiket: ['Kunci tiket sebelum 10:00 pagi esoknya.', 'Key the ticket before 10:00 am the next day.'], lewat: ['Jawab perkara lewat pada hari yang sama.', 'Answer late items the same day.'], lulus: ['Luluskan atau tolak esoknya.', 'Approve or reject by the next day.']
+  };
+  var SHORT = { chit: ['Chit pagi', 'Morning chit'], kerja: ['Kerja', 'Work'], ramp: ['Buah ke ramp', 'Fruit to the ramp'], dn: ['DN', 'DN'], tutup: ['Tutup hari', 'Day closed'], tiket: ['Tiket', 'Ticket'], lewat: ['Perkara lewat', 'Late items'], lulus: ['Kelulusan', 'Approvals'] };
+  function pc(i) { return Math.round(100 * i.ok / i.n); }
+  function waits(o) {
+    var n = {}, k = ['chit', 'kerja', 'dn', 'photo'].filter(function (w) { return (n[w] = o.nc.filter(function (x) { return x.why === w; }).length); });
+    return k.length ? '<p class="hint">' + t('Tidak dikira: ', 'Not counted: ') + k.map(function (w) { return n[w] + ' ' + esc(L(WHY[w])); }).join(', ') + '.</p>' : '';
+  }
+  function detail(o, i) {
+    return (o.pct == null ? '<p class="hint">' + t('Belum ada yang dikira bulan ini.', 'Nothing counted yet this month.') + '</p>' : o.items.map(function (x) {
+      return '<div class="sk-j"><span>' + L(SHORT[x.k]) + '</span><span class="sk-bar"><i class="' + col(pc(x)) + '" style="width:' + pc(x) + '%"></i></span><b>' + x.ok + '/' + x.n + '</b></div>'; }).join('') +
+      (o.fix ? '<p class="sk-do"><b>' + t('Baiki dahulu', 'Fix first') + ':</b> ' + esc(L(DO[o.fix])) + '</p>' : '') + waits(o)) +
+      '<button type="button" class="btn btn-ghost" data-ska="' + i + '">SEE THE DAYS<small>Lihat harinya</small></button>';
+  }
+  // One line for each person, the lowest first; a press shows or hides the detail (sample agreed by YC Lee 2 Jan 2027, 7:33 am).
+  var open = '', past = null, busy = false;
   function team(d, u) {
-    var a = d.team || [];
+    var a = d.team || [], cm = EA.today().slice(0, 7), pm = firstOf(cm, -1);
     if (!a.length) return '';
-    return '<section class="card sk-team" aria-labelledby="sk-th"><h2 id="sk-th"><span class="bm">Prestasi pasukan · ' + esc(MBM[mi(d.month)]) + '</span><span class="en">Team scorecard · ' + esc(MEN[mi(d.month)]) + '</span></h2>' +
-      '<p class="hint">' + (d.avg == null ? t('Belum ada yang dikira bulan ini.', 'Nothing counted yet this month.') : t('Purata pasukan ', 'Team average ') + d.avg + '% · ' + t('paling rendah di atas', 'lowest first')) + '</p>' +
+    return '<section class="card sk-team" aria-labelledby="sk-th"><h2 id="sk-th"><span class="bm">Prestasi pasukan</span><span class="en">Team score</span></h2>' +
+      (pm >= d.from.slice(0, 7) ? '<div class="sk-ms" role="group" aria-label="' + t('Bulan', 'Month') + '">' + [pm, cm].map(function (m) { return '<button type="button" data-skm="' + m + '" aria-pressed="' + (d.month === m) + '">' + esc(mon(m)) + '</button>'; }).join('') + '</div>' : '<p class="hint">' + esc(mon(d.month)) + '</p>') +
       a.map(function (o, i) {
-        var r = EA.roleNames[o.role] || { bm: o.role, en: o.role }, tr = o.last != null && o.now != null ? ' · ' + o.last + '% → ' + o.now + '%' + arrow(o) : '';
-        return '<button type="button" class="sk-row" data-sk="' + i + '"><span><b>' + esc(o.name) + '</b> · ' + esc(t(r.bm, r.en)) + (o.ests.length ? ' · ' + esc(o.ests.map(EA.lists.estateName).join(' + ')) : '') +
-          '<small>' + (o.pct == null ? t('belum ada yang dikira', 'nothing counted yet') : esc(fixLine(o) || t('Semua ikut masa', 'All on time')) + tr) + '</small></span>' +
-          '<b class="sk-pc sk-' + (o.pct == null ? 'no' : col(o.pct)) + '">' + (o.pct == null ? '–' : o.pct + '%') + '</b></button>';
+        var k = o.pct == null ? '' : col(o.pct), key = o.role + '|' + o.name, on = open === key, ar = o.last == null || o.now == null || o.now === o.last ? '' : o.now > o.last ? '<span class="sk-ok" aria-label="' + t('naik', 'up') + '">↑</span>' : '<span class="sk-bd" aria-label="' + t('turun', 'down') + '">↓</span>';
+        return '<button type="button" class="sk-row" data-sk="' + i + '" aria-expanded="' + on + '"><i class="pp-td ' + ({ ok: 'g', wt: 'a', bd: 'r' }[k] || 'n') + '"></i><span><b>' + esc(o.name) + '</b> <small>' + esc(o.ests.map(EA.lists.estateName).join(', ')) + '</small></span>' + ar +
+          '<b class="sk-pc">' + (o.pct == null ? '–' : o.pct) + '</b><span class="sk-pm" aria-hidden="true">' + (on ? '−' : '+') + '</span></button><div class="sk-dt"' + (on ? '' : ' hidden') + '>' + detail(o, i) + '</div>';
       }).join('') +
+      '<p class="sk-lg"><span><i class="pp-td g"></i>' + t('90 ke atas', '90 and up') + '</span><span><i class="pp-td a"></i>60–89</span><span><i class="pp-td r"></i>' + t('bawah 60', 'under 60') + '</span></p>' +
       (u.role === 'HQ' ? '<p class="hint">' + t('Ibu Pejabat belum ada markah: susulan 10:30 pagi belum direkod dalam E-Book.', 'HQ has no score yet: the 10:30 am follow-up is not recorded in E-Book.') + '</p>' : '') + '</section>';
   }
   K.render = function (box, u) {
@@ -89,11 +109,25 @@ window.EA = window.EA || {};
     if (!d) { box.innerHTML = ''; box.hidden = true; return; }
     box.hidden = false;
     if (EA.today() < d.from) { box.innerHTML = '<section class="card sk-card"><span class="sk-eye">' + (d.me || /^(Staff|Clerk)$/.test(u.role) ? t('Prestasi saya', 'My scorecard') : t('Prestasi pasukan', 'Team scorecard')) + '</span><p class="hint">' + t('Mula dikira ', 'Counting starts ') + esc(day(d.from)) + ' ' + d.from.slice(0, 4) + '.</p></section>'; return; }
-    box.innerHTML = (d.me ? card(d.me, d) : '') + team(d, u) + (d.me || (d.team || []).length ? '<p class="hint sk-at">' + t('Setakat ', 'As at ') + esc(dm(d.at.slice(0, 10)) + ' ' + clock(d.at.slice(11, 16))) + '</p>' : '');
+    var dt2 = past && past.who === who(u) && past.data.month === firstOf(EA.today().slice(0, 7), -1) ? past.data : d;
+    box.innerHTML = (d.me ? card(d.me, d) : '') + team(dt2, u) + (d.me || (d.team || []).length ? '<p class="hint sk-at">' + t('Setakat ', 'As at ') + esc(dm(d.at.slice(0, 10)) + ' ' + clock(d.at.slice(11, 16))) + '</p>' : '');
     var me = box.querySelector('#sk-me'); if (me) me.onclick = function () { K.sheet(d.me, d, u, true); };
-    wireTeam(box, d, u);
+    wireTeam(box, dt2, u);
+    box.querySelectorAll('[data-skm]').forEach(function (b) { b.onclick = async function () {
+      var m = b.dataset.skm; if (busy || m === dt2.month) return;
+      if (m === d.month) { past = null; K.render(box, u); return; }
+      busy = true; b.textContent = t('Tunggu…', 'Wait…');
+      var j = null; try { j = await ask(m); } catch (e) {} busy = false;
+      if (j && j.ok && j.month === m && (j.team || []).length) past = { who: who(u), data: j }; else EA.ui.toast(t('Perlu isyarat. Cuba lagi.', 'Needs signal. Try again.'), 'wait');
+      K.render(box, u);
+    }; });
   };
-  function wireTeam(box, d, u) { box.querySelectorAll('[data-sk]').forEach(function (b) { b.onclick = function () { K.sheet(d.team[Number(b.dataset.sk)], d, u, false); }; }); }
+  function wireTeam(box, d, u) {
+    box.querySelectorAll('[data-sk]').forEach(function (b) { b.onclick = function () {
+      var o = d.team[Number(b.dataset.sk)], x = b.nextElementSibling, on = x.hidden; x.hidden = !on; b.setAttribute('aria-expanded', on); b.querySelector('.sk-pm').textContent = on ? '−' : '+'; open = on ? o.role + '|' + o.name : '';
+    }; });
+    box.querySelectorAll('[data-ska]').forEach(function (b) { b.onclick = function () { K.sheet(d.team[Number(b.dataset.ska)], d, u, false); }; });
+  }
 
   // ---------- the sheet ----------
   function badText(b, o, k) {

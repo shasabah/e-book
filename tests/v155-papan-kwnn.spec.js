@@ -36,9 +36,9 @@ const { chromium } = require('playwright');
     const mt = await p.textContent('#pp-mt'), rec = await p.$('#pp-mt [data-rec="KWNN"]');
     check(tag + ': Owner: Kawananan has its own line with the month\'s tonnes', !!rec && /Kawananan/.test(await rec.textContent()) && /723\.3/.test(await rec.textContent()), mt);
     check(tag + ': it is named as a record from Drive, with the date of its last ticket', /rekod dari Drive|record from Drive/.test(mt) && /10\/11/.test(mt.split(/Kawananan/)[1] || ''), mt);
-    // 80 + 30 = 110 of budgets 350; 10 of 25 working days = due 140 = 79%. Kawananan is in neither.
-    check(tag + ': the Owner\'s total and percentage are as before (110.0, 79%)', /^[^K]*110\.0/.test(mt.replace(/\s+/g, ' ').replace(/.*?(Tan bulan ini|Tonnes this month)/, '')) && /79%/.test(mt) && !/833\.3/.test(mt), mt);
-    check(tag + ': it says it is not counted in the total', /Tidak dikira dalam jumlah|Not counted in the total/.test(mt));
+    // Brief_Tan_Ikut_Ladang v1.0 (29 Dec 2026): Kawananan always counts. 80 + 30 + 723.34 = 833.3; it has no target here, so the % stays 110 of 140 = 79%.
+    check(tag + ': the Owner\'s total counts Kawananan (833.3); with no target it is left out of the % (79%)', /833\.3/.test(mt) && /79%/.test(mt) && /140\.0/.test(mt), mt);
+    check(tag + ': and it is named as having no target', /(Bajet belum dimuat|Budget not loaded): Kawananan/.test(mt), mt);
     check(tag + ': only its tonnes are asked: no list, no day record, no fruit count', s.reads.includes('crop KWNN') && !s.reads.includes('history KWNN') && !s.reads.includes('backlog KWNN') && !s.asked.includes('KWNN'), s.reads.join() + ' | ' + s.asked.join());
     check(tag + ': Kawananan is not among "Estates today"', !/Kawananan/.test((await p.textContent('#pp-est')) || ''));
     check(tag + ': no sideways scrolling at 360, no page errors', await wide(p) <= 0 && !s.errs.length, s.errs.join(' | '));
@@ -48,14 +48,14 @@ const { chromium } = require('playwright');
   check('with a budget loaded it shows tonnes / budget', /723\.3 \/ 1,244\.0/.test(await s.p.textContent('#pp-mt [data-rec="KWNN"]')), await s.p.textContent('#pp-mt')); await s.cx.close();
   s = await session('Owner', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: { SSGT: DATA.SSGT, PTAN: DATA.PTAN } });
   let t = await s.p.textContent('#pp-mt');
-  check('office busy for Kawananan: its line says not loaded, never a zero', /Kawananan/.test(t) && /–/.test(await s.p.textContent('#pp-mt [data-rec="KWNN"]')) && !/Kawananan[^0-9]*0\.0/.test(t), t); await s.cx.close();
+  check('office busy for Kawananan: it is named as not loaded, never a zero', /(Belum dimuat|Not loaded yet): Kawananan/.test(t) && !(await s.p.$('#pp-mt [data-rec="KWNN"]')) && !/Kawananan[^0-9]*0\.0/.test(t), t); await s.cx.close();
   s = await session('Owner', ['SDK', 'SSGT', 'PTAN'], { data: DATA });
   check('an Owner login without Kawananan: no line, nothing asked', !(await s.p.$('[data-rec]')) && !s.reads.some(x => / KWNN$/.test(x))); await s.cx.close();
   s = await session('Manager', ['SSGT', 'PTAN', 'KWNN'], { data: DATA });
   check('Pengurus: no Kawananan line, nothing asked for it', !(await s.p.$('[data-rec]')) && !s.reads.includes('crop KWNN'), s.reads.join()); await s.cx.close();
   s = await session('HQ', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: DATA });
   check('Ibu Pejabat: her page is as before (complete days), no Kawananan line', !(await s.p.$('[data-rec]')) && !(await s.p.$('#pp-mt')) && !s.reads.includes('crop KWNN')); await s.cx.close();
-  s = await session('Owner', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: est(50, 100) }), live: ['SSGT', 'PTAN', 'KWNN'] });
+  s = await session('Owner', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: Object.assign(est(50, 100), { history: { ok: true, at: '2026-11-12 10:30', days: [{ date: '2026-11-11', harvest: 9, chits: [{ id: 'C1', at: '06:10', rows: [] }], work: [], lorries: [], tickets: [] }] } }) }), est: 'KWNN', live: ['SSGT', 'PTAN', 'KWNN'] });
   t = await s.p.textContent('#pp-mt');
   check('the day Kawananan keys E-Book itself it is an estate like the others: in the total, no record line', !(await s.p.$('[data-rec]')) && /160\.0/.test(t) && s.reads.includes('history KWNN'), t); await s.cx.close();
   // ---- the target and the "up to date" alert (YC Lee 29 Dec 7:31 am) ----
@@ -75,9 +75,9 @@ const { chromium } = require('playwright');
   check('no lorry at all this month: red, and it says so', f.cl === 'r' && /Tiada lori bulan ini|No lorry this month/.test(f.txt) && !f.errs.length, f.txt + f.errs.join());
   // target: 1,244 for the month, 10 of 25 working days = 497.6 due; 723.34 = 145%
   f = await fr('2026-11-10', '10:30', 1244);
-  check('with the month\'s target: tonnes / target and its own % of what is due by today', /723\.3 \/ 1,244\.0/.test(f.txt) && /145%/.test(f.txt) && /79%/.test(f.txt), f.txt);
+  check('with the month\'s target it is in the % too: 833.3 of 637.6 due = 131%', /723\.3 \/ 1,244\.0/.test(f.txt) && /637\.6/.test(f.txt) && /131%/.test(f.txt), f.txt);
   f = await fr('2026-11-10', '10:30');
-  check('no target loaded: it says so, and shows no % for Kawananan', /Sasaran bulan ini belum dimuat|target is not loaded/.test(f.txt) && (f.txt.match(/%/g) || []).length === 1, f.txt);
+  check('no target loaded: it says so, and the only % is of the estates with a target', /(Bajet belum dimuat|Budget not loaded): Kawananan/.test(f.txt) && (f.txt.match(/%/g) || []).length === 2 && /79%/.test(f.txt), f.txt);
   // ---- Kawananan chosen as the estate: no false red (it keys no chit, work, DN or close) ----
   const KW2 = Object.assign({}, kw(723.34, 1244), { history: { ok: true, at: '2026-11-12 10:30', days: [{ date: '2026-11-11', harvest: 900, tickets: [{ no: '9' }] }] }, backlog: { ok: true, field: [], fieldTotal: 0, ramp: { bunches: 0 } } });
   for (const muka of [false, true]) {
@@ -92,7 +92,19 @@ const { chromium } = require('playwright');
   }
   s = await session('HQ', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: KW2 }), est: 'KWNN' });
   check('Ibu Pejabat, Kawananan chosen: not in the complete days, no false red', !/Kawananan/.test(await s.p.textContent('#pp-days')) && !(await s.p.$('#pp-est [data-es="KWNN"] .pp-ch')), await s.p.textContent('#pp-days')); await s.cx.close();
-  s = await session('Owner', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: KW2 }), est: 'KWNN', live: ['SSGT', 'PTAN', 'KWNN'] });
-  check('the day Kawananan keys itself it gets the five marks like the others', !!(await s.p.$('#pp-est [data-es="KWNN"] .pp-ch'))); await s.cx.close();
+  // Put right 30 Dec 2026: KWNN stands in the Live list on the Owner's own login, and it still keys nothing.
+  for (const est of ['KWNN', 'SSGT']) {
+    s = await session('Owner', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: KW2 }), est, live: ['SSGT', 'PTAN', 'KWNN'] });
+    const tag = 'in the Live list, ' + (est === 'KWNN' ? 'chosen' : 'not chosen'), pg = await s.p.textContent('#pp-mt');
+    check(tag + ': no chit, work, DN, ticket or close mark for Kawananan', !(await s.p.$('#pp-est [data-es="KWNN"] .pp-ch')) && !!(await s.p.$('#pp-est [data-es="SSGT"] .pp-ch')));
+    check(tag + ': still the record line, in the total once (833.3)', (await s.p.$$('#pp-mt [data-rec="KWNN"]')).length === 1 && /833\.3/.test(pg), pg);
+    if (est === 'SSGT') check(tag + ': its waiting list and day record are not asked', !s.asked.includes('KWNN') && !s.reads.includes('history KWNN') && !s.reads.includes('backlog KWNN'), s.reads.join());
+    await s.cx.close();
+  }
+  s = await session('HQ', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: KW2 }), est: 'KWNN', live: ['SSGT', 'PTAN', 'KWNN'] });
+  check('Ibu Pejabat, in the Live list: no false red either', !/Kawananan/.test(await s.p.textContent('#pp-days')) && !(await s.p.$('#pp-est [data-es="KWNN"] .pp-ch'))); await s.cx.close();
+  const OWN = Object.assign({}, KW2, { history: { ok: true, at: '2026-11-12 10:30', days: [{ date: '2026-11-11', harvest: 900, chits: [{ id: 'C1', at: '06:10', rows: [] }], work: [], lorries: [], tickets: [] }] } });
+  s = await session('Owner', ['SDK', 'SSGT', 'PTAN', 'KWNN'], { data: Object.assign({}, DATA, { KWNN: OWN }), est: 'KWNN', live: ['SSGT', 'PTAN', 'KWNN'] });
+  check('the day Kawananan keys a chit of its own it gets the five marks like the others, and no record line', !!(await s.p.$('#pp-est [data-es="KWNN"] .pp-ch')) && !(await s.p.$('[data-rec]'))); await s.cx.close();
   await b.close();
 })();

@@ -80,6 +80,17 @@ window.EA = window.EA || {};
       var rec = { k: r.ref + '|' + r.n, ref: r.ref, n: r.n, kind: r.kind || '', est: r.est, reg: r.reg || '', data: r.data, at: r.at || '', pr: mode() === 'p' ? 1 : 0, tries: 0 };
       await setRec(rec); await recount(); return rec;
     },
+    // A picture taken before its record exists (a broken machine on a chit not yet confirmed): held in the phone, then given to the
+    // record when the chit is saved. A held picture is never sent and never counted; one older than 3 days is dropped.
+    hold: async function (key, r) {
+      var old = Date.now() - 3 * 864e5;
+      (await all()).forEach(function (x) { if (x.bad === 'hold' && (x.t || 0) < old) del(x.k); });
+      await setRec({ k: 'hold|' + mode() + '|' + key, ref: 'hold|' + key, n: 1, kind: r.kind || '', est: r.est, reg: r.reg || '', data: r.data, pr: mode() === 'p' ? 1 : 0, tries: 0, bad: 'hold', t: Date.now() });
+    },
+    release: async function (key, ref, at) {
+      var k = 'hold|' + mode() + '|' + key, x = (await all()).find(function (y) { return y.k === k; }); if (!x) return false;
+      await EA.foto.put({ ref: ref, n: 1, kind: x.kind, est: x.est, reg: x.reg, data: x.data, at: at || '' }); await del(k); return true;
+    },
     waiting: function () { return count[mode()] || 0; },
     recount: recount,
     local: async function (ref) { return (await all()).filter(function (x) { return x.ref === ref; }).sort(function (a, b) { return a.n - b.n; }); },

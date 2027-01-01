@@ -27,7 +27,7 @@ const OCT = { ok: true, estate: 'SSGT', month: '2026-10', at: '2026-10-27 21:30'
   const errs = []; let asks = 0; p.on('pageerror', e => errs.push(e.message));
   const now = D(0), m = now.slice(0, 7);
   const live = { ok: true, estate: 'SSGT', month: m, at: now + ' 21:30', from: '2020-01-01', programme: programme(m.slice(0, 4)),
-    done: { ['CPS|01|' + m]: 5, ['MAN|01|' + m.slice(0, 4) + '-03']: 33.2, ['MAN|01|' + m.slice(0, 4) + '-06']: 33.2, ['MAN|01|' + m.slice(0, 4) + '-08']: 37.85 }, crop: [{ month: m, budget: 220, days: 26, mt: 150.25 }], gang: { CPS: 1, MAN: 1, SL: 1, DEC: 1, VOPS: 1, RP: 1, HA: 3.4 },
+    done: { ['CPS|01|' + m]: 5, ...(+m.slice(5) < 8 ? { ['MAN|01|' + m]: 104.25 } : { ['MAN|01|' + m.slice(0, 4) + '-03']: 33.2, ['MAN|01|' + m.slice(0, 4) + '-06']: 33.2, ['MAN|01|' + m.slice(0, 4) + '-08']: 37.85 }) }, crop: [{ month: m, budget: 220, days: 26, mt: 150.25 }], gang: { CPS: 1, MAN: 1, SL: 1, DEC: 1, VOPS: 1, RP: 1, HA: 3.4 },
     lots: { '1-1': D(2), '1-2': D(12), '1-3': D(20) }, lotJobs: { CPS: { '1-1': D(10), '1-2': D(100), '1-3': D(130) }, MAN: { '1-1': D(5) }, bunches: { '1-3': 118, '1-2': 90 } }, ap: { done: 58 },
     days: [{ date: D(1), closed: 'Y', same: true, ramp: false }, { date: D(2), closed: 'N', same: false, ramp: true }],
     rain: [{ date: D(1), lost: 0.5, reason: 'HENTI', jobs: 'Circle Spraying (1 petak)' }] };

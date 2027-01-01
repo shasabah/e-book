@@ -73,11 +73,14 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
 
   // ---------- the Pengurus, HQ, the Owner ----------
   s = await open('gani', { ans: ANS(GANI, [EKA, ADI, BUDI], 90) }); p = s.p; x = await txt(p, '#skor');
-  check('the Pengurus: his own card, then his people, lowest first, with the average', /Prestasi saya · Januari 50%/.test(x) && /Prestasi pasukan · Januari Purata pasukan 90% · paling rendah di atas/.test(x) && (await p.$$eval('.sk-row .sk-pc', a => a.map(e => e.textContent).join())) === '80%,90%,100%', x);
-  check('each person: the item to fix, last week against this week', /Tiket sebelum 10:00 pagi · 2 tidak ikut masa · 100% → 50% ↓/.test(x) && /Semua ikut masa · 100% → 100% =/.test(x), x);
+  check('the Pengurus: his own card, then his people, lowest first, with the average', /Prestasi saya · Januari 50%/.test(x) && /Prestasi pasukan Januari/.test(x) && (await p.$$eval('.sk-row .sk-pc', a => a.map(e => e.textContent).join())) === '80,90,100', x);
+  check('one line each: a dot, the mark and an arrow; nothing open yet', (await p.$$eval('.sk-row .pp-td', a => a.map(e => e.className.slice(-1)).join(''))) === 'agg' && /Eka.*↓ 80 \+/.test(x) && await p.locator('.sk-dt:visible').count() === 0, x);
+  await p.click('.sk-row[data-sk="0"]'); x = await txt(p, '.sk-dt:visible');
+  check('a press opens it: each item, what to fix first, and who he waits for', /Tiket \d+\/\d+/.test(x) && /Baiki dahulu: Kunci tiket sebelum 10:00 pagi esoknya\./.test(x), x);
+  await p.click('.sk-row[data-sk="0"]'); check('a second press closes it', await p.locator('.sk-dt:visible').count() === 0); x = await txt(p, '#skor');
   check('a name is shown as text, never as code', await p.locator('.sk-row b b').count() === 0 && /Eka <b>Contoh<\/b>/.test(x));
   await p.screenshot({ path: OUT + '/skor-team.png', fullPage: true });
-  await p.click('.sk-row[data-sk="1"]'); x = await txt(p, '.sk-sheet');
+  await p.click('.sk-row[data-sk="1"]'); await p.click('[data-ska="1"]'); x = await txt(p, '.sk-sheet');
   check('a tap opens that person\'s sheet', /^Adi Contoh · Januari setakat ini 90%/.test(x) && /Yang boleh lihat: orang itu sendiri, Pengurusnya/.test(x), x.slice(0, 90)); await p.click('#sk-x');
   await p.click('#sk-me'); x = await txt(p, '.sk-sheet');
   check('his own late answer: which line, whose day, when answered', /Kha 7 Jan \(Sugut\): tutup hari 6 Jan: dijawab 8 Jan 8:00 pagi/.test(x), x);
@@ -97,6 +100,11 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
   await p.click('#sk-me'); check('in February the sheet offers January', /JANUARY/i.test(await p.textContent('#sk-prev')) && /Bulan lepas/.test(await p.textContent('#sk-prev')));
   await p.click('#sk-prev'); await p.waitForFunction(() => /97%/.test(document.querySelector('.sk-sheet').textContent)); x = await txt(p, '.sk-sheet');
   check('and opens the whole month', /^Prestasi saya · Januari 97%/.test(x) && await p.locator('#sk-prev').count() === 0, x.slice(0, 60)); await s.cx.close();
+
+  s = await open('own', { on: false, en: true, ans: bd => bd.month === '2026-12' ? ANS(null, [P('Budi Contoh', 'Staff', ['MELU'], { pct: 41, last: null, now: null })], 41, { month: '2026-12', from: '2026-12-01' }) : ANS(null, [EKA, ADI], 85, { from: '2026-12-01' }) }); p = s.p;
+  check('the Owner can press last month', (await p.$$eval('[data-skm]', a => a.map(e => e.textContent).join())) === 'December,January');
+  await p.click('[data-skm="2026-12"]'); await p.waitForSelector('[data-skm="2026-12"][aria-pressed="true"]'); x = await txt(p, '#skor'); check('and sees December, then January again', /Budi Contoh Meliau 41/.test(x) && !/Eka/.test(x), x);
+  await p.click('[data-skm="2027-01"]'); check('  back', /Eka/.test(await txt(p, '#skor')) && !s.errs.length, s.errs.join()); await s.cx.close();
 
   // ---------- switched off, not there yet, or not theirs: as before ----------
   const home = q => q.evaluate(() => ['todo', 'rupa-card', 'late', 'today', 'layout', 'home-bar'].map(i => { const e = document.getElementById(i); return i + (e.hidden ? '-' : '+') + e.innerHTML; }).join('\n'));
@@ -120,7 +128,7 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
   check('Latihan: off outside it', !(await lt.p.isVisible('#skor')));
   const isL = await lt.p.evaluate(() => { EA.setPractice(true); EA.renderHome(); return EA.practice(); });
   await lt.p.waitForTimeout(900);
-  check('Latihan: on with the switch off, with the practice book\'s own score', isL && /11%/.test(await txt(lt.p, '#skor')), String(isL)); await lt.cx.close();
+  check('Latihan: not shown to the staff while the switch is off (the Owner looks first)', isL && !(await lt.p.isVisible('#skor')), String(isL)); await lt.cx.close();
 
   // ---------- dark mode ----------
   const dk = await open('adi', { ans: ANS(ADI) }); await dk.p.emulateMedia({ colorScheme: 'dark' }); await dk.p.waitForTimeout(100); await dk.p.screenshot({ path: OUT + '/skor-dark.png' });

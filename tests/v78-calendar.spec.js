@@ -41,13 +41,16 @@ const { chromium } = require('playwright');
   check('WhatsApp chit on 25 Dec: people not on the chit are resting, "Rehat (cuti umum)" not "(hari ahad)"', !/hari ahad/.test(t), t.split('\n').filter(l => /Rehat/.test(l)).join(' | '));
   // Senarai › Cuti umum
   await p.evaluate(() => EA.homePane('lists')); await p.waitForTimeout(200);
-  check('tile: "15 cuti umum 2026"', /15 cuti umum 2026|15 holidays 2026/.test(await p.textContent('[data-ref="hol"]')), await p.textContent('[data-ref="hol"]'));
+  // the sheet shows this year: with the estate's own off days when they are loaded, else the holidays and a line that says so
+  const Y = await p.evaluate(() => EA.today().slice(0, 4)), own = await p.evaluate(y => EA.lists.calendar.SSGT.year === y, Y), nh = await p.evaluate(y => EA.lists.holidays.filter(d => d.slice(0, 4) === y).length, Y);
+  check('tile: "15 cuti umum" and this year', nh === 15 && new RegExp('15 (cuti umum|holidays) ' + Y).test(await p.textContent('[data-ref="hol"]')), await p.textContent('[data-ref="hol"]'));
   await p.click('[data-ref="hol"]'); await p.waitForTimeout(200);
   const wide = await p.evaluate(() => { const s = document.querySelector('#sheet-title').parentElement; return [s.scrollWidth, s.clientWidth, document.documentElement.scrollWidth, innerWidth]; });
   check('1.69.1: the sheet is not wider than the phone screen', wide[0] <= wide[1] + 1 && wide[2] <= wide[3] + 1, wide.join(' '));
   const sh = await p.innerText('#sheet');
-  check('sheet: the holidays, then the estate\'s off days for harvesting and for general work, then days a month', await p.locator('#sheet .ref-h').count() === 4 && await p.locator('#sheet .ref-list').count() === 3 && await p.locator('#sheet .ref-tab tr').count() === 14, sh.replace(/\n+/g, ' | ').slice(0, 200));
-  check('sheet: says which holidays harvesting works on, and that off days are shown only', /tuai bekerja|harvesting works/.test(sh) && /ditunjuk sahaja|shown only/.test(sh) && /SPLT\.SSGT SUMMARY BUDGET 2026/.test(sh));
+  check('sheet: the holidays, then the estate\'s off days for harvesting and for general work, then days a month', own ? await p.locator('#sheet .ref-h').count() === 4 && await p.locator('#sheet .ref-list').count() === 3 && await p.locator('#sheet .ref-tab tr').count() === 14
+    : await p.locator('#sheet .ref-h').count() === 1 && await p.locator('#sheet .ref-list').count() === 1 && await p.locator('#sheet .ref-tab tr').count() === 0 && new RegExp('Hari tutup ladang ' + Y + ' dimuat naik bila Pelan').test(sh), sh.replace(/\n+/g, ' | ').slice(0, 200));
+  check('sheet: says which holidays harvesting works on, and that off days are shown only', own ? /tuai bekerja|harvesting works/.test(sh) && /ditunjuk sahaja|shown only/.test(sh) && /SPLT\.SSGT SUMMARY BUDGET 20/.test(sh) : !/SUMMARY BUDGET/.test(sh));
   check('sheet: view only, nothing to key', await p.locator('#sheet input, #sheet select, #sheet textarea').count() === 0);
   await p.screenshot({ path: (process.argv[2] || '/tmp') + '/v78-calendar.png' });
   check('no page errors', errs.length === 0, errs.join(' | '));

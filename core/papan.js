@@ -246,6 +246,19 @@ window.EA = window.EA || {};
   function hist(e, d) { var c = EA.local.get('fh.hist.' + e + '.' + d.slice(0, 7), null); return c && c.days ? (c.days.filter(function (x) { return x.date === d; })[0] || {}) : null; }   // null = never loaded; {} = loaded, nothing that day
   function crop(e) { return EA.local.get('fh.crop.' + e + '.' + EA.today().slice(0, 7), null); }
 
+  // A record estate's answer, for its newest lorry, newest harvester day and held lines only (never for the tonnes): what this
+  // month does not have yet is last month's, so that nothing goes away, or turns red, only because a new month has begun.
+  function oldMonth() { return addDays(EA.today().slice(0, 7) + '-01', -1).slice(0, 7); }
+  function hasDay(c) { var d = EA.today(); return !!(c.rec && (c.rec.days || []).some(function (x) { return x.date < d; })); }
+  function needOld(e) { var c = crop(e); return !!c && (!(c.tickets || []).length || !hasDay(c)); }
+  function recCrop(e) {
+    var c = crop(e); if (!c || !needOld(e)) return c;
+    var o = EA.local.get('fh.crop.' + e + '.' + oldMonth(), null), r = {}; Object.keys(c).forEach(function (k) { r[k] = c[k]; });
+    if (!(c.tickets || []).length) { if (o) r.tickets = o.tickets; else r.wait = true; }
+    if (o && o.rec && !hasDay(c)) r.rec = { days: o.rec.days, held: c.rec && c.rec.held && c.rec.held.lines ? c.rec.held : o.rec.held };
+    return r;
+  }
+
   // One question at a time, each at most every 30 minutes; a refusal waits a minute. Never sends anything.
   var busy = false, failAt = 0;
   P.load = function (u, est) {
@@ -256,6 +269,8 @@ window.EA = window.EA || {};
       if (pm !== m) jobs.push(['history', e, pm, 'fh.hist.' + e + '.' + pm], ['crop', e, pm, 'fh.crop.' + e + '.' + pm]);
       jobs.push(['backlog', e, '', 'fh.backlog.' + e]);
     });
+    // A record estate at the start of a month: its newest lorry, harvester day or held lines may still be last month's.
+    records(u).concat(isRecord(est) ? [est] : []).forEach(function (e) { if (needOld(e)) jobs.push(['crop', e, oldMonth(), 'fh.crop.' + e + '.' + oldMonth()]); });
     records(u).forEach(function (e) { if (e !== est) jobs.push(['crop', e, m, 'fh.crop.' + e + '.' + m]); });   // 1.155: tonnes only
     var j = jobs.filter(function (x) { return !at[x[3]] || Date.now() - at[x[3]] > 30 * 60000 || !EA.local.get(x[3], null); })[0];
     if (!j) return;
@@ -328,13 +343,15 @@ window.EA = window.EA || {};
   function fresh(last) {
     var today = EA.today(), now = new Date(), late = now.getHours() >= 11, want = lastWork(today), n = 0, d;
     if (!late) want = lastWork(want);
+    if (last === '?') return { cl: 'w', n: 0, want: want };   // last month's lorries are not on this phone yet: not known, so not red
     if (!last) return { cl: 'r', n: 99, want: want };
     for (d = want; d > last && n < 60; d = lastWork(d)) n++;
     return { cl: n === 0 ? 'g' : n === 1 ? 'a' : 'r', n: n, want: want };
   }
-  function lastLorry(c) { return ((c && c.tickets) || []).reduce(function (a, x) { return x.date > a ? x.date : a; }, ''); }
+  function lastLorry(c) { return c && c.wait ? '?' : ((c && c.tickets) || []).reduce(function (a, x) { return x.date > a ? x.date : a; }, ''); }
   function freshHtml(last, f, tag) {
     tag = tag || 'span';
+    if (f.cl === 'w') return '<' + tag + ' class="pp-fr" data-fresh="w">' + t('Lori bulan lepas belum dimuat', 'Last month\'s lorries not loaded yet') + '</' + tag + '>';
     return '<' + tag + ' class="pp-fr ' + f.cl + '" data-fresh="' + f.cl + '"><i aria-hidden="true">' + (f.cl === 'g' ? '✓' : '!') + '</i> ' +
         (f.cl === 'g' ? t('Rekod terkini', 'Record up to date') : !last ? t('Tiada lori bulan ini dalam rekod', 'No lorry this month in the record') :
           f.n === 1 ? t('Tiada lori baharu untuk ', 'No new lorry for ') + dm(f.want) : t('Rekod lewat ', 'Record is ') + f.n + t(' hari kerja', ' working days late')) +
@@ -361,7 +378,7 @@ window.EA = window.EA || {};
     return h;
   }
   function recExtra(e) {
-    var c = crop(e); if (!c) return '';
+    var c = recCrop(e); if (!c) return '';
     var last = lastLorry(c);
     return freshHtml(last, fresh(last), 'p') + recDayHtml(c.rec);
   }
@@ -389,10 +406,10 @@ window.EA = window.EA || {};
   // A record estate, when it is the one chosen (YC Lee 29 Dec 2026): it keys no chit, work, DN or close, so it has no marks
   // here, only its newest lorry and whether the record is up to date. A red cross would be false.
   function recordRow(e) {
-    var c = crop(e), last = lastLorry(c), n = 0, mt = 0;
+    var c = recCrop(e), last = lastLorry(c), n = 0, mt = 0;
     ((c && c.tickets) || []).forEach(function (x) { if (x.date === last) { n++; mt += Number(x.nett) || 0; } });
     return '<button type="button" class="pp-it pp-es" data-es="' + e + '" data-recrow="' + e + '"><span class="pp-rr"><b>' + esc(EA.lists.estateName(e)) + '</b><small>' + t('Rekod dari Drive · tidak kunci di E-Book', 'Record from Drive · does not key in E-Book') + '</small>' +
-      (!c ? '<small>' + t('Belum dimuat', 'Not loaded yet') + '</small>' : (last ? '<small>' + esc(dm(last)) + ' · ' + n + t(' tiket · ', n === 1 ? ' ticket · ' : ' tickets · ') + f1(mt) + t(' tan', ' tonnes') + '</small>' : '') + freshHtml(last, fresh(last))) +
+      (!c ? '<small>' + t('Belum dimuat', 'Not loaded yet') + '</small>' : (last && !c.wait ? '<small>' + esc(dm(last)) + ' · ' + n + t(' tiket · ', n === 1 ? ' ticket · ' : ' tickets · ') + f1(mt) + t(' tan', ' tonnes') + '</small>' : '') + freshHtml(last, fresh(last))) +
       '</span><span class="pp-ar" aria-hidden="true">›</span></button>';
   }
   function estatesHtml(u, est) {

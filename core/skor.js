@@ -54,7 +54,8 @@ window.EA = window.EA || {};
     if (c && c.day === EA.today() && Date.now() - c.at < 30 * 60000) return;
     if (no && no.who === who(u) && no.v === EA.VERSION && Date.now() < no.till) return;
     asking = true; var w = who(u);
-    ask(EA.today().slice(0, 7)).then(function (j) {
+    var cm = EA.today().slice(0, 7);
+    ask(u.role === 'Owner' && Number(EA.today().slice(8, 10)) <= 7 && cm > '2026-12' ? firstOf(cm, -1) : cm).then(function (j) {   // the first week of a month says little: the Owner opens on the month before
       asking = false;
       if (j && j.ok && j.from) { EA.local.set(CACHE, { who: w, at: Date.now(), day: EA.today(), data: j }); EA.local.set(FAIL, null); if (!location.hash && EA.renderHome) EA.renderHome(); }
       // An office that does not know the question yet is not asked again for 6 hours; a busy one for 5 minutes.
@@ -92,19 +93,21 @@ window.EA = window.EA || {};
       '<button type="button" class="btn btn-ghost" data-ska="' + i + '">SEE THE DAYS<small>Lihat harinya</small></button>';
   }
   // One line for each person, the lowest first; a press shows or hides the detail (sample agreed by YC Lee 2 Jan 2027, 7:33 am).
-  var open = '', past = null, busy = false;
+  // The score is one closed line at the foot of Hari ini; a press opens it (YC Lee, 2 Jan 2027, 8:52 am, "Ok tonight").
+  var open = '', past = null, busy = false, big = false;
   function team(d, u) {
-    var a = d.team || [], cm = EA.today().slice(0, 7), pm = firstOf(cm, -1);
+    var a = d.team || [], cm = EA.today().slice(0, 7);
     if (!a.length) return '';
-    return '<section class="card sk-team" aria-labelledby="sk-th"><h2 id="sk-th"><span class="bm">Prestasi pasukan</span><span class="en">Team score</span></h2>' +
-      (pm >= d.from.slice(0, 7) ? '<div class="sk-ms" role="group" aria-label="' + t('Bulan', 'Month') + '">' + [pm, cm].map(function (m) { return '<button type="button" data-skm="' + m + '" aria-pressed="' + (d.month === m) + '">' + esc(mon(m)) + '</button>'; }).join('') + '</div>' : '<p class="hint">' + esc(mon(d.month)) + '</p>') +
+    return '<section class="card sk-team" aria-labelledby="sk-th"><h2 id="sk-th"><button type="button" class="sk-top1" id="sk-box" aria-expanded="' + big + '"><i class="pp-td ' + (d.avg == null ? 'n' : { ok: 'g', wt: 'a', bd: 'r' }[col(d.avg)]) + '"></i><span>' + t('Prestasi pasukan', 'Team score') + '<small>' + esc(mon(d.month)) + (d.avg == null ? '' : ' · ' + t('purata ', 'average ') + d.avg) + '</small></span><span class="sk-pm" aria-hidden="true">' + (big ? '−' : '+') + '</span></button></h2><div id="sk-body"' + (big ? '' : ' hidden') + '>' +
+      '<div class="pp-cm sk-cm">' + [[firstOf(d.month, -1), '‹', t('Bulan lepas', 'Previous month')], null, [firstOf(d.month, 1), '›', t('Bulan depan', 'Next month')]].map(function (x) {   // the month with its arrows, as on the calendar (YC Lee, 2 Jan 2027, 8:47 and 8:50 am)
+        return !x ? '<b>' + esc(mon(d.month)) + ' ' + d.month.slice(0, 4) + '</b>' : '<button type="button" data-skm="' + x[0] + '" aria-label="' + x[2] + '"' + (x[0] < d.from.slice(0, 7) || x[0] > cm ? ' disabled' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' +
       a.map(function (o, i) {
         var k = o.pct == null ? '' : col(o.pct), key = o.role + '|' + o.name, on = open === key, ar = o.last == null || o.now == null || o.now === o.last ? '' : o.now > o.last ? '<span class="sk-ok" aria-label="' + t('naik', 'up') + '">↑</span>' : '<span class="sk-bd" aria-label="' + t('turun', 'down') + '">↓</span>';
         return '<button type="button" class="sk-row" data-sk="' + i + '" aria-expanded="' + on + '"><i class="pp-td ' + ({ ok: 'g', wt: 'a', bd: 'r' }[k] || 'n') + '"></i><span><b>' + esc(o.name) + '</b> <small>' + esc(o.ests.map(EA.lists.estateName).join(', ')) + '</small></span>' + ar +
           '<b class="sk-pc">' + (o.pct == null ? '–' : o.pct) + '</b><span class="sk-pm" aria-hidden="true">' + (on ? '−' : '+') + '</span></button><div class="sk-dt"' + (on ? '' : ' hidden') + '>' + detail(o, i) + '</div>';
       }).join('') +
       '<p class="sk-lg"><span><i class="pp-td g"></i>' + t('90 ke atas', '90 and up') + '</span><span><i class="pp-td a"></i>60–89</span><span><i class="pp-td r"></i>' + t('bawah 60', 'under 60') + '</span></p>' +
-      (u.role === 'HQ' ? '<p class="hint">' + t('Ibu Pejabat belum ada markah: susulan 10:30 pagi belum direkod dalam E-Book.', 'HQ has no score yet: the 10:30 am follow-up is not recorded in E-Book.') + '</p>' : '') + '</section>';
+      (u.role === 'HQ' ? '<p class="hint">' + t('Ibu Pejabat belum ada markah: susulan 10:30 pagi belum direkod dalam E-Book.', 'HQ has no score yet: the 10:30 am follow-up is not recorded in E-Book.') + '</p>' : '') + '</div></section>';
   }
   K.render = function (box, u) {
     if (!box) return;
@@ -112,14 +115,15 @@ window.EA = window.EA || {};
     if (!d) { box.innerHTML = ''; box.hidden = true; return; }
     box.hidden = false;
     if (EA.today() < d.from) { box.innerHTML = '<section class="card sk-card"><span class="sk-eye">' + (d.me || /^(Staff|Clerk)$/.test(u.role) ? t('Prestasi saya', 'My scorecard') : t('Prestasi pasukan', 'Team scorecard')) + '</span><p class="hint">' + t('Mula dikira ', 'Counting starts ') + esc(day(d.from)) + ' ' + d.from.slice(0, 4) + '.</p></section>'; return; }
-    var dt2 = past && past.who === who(u) && past.data.month === firstOf(EA.today().slice(0, 7), -1) ? past.data : d;
+    var dt2 = past && past.who === who(u) ? past.data : d;
     box.innerHTML = (d.me ? card(d.me, d) : '') + team(dt2, u) + (d.me || (d.team || []).length ? '<p class="hint sk-at">' + t('Setakat ', 'As at ') + esc(dm(d.at.slice(0, 10)) + ' ' + clock(d.at.slice(11, 16))) + '</p>' : '');
     var me = box.querySelector('#sk-me'); if (me) me.onclick = function () { K.sheet(d.me, d, u, true); };
     wireTeam(box, dt2, u);
+    var tb = box.querySelector('#sk-box'); if (tb) tb.onclick = function () { big = !big; box.querySelector('#sk-body').hidden = !big; tb.setAttribute('aria-expanded', big); tb.querySelector('.sk-pm').textContent = big ? '−' : '+'; };
     box.querySelectorAll('[data-skm]').forEach(function (b) { b.onclick = async function () {
       var m = b.dataset.skm; if (busy || m === dt2.month) return;
       if (m === d.month) { past = null; K.render(box, u); return; }
-      busy = true; b.textContent = t('Tunggu…', 'Wait…');
+      busy = true; box.querySelector('.sk-cm b').textContent = t('Tunggu…', 'Wait…');
       var j = null; try { j = await ask(m); } catch (e) {} busy = false;
       if (j && j.ok && j.month === m && (j.team || []).length) past = { who: who(u), data: j }; else EA.ui.toast(t('Perlu isyarat. Cuba lagi.', 'Needs signal. Try again.'), 'wait');
       K.render(box, u);

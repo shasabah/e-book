@@ -38,7 +38,7 @@ const P = (name, role, ests, pct) => ({ name, role, ests, n: 20, ok: pct / 5, la
     const g = await A.p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), a = r('#papan'), k = r('#skor'); return { gap: k.top - a.bottom, right: k.right, w: innerWidth, sw: document.documentElement.scrollWidth, kw: k.width, aw: a.width }; });
     check('  under the dashboard, inside the page', g.gap >= 0 && g.right <= g.w + 1 && g.sw <= g.w, JSON.stringify(g));
     await A.p.screenshot({ path: OUT + '/skor-papan-' + role + '-' + w + '.png', fullPage: true });
-    if (/HQ|Owner/.test(role)) { await A.p.click('.sk-row[data-sk="0"]'); await A.p.click('[data-ska="0"]'); } else await A.p.click('#sk-me'); check('  a tap opens the sheet', await A.p.isVisible('.sk-sheet')); await A.p.click('#sk-x');
+    if (/HQ|Owner/.test(role)) { await A.p.click('#sk-box'); await A.p.click('.sk-row[data-sk="0"]'); await A.p.click('[data-ska="0"]'); } else await A.p.click('#sk-me'); check('  a tap opens the sheet', await A.p.isVisible('.sk-sheet')); await A.p.click('#sk-x');
     check('  no page errors', !A.errs.length && !B.errs.length, A.errs.concat(B.errs).join(' | ')); await A.cx.close(); await B.cx.close();
   }
 

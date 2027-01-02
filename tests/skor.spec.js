@@ -73,7 +73,9 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
 
   // ---------- the Pengurus, HQ, the Owner ----------
   s = await open('gani', { ans: ANS(GANI, [EKA, ADI, BUDI], 90) }); p = s.p; x = await txt(p, '#skor');
-  check('the Pengurus: his own card, then his people, lowest first, with the average', /Prestasi saya · Januari 50 markah/.test(x) && /Prestasi pasukan Januari/.test(x) && (await p.$$eval('.sk-row .sk-pc', a => a.map(e => e.textContent).join())) === '80,90,100', x);
+  check('the team is one closed line at the foot, with the month and the average', /Prestasi pasukan Januari · purata 90 \+/.test(x) && !(await p.isVisible('#sk-body')) && !/Eka/.test(x), x);
+  await p.click('#sk-box'); x = await txt(p, '#skor');
+  check('the Pengurus: his own card, then his people, lowest first, with the average', /Prestasi saya · Januari 50 markah/.test(x) && /Prestasi pasukan Januari · purata 90 − ‹ Januari 2027 ›/.test(x) && (await p.$$eval('.sk-row .sk-pc', a => a.map(e => e.textContent).join())) === '80,90,100', x);
   check('one line each: a dot, the mark and an arrow; nothing open yet', (await p.$$eval('.sk-row .pp-td', a => a.map(e => e.className.slice(-1)).join(''))) === 'agg' && /Eka.*↓ 80 \+/.test(x) && await p.locator('.sk-dt:visible').count() === 0, x);
   await p.click('.sk-row[data-sk="0"]'); x = await txt(p, '.sk-dt:visible');
   check('a press opens it: each item, what to fix first, and who he waits for', /Tiket \d+ ikut masa lewat, separuh markah belum dikunci/.test(x) && /Baiki dahulu: Kunci tiket sebelum 10:00 pagi esoknya\./.test(x), x);
@@ -85,7 +87,7 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
   await p.click('#sk-me'); x = await txt(p, '.sk-sheet');
   check('his own late answer: which line, whose day, when answered', /Kha 7 Jan \(Sugut\): tutup hari 6 Jan: dijawab 8 Jan 8:00 pagi/.test(x), x);
   check('no page errors (Pengurus)', !s.errs.length, s.errs.join(' | ')); await s.cx.close();
-  s = await open('hana', { ans: ANS(null, [EKA, ADI], 85) }); x = await txt(s.p, '#skor');
+  s = await open('hana', { ans: ANS(null, [EKA, ADI], 85) }); await s.p.click('#sk-box'); x = await txt(s.p, '#skor');
   check('HQ: the team, no card of its own, and why', await s.p.locator('#sk-me').count() === 0 && /susulan 10:30 pagi belum direkod/.test(x), x); await s.cx.close();
   s = await open('own', { ans: ANS(null, [EKA, ADI], 85), on: false }); x = await txt(s.p, '#skor');
   check('the Owner sees the team while the switch is off for every estate', /Prestasi pasukan/.test(x) && s.asks().length === 1); await s.cx.close();
@@ -102,9 +104,14 @@ const U = { adi: { code: 'STF-SSGT-01', name: 'Adi Contoh', role: 'Staff', estat
   check('and opens the whole month', /^Prestasi saya · Januari 97%/.test(x) && await p.locator('#sk-prev').count() === 0, x.slice(0, 60)); await s.cx.close();
 
   s = await open('own', { on: false, en: true, ans: bd => bd.month === '2026-12' ? ANS(null, [P('Budi Contoh', 'Staff', ['MELU'], { pct: 41, last: null, now: null })], 41, { month: '2026-12', from: '2026-12-01' }) : ANS(null, [EKA, ADI], 85, { from: '2026-12-01' }) }); p = s.p;
-  check('the Owner can press last month', (await p.$$eval('[data-skm]', a => a.map(e => e.textContent).join())) === 'December,January');
-  await p.click('[data-skm="2026-12"]'); await p.waitForSelector('[data-skm="2026-12"][aria-pressed="true"]'); x = await txt(p, '#skor'); check('and sees December, then January again', /Budi Contoh Meliau 41/.test(x) && !/Eka/.test(x), x);
+  await p.click('#sk-box');
+  check('the month with its arrows, as on the calendar; no month ahead', /‹ January 2027 ›/.test(await txt(p, '.sk-cm')) && (await p.$$eval('[data-skm]', a => a.map(e => e.disabled).join())) === 'false,true', await txt(p, '.sk-cm'));
+  await p.click('[data-skm="2026-12"]'); await p.waitForFunction(() => /December 2026/.test(document.querySelector('.sk-cm b').textContent)); check('  nothing before December 2026', await p.isDisabled('[data-skm="2026-11"]')); x = await txt(p, '#skor'); check('and sees December, then January again', /Budi Contoh Meliau 41/.test(x) && !/Eka/.test(x), x);
   await p.click('[data-skm="2027-01"]'); check('  back', /Eka/.test(await txt(p, '#skor')) && !s.errs.length, s.errs.join()); await s.cx.close();
+
+  s = await open('own', { on: false, en: true, ans: bd => ANS(null, [EKA], 80, { month: bd.month, from: '2026-12-01' }) });
+  await s.p.clock.setFixedTime(new Date('2027-02-03T09:30:00+08:00')); await s.p.evaluate(() => { localStorage.removeItem('ea.skor'); EA.renderHome(); }); await s.p.waitForTimeout(600);
+  check('in the first week of a month the Owner opens on the month before', s.asks().slice(-1)[0].month === '2027-01' && /January/.test(await txt(s.p, '#sk-box')), JSON.stringify(s.asks().map(a => a.month))); await s.cx.close();
 
   // ---------- switched off, not there yet, or not theirs: as before ----------
   const home = q => q.evaluate(() => ['todo', 'rupa-card', 'late', 'today', 'layout', 'home-bar'].map(i => { const e = document.getElementById(i); return i + (e.hidden ? '-' : '+') + e.innerHTML; }).join('\n'));

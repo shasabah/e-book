@@ -14,8 +14,11 @@ window.EA = window.EA || {};
   // (a record estate keys nothing, also when it stands in the Live list: YC Lee's own login, 29 Dec 2026).
   function estates(u, est) {
     var live = ((EA.switches() || {}).live || {})['field-harvest'] || [];
-    return [est].concat(u.estates.filter(function (e) { return e !== est && e !== 'SDK' && live.indexOf(e) >= 0 && !EA.isRecord(e); }));
+    var more = u.estates.filter(function (e) { return e !== est && e !== 'SDK' && live.indexOf(e) >= 0 && !EA.isRecord(e); });
+    return est === 'SDK' && more.length ? more : [est].concat(more);   // Sandakan HQ is an office: no tonnes, no day marks (YC Lee's picture, 1 Jan 2027)
   }
+  // Whose waiting lines are read: the same estates, and HQ last when it is the one chosen, so that no line is dropped.
+  function lists(u, est) { var a = estates(u, est); return a.indexOf(est) < 0 ? a.concat(est) : a; }
   // 1.155 (YC Lee 29 Dec 2026, "Add dashboard"): an estate that does not key E-Book but is loaded every day as a record from
   // its Drive books (Kawananan). It never has a day chain asked of it by this box. Since Brief_Tan_Ikut_Ladang v1.0 (signed
   // 29 Dec 2026, 2:21 pm) it always counts in the Owner's tonnes, whichever estate is chosen at the top.
@@ -29,7 +32,7 @@ window.EA = window.EA || {};
   // person (records not sent, holidays not loaded) are the same at each estate, so they are shown once.
   P.items = function (u, est) {
     var out = [], once = {};
-    estates(u, est).forEach(function (e) {
+    lists(u, est).forEach(function (e) {
       var r = EA.todoItems(u, e);
       (r ? r.items : []).forEach(function (x) {
         var own = x.id === 'Q' || /^HOL:/.test(x.id);
@@ -40,7 +43,7 @@ window.EA = window.EA || {};
     return out.sort(function (a, b) { return a.x.p - b.x.p || a.n - b.n; });
   };
   // Some estate's list has never reached this phone: the page must not say "nothing waits for you".
-  P.unread = function (u, est) { return PLAIN.test(u.role) ? [] : estates(u, est).filter(function (e) { var r = EA.todoItems(u, e); return !r || !r.at; }); };
+  P.unread = function (u, est) { return PLAIN.test(u.role) ? [] : lists(u, est).filter(function (e) { var r = EA.todoItems(u, e); return !r || !r.at; }); };
   P.count = function (u, est) { return P.who(u, est) ? sort_(u, est).mine.length : P.items(u, est).length; };
   // Late key-ins: urgent lines that open a screen this position keys (the same list as + Kunci).
   P.keyCount = function (u, est, screens) {
@@ -49,7 +52,7 @@ window.EA = window.EA || {};
     return P.items(u, est).filter(function (it) { return it.x.p <= 1 && ks.indexOf(it.x.go) >= 0; }).length;
   };
   // Ask the office for each estate's lines, one at a time (EA.todoPeek lets one question out; its answer redraws the page).
-  P.peek = function (u, est) { if (!PLAIN.test(u.role)) estates(u, est).forEach(function (e) { EA.todoPeek(u, e); }); };
+  P.peek = function (u, est) { if (!PLAIN.test(u.role)) lists(u, est).forEach(function (e) { EA.todoPeek(u, e); }); };
 
   // ---------- Muka depan Pemilik (Brief_Muka_Depan_Pemilik v1.0, signed by YC Lee 28 Dec 2026 10:40 pm; Ciri baru "muka") ----------
   // The Owner's page only: the number counts what he alone decides; every other line stands under the person who must do it.
@@ -257,6 +260,7 @@ window.EA = window.EA || {};
       jobs.push(['backlog', e, '', 'fh.backlog.' + e]);
     });
     records(u).forEach(function (e) { if (e !== est) jobs.push(['crop', e, m, 'fh.crop.' + e + '.' + m]); });   // 1.155: tonnes only
+    if (u.role === 'Owner') { var first = function (x) { return x[0] === 'crop' && x[2] === m; }; jobs = jobs.filter(first).concat(jobs.filter(function (x) { return !first(x); })); }   // his tonnes box first, every estate
     var j = jobs.filter(function (x) { return !at[x[3]] || Date.now() - at[x[3]] > 30 * 60000 || !EA.local.get(x[3], null); })[0];
     if (!j) return;
     busy = true;
